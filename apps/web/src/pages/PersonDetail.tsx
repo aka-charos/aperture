@@ -493,7 +493,7 @@ export function PersonDetailPage() {
         }}
       >
         {/* Rotating fanart backdrop */}
-        <RotatingBackdrop backdropUrls={backdropUrls} height={280} />
+        <RotatingBackdrop backdropUrls={backdropUrls} />
 
         {/* Content overlay */}
         <Box sx={{ position: 'relative', zIndex: 2 }}>

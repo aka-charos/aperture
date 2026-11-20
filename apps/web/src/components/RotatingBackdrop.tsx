@@ -15,8 +15,6 @@ interface RotatingBackdropProps {
   backdropUrls: (string | null | undefined)[]
   /** Interval between transitions in milliseconds (default: 8000) */
   interval?: number
-  /** Height of the backdrop container */
-  height?: number | string
 }
 
 /**
@@ -34,7 +32,6 @@ function shuffleArray<T>(array: T[]): T[] {
 export function RotatingBackdrop({
   backdropUrls,
   interval = 8000,
-  height = 280,
 }: RotatingBackdropProps) {
   // Filter out null/undefined URLs and limit
   const validUrls = backdropUrls
@@ -138,14 +135,13 @@ export function RotatingBackdrop({
   const slot0ProxiedUrl = getUrl(slot0Url)
   const slot1ProxiedUrl = getUrl(slot1Url)
 
+  // Fills its positioned parent exactly. A fixed height taller than the parent
+  // painted the image's faded foot over whatever followed the header.
   return (
     <Box
       sx={{
         position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        height,
+        inset: 0,
         overflow: 'hidden',
         zIndex: 0,
       }}
