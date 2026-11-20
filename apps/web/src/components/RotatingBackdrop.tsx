@@ -45,7 +45,9 @@ export function RotatingBackdrop({
   // activeSlot: 0 or 1, indicates which slot is currently visible
   const [activeSlot, setActiveSlot] = useState(0)
   const [slot0Url, setSlot0Url] = useState<string | null>(shuffledUrls[0] || null)
-  const [slot1Url, setSlot1Url] = useState<string | null>(shuffledUrls[1] || null)
+  // Empty until the first interval fills it: a preloaded second image swapped in
+  // the moment it loaded, so the first was barely seen.
+  const [slot1Url, setSlot1Url] = useState<string | null>(null)
   const [slot0Loaded, setSlot0Loaded] = useState(false)
   const [slot1Loaded, setSlot1Loaded] = useState(false)
   
