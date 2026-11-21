@@ -2,7 +2,8 @@ import { createChildLogger } from '../../lib/logger.js'
 import { query } from '../../lib/db.js'
 import { getMovieEmbeddings } from './embeddings.js'
 import { averageEmbeddings } from '../shared/index.js'
-import { WATCH_HISTORY_TASTE_SQL } from '../watchedExclusion.js'
+import { WATCH_HISTORY_PLAYED_SQL, WATCH_HISTORY_TASTE_SQL } from '../watchedExclusion.js'
+import { BOOKMARK_WEIGHT, settledFavoriteIds } from '../../taste-profile/favoriteStanding.js'
 import { isDislikedRating, LIKED_RATING_MIN, DISLIKED_MOVIE_IDS_SQL } from '../ratingBands.js'
 import type { WatchedMovie } from '../types.js'
 
@@ -27,6 +28,68 @@ export async function getDislikedMovieIds(userId: string): Promise<Set<string>> 
   return new Set(result.rows.map((r) => r.id))
 }
 
+/**
+ * Every film the viewer PLAYED, with `isFavorite` meaning a SETTLED favourite
+ * (taste-profile/favoriteStanding.ts). Narrow rows on purpose: callers sort and
+ * cut, and the settled test needs the whole played history, since "titles
+ * played since" counted inside a top-N list comes out too low (F-201).
+ */
+export async function getPlayedFilms(userId: string, now: number = Date.now()): Promise<WatchedMovie[]> {
+  const result = await query<{
+    movie_id: string
+    last_played_at: Date | null
+    play_count: number
+    is_favorite: boolean
+  }>(
+    `SELECT wh.movie_id, wh.last_played_at, wh.play_count, wh.is_favorite
+     FROM watch_history wh
+     WHERE wh.user_id = $1
+       AND wh.movie_id IS NOT NULL
+       AND ${WATCH_HISTORY_PLAYED_SQL}`,
+    [userId]
+  )
+
+  const settled = settledFavoriteIds(
+    result.rows.map((row) => ({
+      id: row.movie_id,
+      isFavorite: row.is_favorite === true,
+      played: true,
+      rewatched: row.play_count > 1,
+      lastPlayedAt: row.last_played_at,
+    })),
+    now
+  )
+
+  return result.rows.map((row) => ({
+    movieId: row.movie_id,
+    lastPlayedAt: row.last_played_at,
+    playCount: row.play_count,
+    isFavorite: settled.has(row.movie_id),
+    played: true,
+  }))
+}
+
+/**
+ * Settled favourites first, then most played, then most recent; ends on the
+ * id so the order is total (the explanation viewer block is part of each
+ * explanation's reuse fingerprint).
+ */
+export function byFavoriteThenPlays(a: WatchedMovie, b: WatchedMovie): number {
+  return (
+    Number(b.isFavorite) - Number(a.isFavorite) ||
+    b.playCount - a.playCount ||
+    (b.lastPlayedAt?.getTime() ?? 0) - (a.lastPlayedAt?.getTime() ?? 0) ||
+    (a.movieId < b.movieId ? -1 : a.movieId > b.movieId ? 1 : 0)
+  )
+}
+
+/**
+ * The taste population (`played OR is_favorite`) for the legacy fallback
+ * centroid, favourites first. `isFavorite` is a SETTLED favourite and
+ * `played: false` marks a bookmark, so the fallback weighs them by the same
+ * rule as the builder (F-201). Settled is decided over the whole played
+ * history (getPlayedFilms), not over this LIMITed list.
+ */
 export async function getWatchHistory(userId: string, limit: number): Promise<WatchedMovie[]> {
   // Get ALL watch history up to limit, using a smarter ordering:
   // - Favorites first (always include these)
@@ -37,12 +100,14 @@ export async function getWatchHistory(userId: string, limit: number): Promise<Wa
     last_played_at: Date | null
     play_count: number
     is_favorite: boolean
+    played: boolean
   }>(
-    `SELECT movie_id, last_played_at, play_count, is_favorite
+    `SELECT movie_id, last_played_at, play_count, is_favorite, played
      FROM watch_history wh
      WHERE wh.user_id = $1
+       AND wh.movie_id IS NOT NULL
        AND (${WATCH_HISTORY_TASTE_SQL})
-     ORDER BY 
+     ORDER BY
        is_favorite DESC,
        play_count DESC,
        last_played_at DESC NULLS LAST
@@ -50,12 +115,39 @@ export async function getWatchHistory(userId: string, limit: number): Promise<Wa
     [userId, limit]
   )
 
+  const settled = result.rows.some((row) => row.is_favorite && row.played)
+    ? new Set((await getPlayedFilms(userId)).filter((film) => film.isFavorite).map((film) => film.movieId))
+    : new Set<string>()
+
   return result.rows.map((row) => ({
     movieId: row.movie_id,
     lastPlayedAt: row.last_played_at,
     playCount: row.play_count,
-    isFavorite: row.is_favorite,
+    isFavorite: settled.has(row.movie_id),
+    played: row.played === true,
   }))
+}
+
+/**
+ * The films an explanation may present as "in their watch history": films the
+ * viewer PLAYED, never bookmarks (F-201).
+ *
+ * getWatchHistory above is the taste population (`played OR is_favorite`),
+ * right for a centroid and wrong for a reason: an unwatched favourite reached
+ * the prompt as "a favorite of theirs" under "closest in their watch history",
+ * and the writer told viewers about the pleasure a film they had never seen
+ * gave them. It also had no media-type filter, so episode rows used up its
+ * LIMIT.
+ *
+ * `isFavorite` is a SETTLED favourite only: a film still carrying the bookmark
+ * flag a few titles after it was watched is not called a favourite.
+ */
+export async function getEvidencePool(
+  userId: string,
+  limit: number,
+  now: number = Date.now()
+): Promise<WatchedMovie[]> {
+  return (await getPlayedFilms(userId, now)).sort(byFavoriteThenPlays).slice(0, limit)
 }
 
 export async function buildTasteProfile(
@@ -125,6 +217,14 @@ export async function buildTasteProfile(
       const positionFactor = 1 - (i / totalMovies) * 0.3 // Range: 0.7 to 1.0
       weight *= positionFactor
 
+      // A bookmark (favourited, never played) is taste evidence a little below
+      // a watch: the same rule as the taste-profile builder
+      // (favoriteStanding.ts, F-201). It gets no play-count boost (0 plays)
+      // and no favourite boost (only a settled favourite does).
+      if (movie.played === false) {
+        weight *= BOOKMARK_WEIGHT
+      }
+
       // 2. Play count - normalized logarithmic boost
       // Prevents a single rewatched movie from dominating
       // Cap at 5 to avoid inflated counts from Emby's playback tracking skewing results
@@ -136,7 +236,8 @@ export async function buildTasteProfile(
       }
 
       // 3. Favorite boost - meaningful but not overwhelming
-      // If user has many favorites, reduce individual favorite weight
+      // If user has many favorites, reduce individual favorite weight.
+      // isFavorite is a SETTLED favourite (getWatchHistory).
       if (movie.isFavorite) {
         const favoriteBoost = favoriteCount > 20 ? 1.3 : favoriteCount > 10 ? 1.5 : 1.8
         weight *= favoriteBoost

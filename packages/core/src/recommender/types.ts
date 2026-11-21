@@ -16,7 +16,10 @@ export interface WatchedMovie {
   movieId: string
   lastPlayedAt: Date | null
   playCount: number
+  /** A SETTLED favourite (taste-profile/favoriteStanding.ts), never a bare flag. */
   isFavorite: boolean
+  /** False marks a bookmark: favourited, never played (F-201). */
+  played: boolean
 }
 
 export interface Candidate {

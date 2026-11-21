@@ -101,6 +101,11 @@ export interface ViewerContext {
   topGenres: string[]
   /** The favourites the prompt lists, as "Title (year)". */
   favourites: string[]
+  /**
+   * The watchlist line (bookmarks, never played), as "Title (year)". Absent on
+   * a context built before the line existed (F-201).
+   */
+  watchlist?: string[]
   tasteProfile: string | null
 }
 
@@ -208,6 +213,8 @@ function describeViewer(viewer: ViewerContext | null | undefined): Record<string
   if (viewer.topGenres.length > 0) out.topGenres = viewer.topGenres
   const favourites = viewer.favourites.filter(Boolean).slice(0, VIEWER_FAVOURITES_SHOWN)
   if (favourites.length > 0) out.favourites = favourites
+  const watchlist = (viewer.watchlist ?? []).filter(Boolean)
+  if (watchlist.length > 0) out.onWatchlistNotSeenYet = watchlist
   const profile = viewer.tasteProfile?.trim()
   if (profile) out.tasteProfile = profile
   return Object.keys(out).length > 0 ? out : null

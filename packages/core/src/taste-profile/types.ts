@@ -77,6 +77,15 @@ export interface WatchedItem {
   playCount: number
   hasFavorites: boolean
   lastPlayedAt: Date | null
+  /**
+   * Ever played (a film; for a show, any episode). Absent means played, the
+   * behaviour before bookmarks were told apart (favoriteStanding.ts).
+   */
+  played?: boolean
+  /** When the row first appeared: a bookmark's age, since it has no play date. */
+  firstSeenAt?: Date | null
+  /** Other titles of this media type played after this one (favoriteStanding.ts). */
+  titlesPlayedSince?: number
   rating?: number // User rating if available
   genres: string[]
   franchiseName?: string

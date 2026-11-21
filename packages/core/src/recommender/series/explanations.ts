@@ -20,7 +20,8 @@ import {
   type AppLocaleCode,
 } from '../../lib/locales.js'
 import { resolveEffectiveAiLanguage } from '../../lib/userSettings.js'
-import { WATCH_HISTORY_TASTE_SQL } from '../watchedExclusion.js'
+import { WATCH_HISTORY_PLAYED_SQL } from '../watchedExclusion.js'
+import { formatWatchlistLine, WATCHLIST_SHOWN } from '../shared/explanationPrompt.js'
 import {
   buildEvidenceRules,
   buildSlotLines,
@@ -161,7 +162,10 @@ export interface SeriesExplanationResult {
 
 export interface UserSeriesTasteContext {
   topGenres: string[]
+  /** Shows they watched most (never bookmarks). */
   favoriteSeries: { title: string; year: number | null; genres: string[]; network: string | null }[]
+  /** Shows favourited and never started (F-201). */
+  watchlist: { title: string; year: number | null }[]
   tasteSynopsis: string | null
 }
 
@@ -250,7 +254,7 @@ export async function getUserSeriesTasteContext(userId: string): Promise<UserSer
      FROM watch_history wh
      JOIN episodes e ON e.id = wh.episode_id
      JOIN series s ON s.id = e.series_id
-     WHERE wh.user_id = $1 AND wh.media_type = 'episode' AND ${WATCH_HISTORY_TASTE_SQL}
+     WHERE wh.user_id = $1 AND wh.media_type = 'episode' AND ${WATCH_HISTORY_PLAYED_SQL}
      GROUP BY genre
      ORDER BY count DESC, genre
      LIMIT 8`,
@@ -269,10 +273,26 @@ export async function getUserSeriesTasteContext(userId: string): Promise<UserSer
      FROM watch_history wh
      JOIN episodes e ON e.id = wh.episode_id
      JOIN series s ON s.id = e.series_id
-     WHERE wh.user_id = $1 AND wh.media_type = 'episode' AND ${WATCH_HISTORY_TASTE_SQL}
+     WHERE wh.user_id = $1 AND wh.media_type = 'episode' AND ${WATCH_HISTORY_PLAYED_SQL}
      GROUP BY s.id, s.title, s.year, s.genres, s.network
      ORDER BY episodes_watched DESC, MAX(wh.last_played_at) DESC NULLS LAST, s.id
      LIMIT 15`,
+    [userId]
+  )
+
+  // Shows favourited at show level (user_watching_series) with no episode
+  // played: bookmarks, listed apart from what they watched (F-201).
+  const watchlistResult = await query<{ title: string; year: number | null }>(
+    `SELECT s.title, s.year
+     FROM user_watching_series uws
+     JOIN series s ON s.id = uws.series_id
+     WHERE uws.user_id = $1
+       AND NOT EXISTS (
+         SELECT 1 FROM watch_history wh JOIN episodes e ON e.id = wh.episode_id
+          WHERE wh.user_id = uws.user_id AND e.series_id = s.id AND ${WATCH_HISTORY_PLAYED_SQL}
+       )
+     ORDER BY uws.added_at DESC NULLS LAST, s.id
+     LIMIT ${WATCHLIST_SHOWN}`,
     [userId]
   )
 
@@ -290,6 +310,7 @@ export async function getUserSeriesTasteContext(userId: string): Promise<UserSer
       genres: r.genres || [],
       network: r.network,
     })),
+    watchlist: watchlistResult.rows.map((r) => ({ title: r.title, year: r.year })),
     tasteSynopsis: synopsisResult.rows[0]?.series_taste_synopsis || null,
   }
 }
@@ -422,6 +443,9 @@ function buildSeriesUserContext(tasteContext: UserSeriesTasteContext): string {
           `- "${s.title}" (${s.year || 'N/A'}) - ${s.genres.join(', ')}${s.network ? ` on ${s.network}` : ''}`
       ),
   ]
+
+  const watchlistLine = formatWatchlistLine(tasteContext.watchlist, SERIES_NOUNS)
+  if (watchlistLine) userContextLines.push('', watchlistLine)
 
   if (tasteContext.tasteSynopsis) {
     userContextLines.unshift(`Taste Profile: ${tasteContext.tasteSynopsis}`, '')

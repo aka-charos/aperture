@@ -10,7 +10,16 @@
 import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { clip, PICK_PLOT_CHARS, EVIDENCE_PLOT_CHARS } from './explanationPrompt.js'
+import {
+  clip,
+  PICK_PLOT_CHARS,
+  EVIDENCE_PLOT_CHARS,
+  buildEvidenceRules,
+  formatWatchlistLine,
+  MOVIE_NOUNS,
+  WATCHLIST_LABEL,
+  WATCHLIST_SHOWN,
+} from './explanationPrompt.js'
 
 describe('clip', () => {
   test('leaves a short text exactly as written', () => {
@@ -65,5 +74,22 @@ describe('clip', () => {
     // being explained would be outweighed by the films they are compared to.
     assert.ok(EVIDENCE_PLOT_CHARS < PICK_PLOT_CHARS)
     assert.ok(EVIDENCE_PLOT_CHARS * 3 <= PICK_PLOT_CHARS * 1.2)
+  })
+})
+
+describe('the watchlist line (F-201)', () => {
+  test('is absent, rule and all, when there is no watchlist', () => {
+    assert.equal(formatWatchlistLine([], MOVIE_NOUNS), null)
+    assert.doesNotMatch(buildEvidenceRules(MOVIE_NOUNS), new RegExp(WATCHLIST_LABEL))
+  })
+
+  test('carries its rule and never more than it shows', () => {
+    const titles = Array.from({ length: WATCHLIST_SHOWN + 3 }, (_, i) => ({ title: `Film ${i}`, year: 2000 + i }))
+    const line = formatWatchlistLine(titles, MOVIE_NOUNS)!
+    assert.ok(line.startsWith(`${WATCHLIST_LABEL}: "Film 0" (2000)`))
+    assert.match(line, /has NOT watched/)
+    assert.match(line, /never say or imply they watched, enjoyed, loved or rewatched one/)
+    assert.ok(line.includes(`"Film ${WATCHLIST_SHOWN - 1}"`))
+    assert.ok(!line.includes(`"Film ${WATCHLIST_SHOWN}"`))
   })
 })

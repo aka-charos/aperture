@@ -19,6 +19,11 @@ import { query } from '../lib/db.js'
 import { libraryEpisodeCountSql, REGULAR_EPISODE_SQL } from '../recommender/series/libraryEpisodes.js'
 import { createChildLogger } from '../lib/logger.js'
 import {
+  BOOKMARK_WEIGHT,
+  FAVORITE_BONUS,
+  settledFavoriteIds,
+} from '../taste-profile/favoriteStanding.js'
+import {
   loadLibraryMatrix,
   meanCenter,
   scoreAll,
@@ -163,11 +168,35 @@ interface UserSplit {
  * variant, which is what matters — the comparison is between rankings, and a
  * weighting applied identically to both cannot decide it.
  */
-function trainWeight(record: WatchRecord): number {
+function trainWeight(record: WatchRecord, settled: ReadonlySet<string>): number {
+  // Favourites by production's rule (taste-profile/favoriteStanding.ts,
+  // F-201): a bookmark counts a little below a watch with no boost, and only a
+  // favourite kept after the viewer moved on earns the bonus.
+  if (record.isFavorite && !wasPlayed(record)) return BOOKMARK_WEIGHT
   let weight = 1
-  if (record.isFavorite) weight *= 1.5
+  if (settled.has(record.itemId)) weight *= FAVORITE_BONUS
   if (record.playCount > 1) weight *= 1 + Math.log10(record.playCount)
   return weight
+}
+
+/** Played at all: a film's flag, or for a show any episode finished. */
+function wasPlayed(record: WatchRecord): boolean {
+  return record.played || (record.progress ?? 0) > 0
+}
+
+/** Settled favourites among a viewer's training titles (favoriteStanding.ts). */
+function settledInTrain(mediaType: 'movie' | 'series', train: WatchRecord[]): Set<string> {
+  const now = Math.max(0, ...train.map((record) => record.lastPlayedAt?.getTime() ?? 0)) || Date.now()
+  return settledFavoriteIds(
+    train.map((record) => ({
+      id: record.itemId,
+      isFavorite: record.isFavorite,
+      played: wasPlayed(record),
+      rewatched: mediaType === 'movie' && record.playCount > 1,
+      lastPlayedAt: record.lastPlayedAt,
+    })),
+    now
+  )
 }
 
 async function fetchHistory(
@@ -219,7 +248,14 @@ async function fetchHistory(
                               = ${libraryEpisodeCountSql('e.series_id')}
                        THEN MIN(wh.play_count) FILTER (WHERE wh.played AND ${REGULAR_EPISODE_SQL})
                        ELSE 1 END AS play_count,
-                  BOOL_OR(wh.is_favorite) AS is_favorite,
+                  -- The show-level favourite as well as episode flags: shows are
+                  -- favourited on the show (user_watching_series), and episode
+                  -- flags alone graded almost none of them (F-201). This changes
+                  -- the series answer key: series runs archived before
+                  -- 2026-11-21 graded without it and are not comparable.
+                  BOOL_OR(wh.is_favorite)
+                    OR EXISTS (SELECT 1 FROM user_watching_series uws
+                                WHERE uws.user_id = $1 AND uws.series_id = e.series_id) AS is_favorite,
                   false AS played,
                   COUNT(DISTINCT wh.episode_id) FILTER (WHERE wh.played AND ${REGULAR_EPISODE_SQL})::numeric
                     / ${libraryEpisodeCountSql('e.series_id')}::numeric AS progress
@@ -349,7 +385,10 @@ export async function runEvaluation(options: EvaluationOptions = {}): Promise<Ev
     splits.push({
       userId: user.id,
       username: user.username,
-      train: split.train.map((record) => ({ itemId: record.itemId, weight: trainWeight(record) })),
+      train: (() => {
+        const settled = settledInTrain(mediaType, split.train)
+        return split.train.map((record) => ({ itemId: record.itemId, weight: trainWeight(record, settled) }))
+      })(),
       trainIds: new Set(split.train.map((record) => record.itemId)),
       test: split.test,
       bucket: historyBucket(split.train.length),

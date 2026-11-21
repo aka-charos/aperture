@@ -23,6 +23,12 @@ import { isDislikedRating, USER_RATING_SCALE_MAX } from '../recommender/ratingBa
 import { getActiveEmbeddingModelId, getActiveEmbeddingTableName } from '../lib/ai-provider.js'
 import type { MediaType, WatchedItem } from './types.js'
 import {
+  BOOKMARK_WEIGHT,
+  FAVORITE_BONUS,
+  favoriteStanding,
+  titlesPlayedAfter,
+} from './favoriteStanding.js'
+import {
   chooseK,
   clusterTasteEmbeddings,
   l2Normalize,
@@ -301,7 +307,41 @@ export function completionMultiplier(completionRate: number | undefined): number
  * - User rating (if available)
  * - Recency (half-life decay)
  */
-export function calculateEngagementWeight(item: WatchedItem, mediaType: MediaType): number {
+export function calculateEngagementWeight(
+  item: WatchedItem,
+  mediaType: MediaType,
+  now: number = Date.now()
+): number {
+  // What the favourite flag means for this row: a bookmark, a deliberate
+  // favourite, or a watched title whose flag may be the bookmark nobody
+  // removed. One rule for every reader (favoriteStanding.ts, F-201).
+  const standing = favoriteStanding(
+    {
+      isFavorite: item.hasFavorites,
+      played: item.played !== false,
+      rewatched: mediaType === 'movie' && item.playCount > 1,
+      lastPlayedAt: item.lastPlayedAt,
+      titlesPlayedSince: item.titlesPlayedSince,
+    },
+    now
+  )
+
+  // A bookmark is taste evidence a little below a watch: the viewer chose it
+  // but has not seen it. No play count, no completion, no favourite bonus, and
+  // it ages from when it first appeared, as a watch ages from its play. It
+  // used to get the bonus and, having no play date, no decay at all, which
+  // made it weigh 3-6 times a film watched a year earlier.
+  if (standing === 'bookmark') {
+    let weight = BOOKMARK_WEIGHT
+    if (item.rating !== undefined) {
+      if (isDislikedRating(item.rating)) return 0
+      weight *= 0.5 + (item.rating / USER_RATING_SCALE_MAX) * 0.75
+    }
+    const firstSeen = item.firstSeenAt ?? item.lastPlayedAt
+    if (firstSeen) weight *= recencyFactor(firstSeen, now)
+    return weight
+  }
+
   let weight = 1.0
 
   if (mediaType === 'series') {
@@ -327,9 +367,9 @@ export function calculateEngagementWeight(item: WatchedItem, mediaType: MediaTyp
     weight *= 1 + Math.log10(Math.max(playCount, 1)) * 0.5
   }
 
-  // Favorites bonus (explicit positive signal)
-  if (item.hasFavorites) {
-    weight *= 1.5
+  // Favorites bonus, only for a favourite the viewer kept after moving on.
+  if (standing === 'settled') {
+    weight *= FAVORITE_BONUS
   }
 
   // User rating (if they bothered to rate it, it matters to them).
@@ -350,17 +390,43 @@ export function calculateEngagementWeight(item: WatchedItem, mediaType: MediaTyp
     weight *= 0.5 + normalizedRating * 0.75
   }
 
-  // Recency factor (half-life of 180 days)
-  // Items watched recently get higher weight
   if (item.lastPlayedAt) {
-    const daysSince = (Date.now() - item.lastPlayedAt.getTime()) / (1000 * 60 * 60 * 24)
-    // Half-life decay: weight halves every 180 days
-    // But don't let it go below 0.25 (old items still matter somewhat)
-    const recencyFactor = Math.max(0.25, Math.pow(0.5, daysSince / 180))
-    weight *= recencyFactor
+    weight *= recencyFactor(item.lastPlayedAt, now)
   }
 
   return weight
+}
+
+/**
+ * The series fallback centroid's weight (recommender/series/pipeline.ts), kept
+ * here beside completionMultiplier so the two series paths share one rule
+ * (CLAUDE.md: series engagement weighting lives in two places that must agree).
+ * No recency, no episode count: that path has never had them.
+ */
+export function seriesFallbackWeight(
+  kind: 'bookmark' | 'settled' | 'plain',
+  completionRate: number | undefined
+): number {
+  if (kind === 'bookmark') return BOOKMARK_WEIGHT
+  const weight = completionMultiplier(completionRate)
+  return kind === 'settled' ? weight * FAVORITE_BONUS : weight
+}
+
+/** Half-life of 180 days, never below 0.25 (old items still matter somewhat). */
+function recencyFactor(at: Date, now: number): number {
+  const daysSince = (now - at.getTime()) / (1000 * 60 * 60 * 24)
+  return Math.max(0.25, Math.pow(0.5, daysSince / 180))
+}
+
+/**
+ * Fill each item's titlesPlayedSince from the list itself, which holds every
+ * played title of its media type (the taste population is played OR favourite).
+ */
+function withTitlesPlayedSince(items: WatchedItem[]): WatchedItem[] {
+  const counts = titlesPlayedAfter(
+    items.map((item) => ({ id: item.id, played: item.played !== false, lastPlayedAt: item.lastPlayedAt }))
+  )
+  return items.map((item) => ({ ...item, titlesPlayedSince: counts.get(item.id) }))
 }
 
 // ============================================================================
@@ -386,6 +452,8 @@ async function getMovieWatchHistory(userId: string): Promise<WatchedItem[]> {
     title: string
     play_count: number
     is_favorite: boolean
+    played: boolean
+    first_seen_at: Date | null
     last_played_at: Date | null
     user_rating: number | null
     genres: string[]
@@ -396,6 +464,8 @@ async function getMovieWatchHistory(userId: string): Promise<WatchedItem[]> {
        m.title,
        COALESCE(wh.play_count, 1) as play_count,
        COALESCE(wh.is_favorite, false) as is_favorite,
+       wh.played,
+       wh.created_at as first_seen_at,
        wh.last_played_at,
        ur.rating as user_rating,
        m.genres,
@@ -410,16 +480,20 @@ async function getMovieWatchHistory(userId: string): Promise<WatchedItem[]> {
     [userId, ...excludedLibraryIds]
   )
 
-  return result.rows.map((row) => ({
-    id: row.id,
-    title: row.title,
-    playCount: row.play_count,
-    hasFavorites: row.is_favorite,
-    lastPlayedAt: row.last_played_at,
-    rating: row.user_rating ?? undefined,
-    genres: row.genres || [],
-    collectionName: row.collection_name ?? undefined,
-  }))
+  return withTitlesPlayedSince(
+    result.rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      playCount: row.play_count,
+      hasFavorites: row.is_favorite,
+      played: row.played === true,
+      firstSeenAt: row.first_seen_at,
+      lastPlayedAt: row.last_played_at,
+      rating: row.user_rating ?? undefined,
+      genres: row.genres || [],
+      collectionName: row.collection_name ?? undefined,
+    }))
+  )
 }
 
 /**
@@ -436,10 +510,10 @@ async function getMovieWatchHistory(userId: string): Promise<WatchedItem[]> {
  * feature is enabled. With it off the table goes stale, and this contributes
  * nothing rather than contributing something wrong.
  *
- * Returned with no episode count and no completion rate, so the engagement
- * weight comes out at the favorites bonus alone -- a deliberate stance that a
- * flagged-but-unstarted show is a real but modest signal, well below a show
- * the user actually finished.
+ * Returned as a bookmark (`played: false`), so the engagement weight is
+ * BOOKMARK_WEIGHT decayed from `added_at` (favoriteStanding.ts) -- a
+ * flagged-but-unstarted show is a real but modest signal, a little below a
+ * watch and well below a show the user actually finished.
  */
 async function getFavoritedSeriesWithoutHistory(userId: string): Promise<WatchedItem[]> {
   const { getUserExcludedLibraries } = await import('../lib/libraryExclusions.js')
@@ -481,10 +555,12 @@ async function getFavoritedSeriesWithoutHistory(userId: string): Promise<Watched
     id: row.id,
     title: row.title,
     hasFavorites: true,
+    played: false,
     playCount: 0,
+    lastPlayedAt: null,
     // Recency still applies, dated from when they flagged it -- the closest
     // thing to an interaction timestamp a never-played show has.
-    lastPlayedAt: row.added_at,
+    firstSeenAt: row.added_at,
     rating: row.user_rating ?? undefined,
     genres: row.genres || [],
   }))
@@ -511,6 +587,8 @@ async function getSeriesWatchHistory(userId: string): Promise<WatchedItem[]> {
     regular_watched: number
     total_episodes: number | null
     has_favorites: boolean
+    any_played: boolean
+    first_seen_at: Date | null
     last_played_at: Date | null
     user_rating: number | null
     genres: string[]
@@ -524,7 +602,15 @@ async function getSeriesWatchHistory(userId: string): Promise<WatchedItem[]> {
        -- those would read a bookmark as progress (the poster pill counts played).
        COUNT(DISTINCT wh.episode_id) FILTER (WHERE ${REGULAR_EPISODE_SQL} AND ${WATCH_HISTORY_PLAYED_SQL}) as regular_watched,
        ${libraryEpisodeCountSql('s.id')} as total_episodes,
-       BOOL_OR(wh.is_favorite) as has_favorites,
+       -- A show is favourited on the show, not on episodes: the server's show
+       -- favourite lives in user_watching_series (watching/favoriteSync.ts).
+       -- Reading episode flags alone dropped it the moment the viewer started
+       -- the show (F-201).
+       BOOL_OR(wh.is_favorite)
+         OR EXISTS (SELECT 1 FROM user_watching_series uws WHERE uws.user_id = $1 AND uws.series_id = s.id)
+         as has_favorites,
+       BOOL_OR(${WATCH_HISTORY_PLAYED_SQL}) as any_played,
+       MIN(wh.created_at) as first_seen_at,
        MAX(wh.last_played_at) as last_played_at,
        MAX(ur.rating) as user_rating,
        s.genres
@@ -555,6 +641,8 @@ async function getSeriesWatchHistory(userId: string): Promise<WatchedItem[]> {
       completionRate: seriesCompletionRate(row.regular_watched, row.total_episodes),
       playCount: episodesWatched,
       hasFavorites: row.has_favorites,
+      played: row.any_played === true,
+      firstSeenAt: row.first_seen_at,
       lastPlayedAt: row.last_played_at,
       rating: row.user_rating ?? undefined,
       genres: row.genres || [],
@@ -564,7 +652,7 @@ async function getSeriesWatchHistory(userId: string): Promise<WatchedItem[]> {
   // Shows flagged on the server but never started have no episode rows to
   // group, so they are fetched separately and appended. The NOT EXISTS in that
   // query is what keeps this from double-counting a show already above.
-  return [...watched, ...(await getFavoritedSeriesWithoutHistory(userId))]
+  return withTitlesPlayedSince([...watched, ...(await getFavoritedSeriesWithoutHistory(userId))])
 }
 
 // ============================================================================

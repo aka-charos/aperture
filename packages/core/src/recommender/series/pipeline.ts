@@ -83,7 +83,6 @@ import {
 
 // New taste profile system
 import {
-  completionMultiplier,
   getUserTasteProfile,
   storeTasteProfile as storeNewTasteProfile,
   getUserTasteClusters,
@@ -95,6 +94,8 @@ import {
   detectAndUpdateFranchises,
 } from '../../taste-profile/index.js'
 import { getItemFranchises } from '../../taste-profile/franchise.js'
+import { settledFavoriteIds } from '../../taste-profile/favoriteStanding.js'
+import { seriesFallbackWeight } from '../../taste-profile/builder.js'
 import { DEFAULT_MIN_FRANCHISE_ITEMS, DEFAULT_MIN_FRANCHISE_SIZE } from '../../taste-profile/types.js'
 import { getDislikedSeriesIds } from './taste.js'
 import { getWatchedGenreCounts } from '../genreFamiliarity.js'
@@ -136,7 +137,13 @@ export interface WatchedSeriesData {
   seriesId: string
   episodesWatched: number
   totalEpisodes: number | null
+  /**
+   * A favourite the viewer kept after moving on (favoriteStanding.ts): the
+   * only kind the evidence may call "a favorite of theirs".
+   */
   isFavorite: boolean
+  /** Any episode played. False is a bookmark: taste input, never evidence. */
+  played: boolean
   lastPlayedAt: Date | null
   weight: number // Computed engagement weight
 }
@@ -190,6 +197,7 @@ async function getSeriesWatchHistory(userId: string, limit: number): Promise<Wat
     regular_watched: number
     total_episodes: number | null
     has_favorites: boolean
+    any_played: boolean
     last_played_at: Date | null
   }>(
     `SELECT 
@@ -200,7 +208,13 @@ async function getSeriesWatchHistory(userId: string, limit: number): Promise<Wat
        -- those would read a bookmark as progress (the poster pill counts played).
        COUNT(DISTINCT wh.episode_id) FILTER (WHERE ${REGULAR_EPISODE_SQL} AND ${WATCH_HISTORY_PLAYED_SQL}) as regular_watched,
        ${libraryEpisodeCountSql('e.series_id')} as total_episodes,
-       BOOL_OR(wh.is_favorite) as has_favorites,
+       -- The show-level favourite (user_watching_series) as well as episode
+       -- flags: nobody favourites episodes, and the show's flag was lost the
+       -- moment the viewer started it (F-201). Mirrors taste-profile/builder.ts.
+       BOOL_OR(wh.is_favorite)
+         OR EXISTS (SELECT 1 FROM user_watching_series uws WHERE uws.user_id = $1 AND uws.series_id = e.series_id)
+         as has_favorites,
+       BOOL_OR(${WATCH_HISTORY_PLAYED_SQL}) as any_played,
        MAX(wh.last_played_at) as last_played_at
      FROM watch_history wh
      JOIN episodes e ON e.id = wh.episode_id
@@ -212,33 +226,67 @@ async function getSeriesWatchHistory(userId: string, limit: number): Promise<Wat
     [userId, limit]
   )
 
-  return result.rows.map((row) => {
-    // Engagement weight, from:
-    // 1. Completion rate (how much of the series they watched)
-    // 2. Whether they have favorites (strong signal)
-    //
-    // No recency term here, unlike the taste-profile builder -- this is the
-    // fallback single-centroid path and has never had one.
-    let weight = 1.0
+  // Settled favourites over the whole list. The list is cut at the OLD end
+  // (newest first), so every title played after a listed one is in it and the
+  // "titles played since" count is exact.
+  const settled = settledFavoriteIds(
+    result.rows.map((row) => ({
+      id: row.series_id,
+      isFavorite: row.has_favorites === true,
+      played: row.any_played === true,
+      // A show's episode count is not a rewatch.
+      rewatched: false,
+      lastPlayedAt: row.last_played_at,
+    })),
+    Date.now()
+  )
 
-    // Shared with the builder so both paths agree on what completion is worth,
-    // including the penalty for a show that was dropped early.
-    weight *= completionMultiplier(seriesCompletionRate(row.regular_watched, row.total_episodes))
-
-    // Favorites bonus (1.5x if they have any favorite episodes)
-    if (row.has_favorites) {
-      weight *= 1.5
-    }
-
+  const watched = result.rows.map((row): WatchedSeriesData => {
+    const bookmark = row.has_favorites === true && row.any_played !== true
     return {
       seriesId: row.series_id,
       episodesWatched: Number(row.episodes_watched),
       totalEpisodes: row.total_episodes,
-      isFavorite: row.has_favorites,
+      isFavorite: settled.has(row.series_id),
+      played: row.any_played === true,
       lastPlayedAt: row.last_played_at,
-      weight,
+      // No recency term here, unlike the taste-profile builder -- this is the
+      // fallback single-centroid path and has never had one.
+      weight: seriesFallbackWeight(
+        bookmark ? 'bookmark' : settled.has(row.series_id) ? 'settled' : 'plain',
+        seriesCompletionRate(row.regular_watched, row.total_episodes)
+      ),
     }
   })
+
+  // Shows favourited on the server and never started have no episode rows, so
+  // the query above cannot see them; the builder adds them the same way
+  // (getFavoritedSeriesWithoutHistory). Bookmarks: taste input, never evidence.
+  const bookmarks = await query<{ series_id: string }>(
+    `SELECT uws.series_id
+       FROM user_watching_series uws
+      WHERE uws.user_id = $1
+        AND NOT EXISTS (
+          SELECT 1 FROM watch_history wh JOIN episodes e ON e.id = wh.episode_id
+           WHERE wh.user_id = uws.user_id AND e.series_id = uws.series_id
+             AND (${WATCH_HISTORY_TASTE_SQL})
+        )
+      ORDER BY uws.added_at DESC, uws.series_id`,
+    [userId]
+  )
+
+  return [
+    ...watched,
+    ...bookmarks.rows.map((row) => ({
+      seriesId: row.series_id,
+      episodesWatched: 0,
+      totalEpisodes: null,
+      isFavorite: false,
+      played: false,
+      lastPlayedAt: null,
+      weight: seriesFallbackWeight('bookmark', undefined),
+    })),
+  ]
 }
 
 /**
@@ -1592,7 +1640,11 @@ export async function generateSeriesRecommendationsForUser(
     // because it builds a centroid, which is far too narrow a field for a
     // nearest-neighbour lookup the explanation is then written from. See
     // shared/evidencePool.ts.
-    const evidencePool = await getSeriesWatchHistory(user.id, EVIDENCE_HISTORY_LIMIT)
+    // Shows they started only: evidence is presented as their watch history,
+    // and a bookmark is not one (F-201).
+    const evidencePool = (await getSeriesWatchHistory(user.id, EVIDENCE_HISTORY_LIMIT)).filter(
+      (show) => show.played
+    )
     await storeSeriesEvidence(runId, finalSelected, evidencePool)
 
     // 8b. Optional decision-model verdict on that evidence. Mirrors the movie

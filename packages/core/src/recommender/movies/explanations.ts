@@ -15,7 +15,9 @@ import {
 import { generateText } from 'ai'
 import { buildAiLanguageInstruction, DEFAULT_LOCALE, type AppLocaleCode } from '../../lib/locales.js'
 import { resolveEffectiveAiLanguage } from '../../lib/userSettings.js'
-import { WATCH_HISTORY_TASTE_SQL } from '../watchedExclusion.js'
+import { WATCH_HISTORY_PLAYED_SQL } from '../watchedExclusion.js'
+import { byFavoriteThenPlays, getPlayedFilms } from './taste.js'
+import { formatWatchlistLine, WATCHLIST_SHOWN } from '../shared/explanationPrompt.js'
 import {
   buildEvidenceRules,
   buildSlotLines,
@@ -181,7 +183,10 @@ export interface ExplanationResult {
 
 export interface UserTasteContext {
   topGenres: string[]
+  /** Watched films they love or rewatch (never bookmarks). */
   favoriteMovies: { title: string; year: number | null; genres: string[] }[]
+  /** Favourited, never played (F-201). */
+  watchlist: { title: string; year: number | null }[]
   tasteSynopsis: string | null
 }
 
@@ -277,30 +282,46 @@ export async function getUserTasteContext(userId: string): Promise<UserTasteCont
   // explanation's reuse fingerprint (shared/explanationReuse.ts), and a tie
   // resolved differently on the next run would rewrite every pick for nothing.
 
-  // Get top genres by watch frequency
+  // Get top genres by watch frequency. PLAYED films only: the block is
+  // presented as what they watch, and bookmarks are listed apart (F-201).
   const genreResult = await query<{ genre: string }>(
     `SELECT unnest(m.genres) as genre, COUNT(*) as count
      FROM watch_history wh
      JOIN movies m ON m.id = wh.movie_id
-     WHERE wh.user_id = $1 AND ${WATCH_HISTORY_TASTE_SQL}
+     WHERE wh.user_id = $1 AND ${WATCH_HISTORY_PLAYED_SQL}
      GROUP BY genre
      ORDER BY count DESC, genre
      LIMIT 8`,
     [userId]
   )
 
-  // Get top favorite movies (by play count and favorite flag)
-  const favoritesResult = await query<{
-    title: string
-    year: number | null
-    genres: string[]
-  }>(
-    `SELECT m.title, m.year, m.genres
+  // The films they love or rewatch, all of them WATCHED: settled favourites
+  // first (taste-profile/favoriteStanding.ts: a flag still set after the
+  // viewer moved on), then play count. Ordering used to be `is_favorite DESC`
+  // over the taste population, so for one viewer nine of the ten films shown
+  // as favourites were bookmarks they had never played. The played history is
+  // read narrow (getPlayedFilms) and titles fetched for the 15 shown only.
+  const shownFilms = (await getPlayedFilms(userId)).sort(byFavoriteThenPlays).slice(0, 15)
+  const shownIds = shownFilms.map((film) => film.movieId)
+  const titleRows = await query<{ id: string; title: string; year: number | null; genres: string[] }>(
+    `SELECT id, title, year, genres FROM movies WHERE id = ANY($1)`,
+    [shownIds]
+  )
+  const titleById = new Map(titleRows.rows.map((r) => [r.id, r]))
+  const favoriteRows = shownIds.flatMap((id) => {
+    const row = titleById.get(id)
+    return row ? [row] : []
+  })
+
+  // Bookmarks: favourited, never played. Taste input, so the writer may know
+  // them, on their own line with a rule never to call them watched.
+  const watchlistResult = await query<{ title: string; year: number | null }>(
+    `SELECT m.title, m.year
      FROM watch_history wh
      JOIN movies m ON m.id = wh.movie_id
-     WHERE wh.user_id = $1 AND ${WATCH_HISTORY_TASTE_SQL}
-     ORDER BY wh.is_favorite DESC, wh.play_count DESC, wh.last_played_at DESC NULLS LAST, m.id
-     LIMIT 15`,
+     WHERE wh.user_id = $1 AND wh.is_favorite = true AND NOT ${WATCH_HISTORY_PLAYED_SQL}
+     ORDER BY wh.created_at DESC, m.id
+     LIMIT ${WATCHLIST_SHOWN}`,
     [userId]
   )
 
@@ -312,11 +333,12 @@ export async function getUserTasteContext(userId: string): Promise<UserTasteCont
 
   return {
     topGenres: genreResult.rows.map((r) => r.genre),
-    favoriteMovies: favoritesResult.rows.map((r) => ({
+    favoriteMovies: favoriteRows.map((r) => ({
       title: r.title,
       year: r.year,
       genres: r.genres || [],
     })),
+    watchlist: watchlistResult.rows.map((r) => ({ title: r.title, year: r.year })),
     tasteSynopsis: synopsisResult.rows[0]?.taste_synopsis || null,
   }
 }
@@ -450,11 +472,14 @@ function buildMovieUserContext(tasteContext: UserTasteContext): string {
   const userContextLines = [
     `Top genres: ${tasteContext.topGenres.join(', ')}`,
     '',
-    `Most watched/favorite films:`,
+    `Films they love or rewatch (all watched):`,
     ...tasteContext.favoriteMovies
       .slice(0, 10)
       .map((m) => `- "${m.title}" (${m.year || 'N/A'}) - ${m.genres.join(', ')}`),
   ]
+
+  const watchlistLine = formatWatchlistLine(tasteContext.watchlist, MOVIE_NOUNS)
+  if (watchlistLine) userContextLines.push('', watchlistLine)
 
   if (tasteContext.tasteSynopsis) {
     userContextLines.unshift(`Taste Profile: ${tasteContext.tasteSynopsis}`, '')

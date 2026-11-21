@@ -209,6 +209,7 @@ async function loadViewerContexts(items: CandidateExplanation[]): Promise<Map<st
         out.set(key, {
           topGenres: taste.topGenres,
           favourites: taste.favoriteMovies.map((m) => withYear(m.title, m.year)),
+          watchlist: taste.watchlist.map((m) => withYear(m.title, m.year)),
           tasteProfile: taste.tasteSynopsis,
         })
       } else {
@@ -216,6 +217,7 @@ async function loadViewerContexts(items: CandidateExplanation[]): Promise<Map<st
         out.set(key, {
           topGenres: taste.topGenres,
           favourites: taste.favoriteSeries.map((s) => withYear(s.title, s.year)),
+          watchlist: taste.watchlist.map((s) => withYear(s.title, s.year)),
           tasteProfile: taste.tasteSynopsis,
         })
       }

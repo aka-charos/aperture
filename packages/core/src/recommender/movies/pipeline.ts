@@ -26,7 +26,7 @@ import { randomUUID } from 'crypto'
 import { loadConfigForUser } from '../config.js'
 import { getRecommendationConfig } from '../../lib/recommendationConfig.js'
 import { refreshTasteSynopsis } from '../../lib/tasteSynopsisRefresh.js'
-import { getWatchHistory, buildTasteProfile as buildLegacyTasteProfile, storeTasteProfile as storeLegacyTasteProfile, getUserMovieRatings, getDislikedMovieIds } from './taste.js'
+import { getWatchHistory, getEvidencePool, buildTasteProfile as buildLegacyTasteProfile, storeTasteProfile as storeLegacyTasteProfile, getUserMovieRatings, getDislikedMovieIds } from './taste.js'
 import { getCandidates, getMultiClusterCandidates } from './candidates.js'
 import { withoutExcludedIds } from '../watchedExclusion.js'
 import { loadInterestMatchIndex } from '../interestMatches.js'
@@ -997,8 +997,10 @@ export async function generateRecommendationsForUser(
     // Deliberately NOT `watched`: that list is capped at recentWatchLimit
     // (default 50, favourites-first) because it builds a centroid, and reusing
     // it here searched 1.4% of a real viewer's history for the titles the
-    // explanation is then built from. See shared/evidencePool.ts.
-    const evidencePool = await getWatchHistory(user.id, EVIDENCE_HISTORY_LIMIT)
+    // explanation is then built from. See shared/evidencePool.ts. Played films
+    // only: evidence is presented as their watch history, and a bookmark is
+    // not one (getEvidencePool, F-201).
+    const evidencePool = await getEvidencePool(user.id, EVIDENCE_HISTORY_LIMIT)
     await storeEvidence(runId, finalSelected, evidencePool)
 
     // 6b. Optional: a decision model's verdict on whether that evidence is a

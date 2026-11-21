@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { completionMultiplier, calculateEngagementWeight } from './builder.js'
+import { completionMultiplier, calculateEngagementWeight, seriesFallbackWeight } from './builder.js'
 import type { WatchedItem } from './types.js'
 
 /**
@@ -108,9 +108,59 @@ test('more of a show is always worth at least as much as less of it', () => {
 // ============================================================================
 
 test('a favorited show with no episodes watched counts, modestly', () => {
-  const flagged = calculateEngagementWeight(series({ hasFavorites: true }), 'series')
+  const flagged = calculateEngagementWeight(series({ hasFavorites: true, played: false }), 'series')
 
-  assert.equal(flagged, 1.5, 'the favorites bonus alone')
+  assert.equal(flagged, 0.85, 'the bookmark weight, no favourites bonus')
   assert.ok(flagged > weightOf(2, 60), 'ahead of a show they started and dropped')
   assert.ok(flagged < weightOf(10, 10), 'behind a show they actually finished')
+})
+
+// ============================================================================
+// Favourites (favoriteStanding.ts, F-201)
+// ============================================================================
+
+const NOW = Date.UTC(2026, 10, 20)
+const DAY = 24 * 60 * 60 * 1000
+
+function film(over: Partial<WatchedItem>): WatchedItem {
+  return { id: 'f', title: 'A Film', playCount: 1, hasFavorites: false, lastPlayedAt: new Date(NOW - 7 * DAY), genres: [], ...over }
+}
+
+test('a bookmark weighs a little less than a watch, and ages from when it appeared', () => {
+  const watch = calculateEngagementWeight(film({ lastPlayedAt: new Date(NOW) }), 'movie', NOW)
+  const freshBookmark = calculateEngagementWeight(
+    film({ hasFavorites: true, played: false, playCount: 0, lastPlayedAt: null, firstSeenAt: new Date(NOW) }),
+    'movie',
+    NOW
+  )
+  const oldBookmark = calculateEngagementWeight(
+    film({ hasFavorites: true, played: false, playCount: 0, lastPlayedAt: null, firstSeenAt: new Date(NOW - 400 * DAY) }),
+    'movie',
+    NOW
+  )
+  assert.equal(watch, 1)
+  assert.equal(freshBookmark, 0.85)
+  assert.equal(oldBookmark, 0.85 * 0.25, 'decays to the same floor as a watch')
+})
+
+test('a disliked bookmark still contributes nothing', () => {
+  assert.equal(
+    calculateEngagementWeight(film({ hasFavorites: true, played: false, playCount: 0, lastPlayedAt: null, rating: 2 }), 'movie', NOW),
+    0
+  )
+})
+
+test('the favourite bonus waits until the viewer has moved on', () => {
+  const recent = film({ hasFavorites: true, lastPlayedAt: new Date(NOW), titlesPlayedSince: 3 })
+  const plain = calculateEngagementWeight(film({ lastPlayedAt: new Date(NOW), titlesPlayedSince: 3 }), 'movie', NOW)
+  assert.equal(calculateEngagementWeight(recent, 'movie', NOW), plain, 'a leftover bookmark flag earns nothing yet')
+  assert.equal(calculateEngagementWeight({ ...recent, titlesPlayedSince: 20 }, 'movie', NOW), plain * 1.5)
+  assert.ok(calculateEngagementWeight({ ...recent, playCount: 2 }, 'movie', NOW) > plain * 1.5, 'a rewatch settles it at once')
+})
+
+test('the series fallback weighs favourites by the same rule', () => {
+  assert.equal(seriesFallbackWeight('bookmark', undefined), 0.85)
+  assert.equal(seriesFallbackWeight('plain', 1), completionMultiplier(1))
+  assert.equal(seriesFallbackWeight('settled', 1), completionMultiplier(1) * 1.5)
+  assert.equal(seriesFallbackWeight('settled', 0.05), completionMultiplier(0.05) * 1.5, 'a dropped show stays penalised')
 })

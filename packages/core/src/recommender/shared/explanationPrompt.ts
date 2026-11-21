@@ -401,6 +401,41 @@ export function buildEvidenceRules(nouns: ExplanationNouns): string {
 }
 
 /**
+ * How many watchlist titles the viewer block lists. Bookmarks are taste input
+ * (taste-profile/favoriteStanding.ts), so the writer may know them, but they are
+ * listed apart from what the viewer watched (F-201).
+ */
+export const WATCHLIST_SHOWN = 8
+
+/** The heading of the watchlist line in both writers' viewer block. */
+export const WATCHLIST_LABEL = 'On their watchlist, not seen yet'
+
+/**
+ * The rule for that line, sent with the line and only when there is one (a
+ * viewer with no bookmarks is not told about a list they lack). Shared because
+ * both generators carry the line, and the failure it prevents was real: unwatched favourites reached the prompt as
+ * watched favourites, and the writer told a viewer about "the same pleasure"
+ * a film gave them that they had never played.
+ */
+export function buildWatchlistRule(nouns: ExplanationNouns): string {
+  return `(These are ${nouns.plural} the viewer saved but has NOT watched. You may say a recommendation sits close to one of them on their list; never say or imply they watched, enjoyed, loved or rewatched one.)`
+}
+
+/**
+ * The watchlist line for a viewer block, followed by its rule, or null when
+ * there is nothing to show.
+ */
+export function formatWatchlistLine(
+  titles: ReadonlyArray<{ title: string; year: number | null }>,
+  nouns: ExplanationNouns
+): string | null {
+  const shown = titles.slice(0, WATCHLIST_SHOWN)
+  if (shown.length === 0) return null
+  const line = `${WATCHLIST_LABEL}: ${shown.map((t) => `"${t.title}" (${t.year || 'N/A'})`).join(', ')}`
+  return `${line}\n${buildWatchlistRule(nouns)}`
+}
+
+/**
  * The three reserved-slot rules, in one place for both generators.
  *
  * Each now ends the same way -- the evidence may be used *only if it genuinely

@@ -1639,6 +1639,18 @@ export {
 } from './taste-profile/builder.js'
 
 export {
+  // What a favourite flag means: bookmark, unsettled watch, settled favourite (F-201)
+  favoriteStanding,
+  titlesPlayedAfter,
+  BOOKMARK_WEIGHT,
+  FAVORITE_BONUS,
+  FAVORITE_SETTLED_TITLES,
+  FAVORITE_SETTLED_DAYS,
+  type FavoriteStanding,
+  type FavoriteFacts,
+} from './taste-profile/favoriteStanding.js'
+
+export {
   // Admin-wide profile rebuild (jobs executor)
   rebuildAllTasteProfiles,
   type RebuildAllTasteProfilesResult,

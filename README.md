@@ -513,6 +513,8 @@ Defects in code inherited from upstream, grouped by area. Each line is something
 - Favouriting an unwatched title counted as watching it in about fifteen places: Home's watched tile, Browse's watched filter, the community counters and names, Watch Stats, watch history, assistant ticks, Explore, channels and Top Picks. Discover drew its personalised seeds from bookmarks.
 - The detail page decided "watched" by scanning the first 100 titles of the history alphabetically, so anyone past 100 films was offered Mark Watched on films they had finished.
 - Watch Time — on Watch Stats and on the dashboard — counted movie runtime only.
+- A favourite not watched yet weighed more in the taste profile than most films actually watched (it never aged and got the "loved it" bonus), and explanations presented it as watched: "the same pleasure *Judgment at Nuremberg* gives you" to someone who had never played it. A watched title still flagged from when it was on the list also got the bonus straight away.
+- A show favourited on the media server stopped counting as a favourite the moment its first episode was played.
 - Watch-history search only filtered the page already loaded, so older titles seemed not to exist.
 - Long-ended shows sat under Airing because the media server's series status goes stale.
 

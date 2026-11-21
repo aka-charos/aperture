@@ -66,6 +66,8 @@ See [Movie Details](movie-detail.md) for the full panel.
 
 The pipeline considers your watch history, your ratings, your taste settings — genre weights, franchise affinities, stated interests, the libraries that count (see [Recommendations settings](user-settings/recommendations.md)) — and community/critic ratings. Your watch history is synced immediately before every run, so recently watched titles are excluded properly.
 
+Your favorites count too. A favorite you haven't watched yet tells Aperture you want it, so it counts a little less than something you watched. A title you watched and kept as a favorite for a while counts extra. An explanation never says you watched a title that is only on your list.
+
 ### Scoring Weights
 
 Each candidate is scored with configurable weights:
