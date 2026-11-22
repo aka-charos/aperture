@@ -435,6 +435,52 @@ export function formatWatchlistLine(
   return `${line}\n${buildWatchlistRule(nouns)}`
 }
 
+/** How many of the viewer's titles by one person the pick block names. */
+export const AUTHOR_TITLES_SHOWN = 3
+
+/**
+ * Each tie as one phrase, `Name (they watched "A", "B" and 2 more)`: the text
+ * the writer reads, and so also what the explanation checker is given, so the
+ * two cannot describe different facts. People with no resolvable title drop.
+ */
+export function authorTieTexts(
+  people: ReadonlyArray<{ name: string; titleIds: string[]; liked: number }> | undefined,
+  titles: ReadonlyMap<string, string>
+): string[] {
+  const parts: string[] = []
+  for (const person of people ?? []) {
+    const named = person.titleIds.map((id) => titles.get(id)).filter((t): t is string => Boolean(t))
+    if (named.length === 0) continue
+    const shown = named.slice(0, AUTHOR_TITLES_SHOWN).map((t) => `"${t}"`)
+    const more = Math.max(person.liked, named.length) - shown.length
+    parts.push(`${person.name} (they watched ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''})`)
+  }
+  return parts
+}
+
+/**
+ * The author-term line of a pick block (shared/authorAffinity.ts, F-202): who
+ * made this pick that the viewer keeps coming back to, and which of their titles
+ * the viewer watched. A stated fact, with its rule attached, sent only for a
+ * pick that has a tie, so every other block (and its reuse fingerprint) stays
+ * byte-identical. Null when no named title resolved.
+ *
+ * The titles are the viewer's PLAYED ones (recommender/authorRecord.ts reads
+ * played only), which is what makes "they watched" true.
+ */
+export function formatAuthorLine(
+  people: ReadonlyArray<{ name: string; titleIds: string[]; liked: number }> | undefined,
+  titles: ReadonlyMap<string, string>,
+  nouns: ExplanationNouns,
+  role: 'director' | 'creator'
+): string | null {
+  const parts = authorTieTexts(people, titles)
+  if (parts.length === 0) return null
+  const label = role === 'director' ? 'Same director as' : 'Same creator as'
+  return `   ${label} ${nouns.plural} they keep coming back to: ${parts.join('; ')}
+   (A fact from their history: you may give this ${role} and those ${nouns.plural} as a reason, and name them. Do not say they loved or rewatched them.)`
+}
+
 /**
  * The three reserved-slot rules, in one place for both generators.
  *

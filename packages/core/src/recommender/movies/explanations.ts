@@ -17,7 +17,14 @@ import { buildAiLanguageInstruction, DEFAULT_LOCALE, type AppLocaleCode } from '
 import { resolveEffectiveAiLanguage } from '../../lib/userSettings.js'
 import { WATCH_HISTORY_PLAYED_SQL } from '../watchedExclusion.js'
 import { byFavoriteThenPlays, getPlayedFilms } from './taste.js'
-import { formatWatchlistLine, WATCHLIST_SHOWN } from '../shared/explanationPrompt.js'
+import {
+  formatAuthorLine,
+  formatWatchlistLine,
+  isReservedSlotPick,
+  WATCHLIST_SHOWN,
+} from '../shared/explanationPrompt.js'
+import type { StoredAuthorMatch } from '../shared/authorAffinity.js'
+import { resolveAuthorTitles } from '../authorRecord.js'
 import {
   buildEvidenceRules,
   buildSlotLines,
@@ -129,6 +136,12 @@ export interface MovieForExplanation {
    * without the twin. Absent for every other pick.
    */
   ownStanding?: OwnStanding
+  /**
+   * The author term's tie (shared/authorAffinity.ts): who made this pick that
+   * the viewer keeps coming back to, from score_breakdown.authorMatch. Absent
+   * when there is none; the pick block then carries no author line at all.
+   */
+  authorMatch?: StoredAuthorMatch | null
 }
 
 export interface EvidenceMovie {
@@ -168,6 +181,8 @@ export interface MovieWithEvidence extends MovieForExplanation {
   evidence: EvidenceMovie[]
   /** Resolved from twinSharedIds; absent unless this is a twin pick. */
   twinSharedTitles?: string[]
+  /** formatAuthorLine's output for this pick; absent without a tie. */
+  authorLine?: string | null
 }
 
 export interface ExplanationResult {
@@ -408,7 +423,7 @@ export async function generateExplanations(
 
   // Fetch the actual embedding-based evidence
   const movieIds = recommendations.map((r) => r.movieId)
-  const [evidenceMap, titleContext, tasteContext, twinSharedTitles, analysisGrounding] =
+  const [evidenceMap, titleContext, tasteContext, twinSharedTitles, analysisGrounding, authorTitles] =
     await Promise.all([
       fetchEvidenceForRecommendations(runId, movieIds),
       fetchTitleContext(movieIds),
@@ -417,6 +432,11 @@ export async function generateExplanations(
       // One query for the whole run, beside the others rather than inside the
       // batch loop: ten picks a batch would otherwise be ten round trips each.
       loadAnalysisGrounding('movie', movieIds),
+      // Only for picks that get the line (never a reserved slot, below).
+      resolveAuthorTitles(
+        recommendations.filter((r) => !isReservedSlotPick(r)).map((r) => r.authorMatch),
+        'movie'
+      ),
     ])
 
   // Folded into the context map the batch builder already receives, so a batch
@@ -432,6 +452,12 @@ export async function generateExplanations(
     ...r,
     evidence: evidenceMap.get(r.movieId) || [],
     twinSharedTitles: twinSharedTitles.get(r.movieId),
+    // Never on a reserved-slot pick: its own CRITICAL rule says the viewing
+    // history is not why it is here, and this line offers exactly that reason.
+    // The lift still applied; the panel still names the tie as a fact.
+    authorLine: isReservedSlotPick(r)
+      ? null
+      : formatAuthorLine(r.authorMatch?.people, authorTitles, MOVIE_NOUNS, 'director'),
   }))
 
   // Each pick's block is rendered once, here, and that same string is both
@@ -528,6 +554,9 @@ function renderMovieBlock(m: MovieWithEvidence, titleContext: Map<string, TitleC
   const keywords = context?.keywords?.length
     ? `\n   Themes: ${context.keywords.slice(0, KEYWORD_LIMIT).join(', ')}`
     : ''
+  // Beside the director line it explains; empty without a tie, so the block
+  // is byte-identical to what it was for every other pick.
+  const author = m.authorLine ? `\n${m.authorLine}` : ''
   // Sits directly under the plot, which is the other material about the
   // film itself. The evidence below is about the VIEWER, and keeping the
   // two visually apart is part of what stops the reason drifting into a
@@ -536,7 +565,7 @@ function renderMovieBlock(m: MovieWithEvidence, titleContext: Map<string, TitleC
   const analysisLines = formatAnalysisGrounding(context?.analysis ?? []) ?? ''
 
   return `"${m.title}" (${m.year || 'N/A'})
-   Genres: ${m.genres.join(', ')}${directors}${keywords}
+   Genres: ${m.genres.join(', ')}${directors}${keywords}${author}
    Novelty: ${m.novelty > 0.5 ? 'expands taste' : 'familiar'} | Rating: ${m.ratingScore > 0.7 ? 'highly acclaimed' : m.ratingScore > 0.5 ? 'well received' : 'mixed'}${slotLines}
    Plot: ${clip(m.overview, PICK_PLOT_CHARS) ?? 'No overview available'}${analysisLines}
 ${evidenceHeading(m, MOVIE_NOUNS, evidenceSupportsCause(m.evidence))}

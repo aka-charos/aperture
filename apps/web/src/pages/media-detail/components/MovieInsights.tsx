@@ -27,11 +27,13 @@ import QueryStatsIcon from '@mui/icons-material/QueryStats'
 import GroupsIcon from '@mui/icons-material/Groups'
 import EditNoteIcon from '@mui/icons-material/EditNote'
 import RefreshIcon from '@mui/icons-material/Refresh'
+import MovieFilterIcon from '@mui/icons-material/MovieFilter'
 import { getProxiedImageUrl, FALLBACK_POSTER_URL } from '@aperture/ui'
 import { insightsHaveDetail } from '../helpers'
 import { buildClosestRow, twinMarking } from '../closestRow'
 import { readInterestPick } from '../interestPick'
 import { formatRating, qualityCaption } from '../qualityCaption'
+import { matchSteps, namedTieTitles } from '../matchSteps'
 import type { RecommendationInsights, MediaType } from '../types'
 import { HelpHint } from '@/components/HelpHint'
 
@@ -160,6 +162,9 @@ function ScoreMeters({
 function MatchNotes({
   basePct,
   preferenceDeltaPct,
+  authorDeltaPct,
+  authorMatch,
+  isSeries,
   matchPct,
   diversity,
   enjoyedCount,
@@ -168,13 +173,30 @@ function MatchNotes({
 }: {
   basePct: number | null
   preferenceDeltaPct: number
+  authorDeltaPct: number
+  authorMatch: RecommendationInsights['authorMatch']
+  isSeries: boolean
   matchPct: number
   diversity: number | null
   enjoyedCount: number
   newCount: number
   weightPct: { similarity: number; novelty: number; rating: number } | null
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  // One line per person, titles joined the way the reader's language joins a
+  // list, then "and N more" for the ones the server counted but did not send.
+  const listFormat = new Intl.ListFormat(i18n.language, { style: 'long', type: 'conjunction' })
+  const tieLines = (authorMatch?.people ?? []).map((person) => {
+    const { named, more } = namedTieTitles(person.titles, person.liked)
+    const items = more > 0 ? [...named, t('mediaDetail.insights.authorTieMore', { count: more })] : named
+    return {
+      name: person.name,
+      text: t(isSeries ? 'mediaDetail.insights.authorTieSeries' : 'mediaDetail.insights.authorTieMovie', {
+        name: person.name,
+        titles: listFormat.format(items),
+      }),
+    }
+  })
 
   return (
     <Box
@@ -223,6 +245,27 @@ function MatchNotes({
               </Typography>
             </>
           )}
+          {authorDeltaPct > 0 && (
+            <>
+              <Typography variant="caption" color="text.secondary">
+                {t(
+                  tieLines.length > 0
+                    ? isSeries
+                      ? 'mediaDetail.insights.authorLiftSeries'
+                      : 'mediaDetail.insights.authorLiftMovie'
+                    : // The lift stands (it is part of the stored score), but a
+                      // refresh found the tie no longer holds: say only that
+                      // there was one, never that they keep watching them.
+                      isSeries
+                      ? 'mediaDetail.insights.authorLiftEarlierSeries'
+                      : 'mediaDetail.insights.authorLiftEarlierMovie'
+                )}
+              </Typography>
+              <Typography variant="caption" fontWeight={700} color="success.main">
+                +{authorDeltaPct}%
+              </Typography>
+            </>
+          )}
           <Typography variant="caption" color="text.secondary">
             {t('mediaDetail.insights.givesMatch')}
           </Typography>
@@ -231,6 +274,18 @@ function MatchNotes({
           </Typography>
         </Box>
       )}
+
+      {/* Who made it, when that is part of why: the author term (F-202). Its
+          own line rather than a tooltip, because naming the titles is the
+          whole point — "same director" alone asks to be taken on trust. */}
+      {tieLines.map((line) => (
+        <Box key={line.name} sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75 }}>
+          <MovieFilterIcon sx={{ color: 'success.main', fontSize: 16, alignSelf: 'center' }} />
+          <Typography variant="caption" color="text.secondary">
+            {line.text}
+          </Typography>
+        </Box>
+      ))}
 
       {/* Variety — a property of the LIST, not of the match. It measures how
           much this pick differs from what was already chosen, and is blended
@@ -335,8 +390,13 @@ export function MovieInsights({ insights, mediaType = 'movie', onOpenMedia, onRe
   // and 90 while their difference renders as 7 — and a line that visibly fails
   // to add up is worse than no line, since the whole purpose of it is that the
   // reader can check the arithmetic.
-  const basePct = insights.scores?.base != null ? Math.round(insights.scores.base * 100) : null
-  const preferenceDeltaPct = basePct != null ? matchPct - basePct : 0
+  // The author step (F-202) sits between the preferences and the match; the
+  // three steps come from one pure rule so the printed line adds up.
+  const { basePct, preferenceDeltaPct, authorDeltaPct } = matchSteps({
+    final: insights.scores?.final,
+    base: insights.scores?.base,
+    authorLift: insights.authorMatch?.lift,
+  })
 
   // Novelty's response curve floors well above zero (it is a peaked function,
   // not a fraction), so its bar is filled against the range it can occupy. The
@@ -739,6 +799,9 @@ export function MovieInsights({ insights, mediaType = 'movie', onOpenMedia, onRe
             <MatchNotes
               basePct={basePct}
               preferenceDeltaPct={preferenceDeltaPct}
+              authorDeltaPct={authorDeltaPct}
+              authorMatch={insights.authorMatch}
+              isSeries={isSeriesView}
               matchPct={matchPct}
               diversity={insights.scores?.diversity ?? null}
               enjoyedCount={enjoyedCount}
@@ -923,6 +986,9 @@ export function MovieInsights({ insights, mediaType = 'movie', onOpenMedia, onRe
                 <MatchNotes
                   basePct={basePct}
                   preferenceDeltaPct={preferenceDeltaPct}
+                  authorDeltaPct={authorDeltaPct}
+                  authorMatch={insights.authorMatch}
+                  isSeries={isSeriesView}
                   matchPct={matchPct}
                   diversity={insights.scores?.diversity ?? null}
                   enjoyedCount={enjoyedCount}

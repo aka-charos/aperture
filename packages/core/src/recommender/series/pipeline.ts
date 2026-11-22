@@ -94,6 +94,8 @@ import {
   detectAndUpdateFranchises,
 } from '../../taste-profile/index.js'
 import { getItemFranchises } from '../../taste-profile/franchise.js'
+import { loadAuthorIndex, loadCandidatePeople } from '../authorRecord.js'
+import { applyAuthorLifts, type StoredAuthorMatch } from '../shared/authorAffinity.js'
 import { settledFavoriteIds } from '../../taste-profile/favoriteStanding.js'
 import { seriesFallbackWeight } from '../../taste-profile/builder.js'
 import { DEFAULT_MIN_FRANCHISE_ITEMS, DEFAULT_MIN_FRANCHISE_SIZE } from '../../taste-profile/types.js'
@@ -182,6 +184,11 @@ export interface SeriesCandidate {
   baseScore?: number
   /** Diversity-blended ranking score, selected candidates only. See BaseCandidate. */
   selectionScore?: number
+  /**
+   * The author term's tie and the lift it applied (shared/authorAffinity.ts).
+   * Absent when no creator of the show is one the viewer keeps finishing.
+   */
+  authorMatch?: StoredAuthorMatch
 }
 
 // Re-export PipelineConfig as SeriesPipelineConfig for backwards compatibility
@@ -759,7 +766,11 @@ async function storeSeriesCandidates(
       // though every scored candidate is stored here. COALESCEd to '{}' below
       // because the column is NOT NULL.
       scoreBreakdown:
-        candidate.selectionScore !== undefined || interestPick || twinPick
+        candidate.selectionScore !== undefined ||
+        interestPick ||
+        twinPick ||
+        acclaimedPick ||
+        candidate.authorMatch
           ? JSON.stringify({
               // The diversity-blended number the selector ranked by. Kept out
               // of final_score so that column stays one comparable scale for
@@ -794,6 +805,8 @@ async function storeSeriesCandidates(
                     },
                   }
                 : {}),
+              // See ../storage.ts: the director's share of final - base.
+              ...(candidate.authorMatch ? { authorMatch: candidate.authorMatch } : {}),
             })
           : null,
     }
@@ -1295,14 +1308,20 @@ export async function generateSeriesRecommendationsForUser(
     // longer accepts a media type. Briefly: 92% of a series library sits in two
     // decades, so the only axis with signal in both directions is 2010s against
     // 2020s, which is the recency knob the per-decade model exists to replace.
-    const [candidateFranchises, franchiseAffinities, genreWeights] = await Promise.all([
-      getItemFranchises(
-        scoredCandidates.map((candidate) => candidate.seriesId),
-        'series'
-      ),
-      getFranchiseAffinityMap(user.id, 'series'),
-      getUserGenreWeights(user.id),
-    ])
+    // The author term's two reads ride along, as in the movie pipeline.
+    const [candidateFranchises, franchiseAffinities, genreWeights, candidatePeople, authorIndex] =
+      await Promise.all([
+        getItemFranchises(
+          scoredCandidates.map((candidate) => candidate.seriesId),
+          'series'
+        ),
+        getFranchiseAffinityMap(user.id, 'series'),
+        getUserGenreWeights(user.id),
+        cfg.authorWeight > 0
+          ? loadCandidatePeople(scoredCandidates.map((candidate) => candidate.seriesId), 'series')
+          : Promise.resolve(new Map<string, string[]>()),
+        cfg.authorWeight > 0 ? loadAuthorIndex(user.id, 'series') : Promise.resolve(new Map()),
+      ])
     const genreWeightMap = buildGenreWeightMap(genreWeights)
     // era stays 0: applyPreferenceAdjustment normalises by the total of the
     // weights it is handed, so a zero restores franchise/genre/interest to
@@ -1366,6 +1385,13 @@ export async function generateSeriesRecommendationsForUser(
       }
     }
 
+    // The author term, after the nudge -- see the movie pipeline.
+    const authorMatches = applyAuthorLifts(scoredCandidates, candidatePeople, authorIndex, cfg.authorWeight)
+    for (const candidate of scoredCandidates) {
+      const match = authorMatches.get(candidate.id)
+      if (match) candidate.authorMatch = match
+    }
+
     // Re-sort after applying preference adjustments
     scoredCandidates.sort((a, b) => b.finalScore - a.finalScore)
 
@@ -1375,6 +1401,9 @@ export async function generateSeriesRecommendationsForUser(
         franchiseSignalCount,
         genreSignalCount,
         interestSignalCount,
+        authorWeight: cfg.authorWeight,
+        authorPeople: authorIndex.size,
+        authorLifted: authorMatches.size,
       },
       `Applied ${franchiseSignalCount} franchise, ${genreSignalCount} genre, ${interestSignalCount} interest preference adjustments`
     )
@@ -1694,6 +1723,8 @@ export async function generateSeriesRecommendationsForUser(
           twinSharedIds: twinPicks.get(s.seriesId)?.sharedIds,
           ownStanding: twinPicks.get(s.seriesId)?.ownStanding,
           fromAcclaimed: acclaimedPicks.has(s.seriesId),
+          // A creator the viewer keeps finishing, stated as a fact (F-202).
+          authorMatch: s.authorMatch ?? null,
         }))
 
         // Generate explanations using embedding-based evidence

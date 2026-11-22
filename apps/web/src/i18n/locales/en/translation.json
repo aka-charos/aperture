@@ -1725,6 +1725,14 @@
       "blendedScoreWeighted": "At {{similarity}}% / {{novelty}}% / {{rating}}%, these blend to",
       "preferenceLift": "and your franchise and genre preferences add",
       "preferenceDrop": "and your franchise and genre preferences take off",
+      "authorLiftMovie": "and a director whose films you keep watching adds",
+      "authorLiftSeries": "and a creator whose shows you keep watching adds",
+      "authorLiftEarlierMovie": "and a director tie found when this list was made adds",
+      "authorLiftEarlierSeries": "and a creator tie found when this list was made adds",
+      "authorTieMovie": "Directed by {{name}}, like {{titles}}, which you watched.",
+      "authorTieSeries": "Created by {{name}}, like {{titles}}, which you watched.",
+      "authorTieMore_one": "{{count}} more",
+      "authorTieMore_other": "{{count}} more",
       "givesMatch": "for a match of",
       "varietyHeading": "Variety In Your List",
       "varietyExplainer": "How much this pick differs from the others chosen with it. This shapes the order of your list, not the match above.",
@@ -4367,6 +4375,13 @@
         "increase": "Decades a viewer seeks out are favoured and ones they pass over are held back. At Matched it carries the same weight as franchise and genre.",
         "decrease": "Release year stops influencing the order at all. At 0 the other three signals keep exactly the shares they had before this setting existed, so turning it off changes nothing else.",
         "example": "One viewer on a 12,589-film library watches the 2020s 2.4x more often than the shelf would predict, while another peaks at the 2000s and watches the 2020s less than chance. The same setting pulls them in opposite directions, which is the point."
+      },
+      "authorWeight": {
+        "title": "Director or Creator You Keep Watching",
+        "description": "Adds a fixed lift to the match of a title by a director (films) or creator (shows) whose work the viewer keeps finishing. It reaches full strength at three titles the viewer liked: rated 7 or more, or finished without a rating. A 6 keeps the person's record positive but is not one of the three, a 5 counts for nothing, 4 or less counts against, and a person with a mixed record gets no lift. Applied after the preference nudge, so the value is the lift itself.",
+        "increase": "Proven directors and creators climb further, and the taste match decides less of the order. The higher it goes, the more a proven director's weaker titles outrank the viewer's better matches.",
+        "decrease": "Authorship reaches the ranking only through the taste vector, where it is a faint pull. At 0 the term is off and every score is exactly what it was before.",
+        "example": "At the default +6%, a film scoring 0.74 by a director the viewer has finished three films by lands at 0.80. Measured on held-out watches, +6% doubled such titles in the top 25 without making predictions worse."
       }
     },
     "maxCandidatesAll": "All {{total}}",
@@ -4380,7 +4395,10 @@
     "eraWeight": "Decade preference",
     "eraWeightOff": "Off",
     "eraWeightMatched": "Matched",
-    "eraWeightHint": "Compares each decade against what your library actually holds, so a taste for the 1990s is not mistaken for a shelf full of them."
+    "eraWeightHint": "Compares each decade against what your library actually holds, so a taste for the 1990s is not mistaken for a shelf full of them.",
+    "authorWeight": "Director or creator you keep watching",
+    "authorWeightOff": "Off",
+    "authorWeightDefault": "Default"
   },
   "settingsWatching": {
     "title": "Shows You Watch",

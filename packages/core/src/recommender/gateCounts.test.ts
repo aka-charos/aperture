@@ -8,6 +8,7 @@ import {
   compareCounts,
   INTEREST_MATCHING_VERSION,
   QUALITY_RATING_VERSION,
+  AUTHOR_RULE_VERSION,
   inputCountsSql,
   isMissingRunCountsColumn,
   outputCountsSql,
@@ -290,4 +291,17 @@ test('the quality-rating version regenerates every viewer once', () => {
   assert.ok(ABSENT_MEANS_ZERO.has('quality_rating'))
   assert.ok(inputCountsSql('movie', '$1').includes(`'quality_rating', (SELECT ${QUALITY_RATING_VERSION})`))
   assert.ok(inputCountsSql('series', '$1').includes(`'quality_rating', (SELECT ${QUALITY_RATING_VERSION})`))
+})
+
+test('the author rule version rides in every run and reads as 0 on older runs', () => {
+  const before = { watch_history: 240 }
+  assert.deepEqual(compareCounts(before, { ...before, author_rule: AUTHOR_RULE_VERSION }), {
+    kind: 'changed',
+    key: 'author_rule',
+    stored: 0,
+    current: AUTHOR_RULE_VERSION,
+  })
+  assert.ok(ABSENT_MEANS_ZERO.has('author_rule'))
+  assert.ok(inputCountsSql('movie', '$1').includes(`'author_rule', (SELECT ${AUTHOR_RULE_VERSION})`))
+  assert.ok(inputCountsSql('series', '$1').includes(`'author_rule', (SELECT ${AUTHOR_RULE_VERSION})`))
 })

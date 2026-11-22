@@ -6,6 +6,7 @@ import type {
   PurgeStats,
   UserSettings,
   EmbeddingModelConfig,
+  AuthorWeightRange,
 } from '../types'
 
 export function useSettingsData(isAdmin: boolean) {
@@ -20,6 +21,8 @@ export function useSettingsData(isAdmin: boolean) {
   // Ceiling for the Max Candidates sliders. Arrives on the same request as the
   // config, so the two can never describe different library sizes.
   const [libraryCounts, setLibraryCounts] = useState<{ movies: number; series: number } | null>(null)
+  // The author slider's range, decided server-side; null hides that slider.
+  const [authorWeightRange, setAuthorWeightRange] = useState<AuthorWeightRange | null>(null)
   const [loadingRecConfig, setLoadingRecConfig] = useState(false)
   const [savingRecConfig, setSavingRecConfig] = useState(false)
   const [recConfigError, setRecConfigError] = useState<string | null>(null)
@@ -176,6 +179,7 @@ export function useSettingsData(isAdmin: boolean) {
         const data = await response.json()
         setRecConfig(data.config)
         setLibraryCounts(data.libraryCounts ?? null)
+        setAuthorWeightRange(data.authorWeightRange ?? null)
         setMovieConfigDirty(false)
         setSeriesConfigDirty(false)
       } else {
@@ -406,6 +410,7 @@ export function useSettingsData(isAdmin: boolean) {
     // Recommendation config state
     recConfig,
     libraryCounts,
+    authorWeightRange,
     loadingRecConfig,
     savingRecConfig,
     recConfigError,

@@ -21,7 +21,14 @@ import {
 } from '../../lib/locales.js'
 import { resolveEffectiveAiLanguage } from '../../lib/userSettings.js'
 import { WATCH_HISTORY_PLAYED_SQL } from '../watchedExclusion.js'
-import { formatWatchlistLine, WATCHLIST_SHOWN } from '../shared/explanationPrompt.js'
+import {
+  formatAuthorLine,
+  formatWatchlistLine,
+  isReservedSlotPick,
+  WATCHLIST_SHOWN,
+} from '../shared/explanationPrompt.js'
+import type { StoredAuthorMatch } from '../shared/authorAffinity.js'
+import { resolveAuthorTitles } from '../authorRecord.js'
 import {
   buildEvidenceRules,
   buildSlotLines,
@@ -127,6 +134,8 @@ export interface SeriesForExplanation {
    * without the twin. Absent for every other pick.
    */
   ownStanding?: OwnStanding
+  /** The author term's tie; see MovieForExplanation.authorMatch. */
+  authorMatch?: StoredAuthorMatch | null
 }
 
 export interface EvidenceSeries {
@@ -151,6 +160,8 @@ export interface SeriesWithEvidence extends SeriesForExplanation {
   evidence: EvidenceSeries[]
   /** Resolved from twinSharedIds; absent unless this is a twin pick. */
   twinSharedTitles?: string[]
+  /** formatAuthorLine's output for this pick; absent without a tie. */
+  authorLine?: string | null
 }
 
 export interface SeriesExplanationResult {
@@ -376,7 +387,7 @@ export async function generateSeriesExplanations(
 
   // Fetch the actual embedding-based evidence
   const seriesIds = recommendations.map((r) => r.seriesId)
-  const [evidenceMap, titleContext, tasteContext, twinSharedTitles, analysisGrounding] =
+  const [evidenceMap, titleContext, tasteContext, twinSharedTitles, analysisGrounding, authorTitles] =
     await Promise.all([
       fetchSeriesEvidenceForRecommendations(runId, seriesIds),
       fetchSeriesTitleContext(seriesIds),
@@ -384,6 +395,11 @@ export async function generateSeriesExplanations(
       fetchTwinSharedTitles(recommendations),
       // One query for the run; see the movie generator.
       loadAnalysisGrounding('series', seriesIds),
+      // Only for picks that get the line (never a reserved slot, below).
+      resolveAuthorTitles(
+        recommendations.filter((r) => !isReservedSlotPick(r)).map((r) => r.authorMatch),
+        'series'
+      ),
     ])
 
   for (const [id, parts] of analysisGrounding) {
@@ -397,6 +413,12 @@ export async function generateSeriesExplanations(
     ...r,
     evidence: evidenceMap.get(r.seriesId) || [],
     twinSharedTitles: twinSharedTitles.get(r.seriesId),
+    // Never on a reserved-slot pick: its own CRITICAL rule says the viewing
+    // history is not why it is here, and this line offers exactly that reason.
+    // The lift still applied; the panel still names the tie as a fact.
+    authorLine: isReservedSlotPick(r)
+      ? null
+      : formatAuthorLine(r.authorMatch?.people, authorTitles, SERIES_NOUNS, 'creator'),
   }))
 
   // Mirrors the movie generator: each block rendered once, hashed and sent.
@@ -489,11 +511,13 @@ function renderSeriesBlock(
   const themes = keywords?.length
     ? `\n   Themes: ${keywords.slice(0, KEYWORD_LIMIT).join(', ')}`
     : ''
+  // Mirrors the movie generator: the author line, empty without a tie.
+  const author = s.authorLine ? `\n${s.authorLine}` : ''
   // Mirrors the movie generator exactly: under the plot, above the evidence.
   const analysisLines = formatAnalysisGrounding(context?.analysis ?? []) ?? ''
 
   return `"${s.title}" (${s.year || 'N/A'})
-   Genres: ${s.genres.join(', ')}${s.network ? `\n   Network: ${s.network}` : ''}${s.status ? `\n   Status: ${s.status}` : ''}${themes}
+   Genres: ${s.genres.join(', ')}${s.network ? `\n   Network: ${s.network}` : ''}${s.status ? `\n   Status: ${s.status}` : ''}${themes}${author}
    Novelty: ${s.novelty > 0.5 ? 'expands taste' : 'familiar'} | Rating: ${s.ratingScore > 0.7 ? 'critically acclaimed' : s.ratingScore > 0.5 ? 'well received' : 'mixed'}${slotLines}
    Plot: ${clip(s.overview, PICK_PLOT_CHARS) ?? 'No overview available'}${analysisLines}
 ${evidenceHeading(s, SERIES_NOUNS, evidenceSupportsCause(s.evidence))}

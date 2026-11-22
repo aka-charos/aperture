@@ -24,6 +24,8 @@ import {
   setSystemSetting,
   type MediaTypeConfig,
   loadRecommendationRecipients,
+  MAX_AUTHOR_WEIGHT,
+  DEFAULT_AUTHOR_WEIGHT,
 } from '@aperture/core'
 import { requireAdmin } from '../../../plugins/auth.js'
 import {
@@ -123,6 +125,18 @@ function validateConfigUpdates(updates: Partial<MediaTypeConfig>): string | null
     }
   }
 
+  // 0 switches the author term off. The ceiling is core's MAX_AUTHOR_WEIGHT:
+  // past it the term stops being a nudge (shared/authorAffinity.ts).
+  if (updates.authorWeight !== undefined) {
+    if (
+      !Number.isFinite(updates.authorWeight) ||
+      updates.authorWeight < 0 ||
+      updates.authorWeight > MAX_AUTHOR_WEIGHT
+    ) {
+      return `authorWeight must be between 0 and ${MAX_AUTHOR_WEIGHT}`
+    }
+  }
+
   // 0 would admit an unvoted rating, which is the one thing this gate
   // exists to exclude.
   if (updates.acclaimedMinVotes !== undefined) {
@@ -216,7 +230,13 @@ export function registerRecommendationHandlers(fastify: FastifyInstance) {
       ])
       // The slider's ceiling. Sent live rather than stored, so it follows a
       // sync without the settings page needing to be told one happened.
-      return reply.send({ config, libraryCounts })
+      // The author slider's range is core's, decided here so the bundle holds
+      // no copy of it (CLAUDE.md: the web never hardcodes a core threshold).
+      return reply.send({
+        config,
+        libraryCounts,
+        authorWeightRange: { max: MAX_AUTHOR_WEIGHT, default: DEFAULT_AUTHOR_WEIGHT },
+      })
     } catch (err) {
       fastify.log.error({ err }, 'Failed to get recommendation config')
       return reply.status(500).send({ error: 'Failed to get recommendation configuration' })

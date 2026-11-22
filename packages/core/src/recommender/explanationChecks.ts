@@ -61,7 +61,9 @@ import {
 import { getUserTasteContext } from './movies/explanations.js'
 import { getUserSeriesTasteContext } from './series/explanations.js'
 import { NEWEST_RUNS_SQL, loadJudgedTitleFacts } from './judgeEvidence.js'
-import { describeStanding, type OwnStanding } from './shared/explanationPrompt.js'
+import { authorTieTexts, describeStanding, type OwnStanding } from './shared/explanationPrompt.js'
+import { readAuthorMatch, type StoredAuthorMatch } from './shared/authorAffinity.js'
+import { resolveAuthorTitles } from './authorRecord.js'
 import type { InterestEvidence } from './shared/interestEvidence.js'
 
 const logger = createChildLogger('explanation-checks')
@@ -91,6 +93,8 @@ interface CandidateExplanation {
   interestLegacy?: boolean
   ratingScore: number | null
   watchedIds: string[]
+  /** The author-term tie the writer was given, from score_breakdown. */
+  authorMatch: StoredAuthorMatch | null
 }
 
 /**
@@ -176,6 +180,7 @@ async function loadCandidateExplanations(): Promise<CandidateExplanation[]> {
       interestLegacy,
       ratingScore: Number.isFinite(rating) ? rating : null,
       watchedIds: rows.map((r) => r.watched_id).filter(Boolean),
+      authorMatch: readAuthorMatch(p.score_breakdown),
     })
   }
   return [...out.values()]
@@ -188,6 +193,8 @@ interface CheckContext {
   status: Map<string, string>
   /** The writer's taste block per viewer and media type, keyed media:user. Only loaded for checking. */
   viewers: Map<string, ViewerContext>
+  /** Titles named by author ties, keyed media:id, resolved as the writer resolves them. Only loaded for checking. */
+  authorTitles: Map<string, string>
 }
 
 const withYear = (title: string, year: number | null) => (year != null ? `${title} (${year})` : title)
@@ -265,17 +272,43 @@ async function loadContext(items: CandidateExplanation[], full = false): Promise
 
   const status = new Map<string, string>()
   let viewers = new Map<string, ViewerContext>()
+  const authorTitles = new Map<string, string>()
   if (full) {
-    if (pickIds.series.size > 0) {
-      const rows = await query<{ id: string; status: string | null }>(
-        `SELECT id, status FROM series WHERE id = ANY($1::uuid[]) AND status IS NOT NULL`,
-        [[...pickIds.series]]
+    // Independent reads, run together. Author titles only for ranked picks:
+    // a reserved-slot pick's writer was never given the tie (writerSawAuthorTie).
+    const tieTitles = (mediaType: 'movie' | 'series') =>
+      resolveAuthorTitles(
+        items
+          .filter((item) => item.mediaType === mediaType && writerSawAuthorTie(item))
+          .map((item) => item.authorMatch),
+        mediaType
       )
-      for (const row of rows.rows) if (row.status) status.set(`series:${row.id}`, row.status)
-    }
-    viewers = await loadViewerContexts(items)
+    const [movieTitles, seriesTitles, statusRows, viewerContexts] = await Promise.all([
+      tieTitles('movie'),
+      tieTitles('series'),
+      pickIds.series.size > 0
+        ? query<{ id: string; status: string | null }>(
+            `SELECT id, status FROM series WHERE id = ANY($1::uuid[]) AND status IS NOT NULL`,
+            [[...pickIds.series]]
+          ).then((result) => result.rows)
+        : Promise.resolve([]),
+      loadViewerContexts(items),
+    ])
+    for (const [id, title] of movieTitles) authorTitles.set(`movie:${id}`, title)
+    for (const [id, title] of seriesTitles) authorTitles.set(`series:${id}`, title)
+    for (const row of statusRows) if (row.status) status.set(`series:${row.id}`, row.status)
+    viewers = viewerContexts
   }
-  return { facts, analysis, status, viewers }
+  return { facts, analysis, status, viewers, authorTitles }
+}
+
+/**
+ * Whether the writer was given this pick's author tie: only a ranked pick is
+ * (the generators leave it off a reserved-slot pick, whose own rule forbids a
+ * viewing-history reason), and the checker must see exactly what the writer saw.
+ */
+function writerSawAuthorTie(item: CandidateExplanation): boolean {
+  return item.origin === 'ranked' && item.authorMatch != null
 }
 
 function toInput(item: CandidateExplanation, context: CheckContext): ExplanationCheckInput | null {
@@ -302,6 +335,17 @@ function toInput(item: CandidateExplanation, context: CheckContext): Explanation
       .filter((f): f is JudgedTitleFacts => f != null)
       .map((f) => withYear(f.title, f.year)),
     kindredViewerStanding: describeStanding(item.standing) ?? undefined,
+    sameMakerAs: authorTieTexts(
+      writerSawAuthorTie(item) ? item.authorMatch?.people : undefined,
+      new Map(
+        (item.authorMatch?.people ?? []).flatMap((p) =>
+          p.titleIds.flatMap((id) => {
+            const title = context.authorTitles.get(`${item.mediaType}:${id}`)
+            return title ? [[id, title] as const] : []
+          })
+        )
+      )
+    ),
   }
 }
 
@@ -568,6 +612,7 @@ export async function getExplanationQueue(
         sharedIds: [],
         ratingScore: null,
         watchedIds: [],
+        authorMatch: null,
       })
     ),
   ])

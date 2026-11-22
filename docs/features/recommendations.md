@@ -68,6 +68,8 @@ The pipeline considers your watch history, your ratings, your taste settings —
 
 Your favorites count too. A favorite you haven't watched yet tells Aperture you want it, so it counts a little less than something you watched. A title you watched and kept as a favorite for a while counts extra. An explanation never says you watched a title that is only on your list.
 
+Directors and creators count as well. When you have watched and liked three or more films by the same director (or shows by the same creator), meaning you rated them 7 or more or left them unrated, their other titles get a small lift in your list. The insights panel names that person and the titles of theirs you watched, and the explanation can say so.
+
 ### Scoring Weights
 
 Each candidate is scored with configurable weights:

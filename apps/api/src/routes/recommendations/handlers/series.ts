@@ -16,6 +16,7 @@ import {
 import { recommendationSchemas } from '../schemas.js'
 import { resolveTwinDonor, resolveTwinShared, twinCameClose } from '../../../lib/twinShared.js'
 import { publicScoreBreakdown } from '../../../lib/scoreBreakdown.js'
+import { resolveAuthorMatch } from '../../../lib/authorMatch.js'
 import { withInterestEvidenceOnRead } from '../../../lib/interestEvidenceOnRead.js'
 import { RATING_SCALE_EXAMPLES, qualityBasisField } from '../../../lib/qualityRating.js'
 import type { SeriesRecommendationCandidate, RecommendationRun } from '../types.js'
@@ -262,7 +263,7 @@ export async function registerSeriesHandlers(fastify: FastifyInstance) {
       // evidence row. The twin's name goes only to a connected reader. Mirrors
       // the movie handler, including running the three lookups together;
       // see lib/twinShared.ts.
-      const [twinShared, twinDonor, tasteInsights] = await Promise.all([
+      const [twinShared, twinDonor, tasteInsights, authorMatch] = await Promise.all([
         resolveTwinShared(candidate.score_breakdown, 'series'),
         resolveTwinDonor(candidate.score_breakdown, userId),
         query<{
@@ -282,6 +283,7 @@ export async function registerSeriesHandlers(fastify: FastifyInstance) {
            LIMIT 10`,
           [userId]
         ),
+        resolveAuthorMatch(candidate.score_breakdown, 'series'),
       ])
 
       // keywords too: an older interest pick has its evidence checked on read.
@@ -349,6 +351,9 @@ export async function registerSeriesHandlers(fastify: FastifyInstance) {
         scoreWeights,
         scoreBreakdown: withInterestEvidenceOnRead(publicScoreBreakdown(candidate.score_breakdown), targetSeries),
         twinShared,
+        // A director/creator the viewer keeps finishing, and the lift it gave
+        // (lib/authorMatch.ts). Absent without a tie.
+        ...authorMatch,
         // Absent, never null, unless the twin is a visible connection.
         ...(twinDonor ? { twinDonor } : {}),
         // Decided server-side: whether this twin pick nearly made the list on

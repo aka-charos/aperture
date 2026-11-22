@@ -19,10 +19,11 @@ Four factors, defaults **40 / 20 / 20 / 20** for both media types:
 
 The first three are blended by their **shares**, so they do not have to add up to 100%; 0.4/0.2/0.2 and 0.8/0.4/0.4 are the same blend. The chip beside them shows those shares. Diversity is separate because it only shapes which of the scored titles are picked.
 
-There is deliberately **no popularity weight and no recency weight**. Two further controls bend the final score:
+There is deliberately **no popularity weight and no recency weight**. Three further controls bend the final score:
 
 - **Preference nudge** (default 0.5, Off = 0): how far a user's franchise, genre and stated-interest affinities move a title's score toward the top
 - **Decade preference** (default Off): favours the decades a user watches more than the library would predict
+- **Director or creator you keep watching** (default +6%, Off = 0, at most +30%): adds that many points to the match of a film by a director, or a show by a creator, the user has watched three titles by; one or two titles give a third or two thirds of it. Only titles the user liked count towards the three (rated 7 or more, or finished without a rating). A 6 keeps the person's record positive without counting, a 5 counts for nothing, 4 or less counts against, and someone whose record with the user is mixed gets nothing. It is added after the preference nudge, and the insights panel shows it as its own step, naming the titles
 
 Users can turn on their own weights and watch history depth in their settings; everything else on this page is admin-only.
 

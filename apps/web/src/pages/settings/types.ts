@@ -8,6 +8,15 @@ export interface LibraryConfig {
   updatedAt: string
 }
 
+/**
+ * The author slider's range, decided by the API from core's constants
+ * (MAX_AUTHOR_WEIGHT, DEFAULT_AUTHOR_WEIGHT) and sent with the config.
+ */
+export interface AuthorWeightRange {
+  max: number
+  default: number
+}
+
 export interface MediaTypeConfig {
   maxCandidates: number
   selectedCount: number
@@ -35,6 +44,11 @@ export interface MediaTypeConfig {
    */
   preferenceStrength: number
   eraWeight: number
+  /**
+   * Lift for a title by a director (films) or creator (shows) the viewer
+   * keeps finishing, full at three liked titles. 0 disables it.
+   */
+  authorWeight: number
   recentWatchLimit: number
   similarityWeight: number
   noveltyWeight: number

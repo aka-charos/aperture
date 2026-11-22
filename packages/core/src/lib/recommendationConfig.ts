@@ -1,6 +1,7 @@
 import { query, queryOne } from './db.js'
 import { createChildLogger } from './logger.js'
 import { DEFAULT_ERA_WEIGHT, DEFAULT_PREFERENCE_STRENGTH } from '../recommender/shared/scoring.js'
+import { DEFAULT_AUTHOR_WEIGHT } from '../recommender/shared/authorAffinity.js'
 import {
   DEFAULT_ACCLAIMED_MAX_SLOTS,
   DEFAULT_ACCLAIMED_MIN_RATING,
@@ -78,6 +79,12 @@ export interface MediaTypeConfig {
    * the default and restores the other three to their exact pre-era shares.
    */
   eraWeight: number
+  /**
+   * Lift added to the match of a title by a director (films) or creator
+   * (shows) the viewer keeps finishing, at full strength from three liked
+   * titles (recommender/shared/authorAffinity.ts). 0 disables it.
+   */
+  authorWeight: number
 }
 
 export interface RecommendationConfig {
@@ -115,6 +122,7 @@ interface RecommendationConfigRow {
   movie_acclaimed_min_votes: number
   movie_preference_strength: string
   movie_era_weight: string
+  movie_author_weight: string
   series_max_candidates: number
   series_selected_count: number
   series_recent_watch_limit: number
@@ -132,6 +140,7 @@ interface RecommendationConfigRow {
   series_acclaimed_min_votes: number
   series_preference_strength: string
   series_era_weight: string
+  series_author_weight: string
   updated_at: Date
   scoring_updated_at: Date
 }
@@ -159,6 +168,7 @@ const MOVIE_DEFAULTS: MediaTypeConfig = {
   acclaimedMinVotes: DEFAULT_ACCLAIMED_MIN_VOTES,
   preferenceStrength: DEFAULT_PREFERENCE_STRENGTH,
   eraWeight: DEFAULT_ERA_WEIGHT,
+  authorWeight: DEFAULT_AUTHOR_WEIGHT,
 }
 
 const SERIES_DEFAULTS: MediaTypeConfig = {
@@ -181,6 +191,7 @@ const SERIES_DEFAULTS: MediaTypeConfig = {
   acclaimedMinVotes: DEFAULT_ACCLAIMED_MIN_VOTES,
   preferenceStrength: DEFAULT_PREFERENCE_STRENGTH,
   eraWeight: DEFAULT_ERA_WEIGHT,
+  authorWeight: DEFAULT_AUTHOR_WEIGHT,
 }
 
 /**
@@ -205,6 +216,7 @@ const COLUMN_SUFFIX: Record<keyof MediaTypeConfig, string> = {
   acclaimedMinVotes: 'acclaimed_min_votes',
   preferenceStrength: 'preference_strength',
   eraWeight: 'era_weight',
+  authorWeight: 'author_weight',
 }
 
 /**
@@ -236,6 +248,8 @@ const SCORING_FIELDS = new Set<keyof MediaTypeConfig>([
   'preferenceStrength',
   // Same: it reweights the nudge, so turning era on or off changes every pick.
   'eraWeight',
+  // Lifts every title by a proven director or creator, so it reorders lists.
+  'authorWeight',
 ])
 
 /**
@@ -249,13 +263,13 @@ export async function getRecommendationConfig(): Promise<RecommendationConfig> {
       movie_new_candidate_threshold, movie_max_run_age_days,
       movie_twin_threshold_k, movie_twin_max_slots, movie_interest_max_slots,
       movie_acclaimed_max_slots, movie_acclaimed_min_rating, movie_acclaimed_min_votes,
-      movie_preference_strength, movie_era_weight,
+      movie_preference_strength, movie_era_weight, movie_author_weight,
       series_max_candidates, series_selected_count, series_recent_watch_limit,
       series_similarity_weight, series_novelty_weight, series_rating_weight, series_diversity_weight,
       series_new_candidate_threshold, series_max_run_age_days,
       series_twin_threshold_k, series_twin_max_slots, series_interest_max_slots,
       series_acclaimed_max_slots, series_acclaimed_min_rating, series_acclaimed_min_votes,
-      series_preference_strength, series_era_weight,
+      series_preference_strength, series_era_weight, series_author_weight,
       updated_at, scoring_updated_at
      FROM recommendation_config WHERE id = 1`
   )
@@ -289,6 +303,7 @@ export async function getRecommendationConfig(): Promise<RecommendationConfig> {
       acclaimedMinVotes: row.movie_acclaimed_min_votes,
       preferenceStrength: parseFloat(row.movie_preference_strength),
       eraWeight: parseFloat(row.movie_era_weight),
+      authorWeight: parseFloat(row.movie_author_weight),
     },
     series: {
       maxCandidates: row.series_max_candidates,
@@ -308,6 +323,7 @@ export async function getRecommendationConfig(): Promise<RecommendationConfig> {
       acclaimedMinVotes: row.series_acclaimed_min_votes,
       preferenceStrength: parseFloat(row.series_preference_strength),
       eraWeight: parseFloat(row.series_era_weight),
+      authorWeight: parseFloat(row.series_author_weight),
     },
     updatedAt: row.updated_at,
     scoringUpdatedAt: row.scoring_updated_at,

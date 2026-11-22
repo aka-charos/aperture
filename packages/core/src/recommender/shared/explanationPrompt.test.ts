@@ -16,7 +16,11 @@ import {
   EVIDENCE_PLOT_CHARS,
   buildEvidenceRules,
   formatWatchlistLine,
+  formatAuthorLine,
+  authorTieTexts,
+  AUTHOR_TITLES_SHOWN,
   MOVIE_NOUNS,
+  SERIES_NOUNS,
   WATCHLIST_LABEL,
   WATCHLIST_SHOWN,
 } from './explanationPrompt.js'
@@ -91,5 +95,36 @@ describe('the watchlist line (F-201)', () => {
     assert.match(line, /never say or imply they watched, enjoyed, loved or rewatched one/)
     assert.ok(line.includes(`"Film ${WATCHLIST_SHOWN - 1}"`))
     assert.ok(!line.includes(`"Film ${WATCHLIST_SHOWN}"`))
+  })
+})
+
+describe('the author line', () => {
+  const titles = new Map([
+    ['a', 'Moonrise Kingdom (2012)'],
+    ['b', 'Isle of Dogs (2018)'],
+    ['c', 'The French Dispatch (2021)'],
+    ['d', 'Fantastic Mr. Fox (2009)'],
+  ])
+  const wes = { name: 'Wes Anderson', titleIds: ['a', 'b', 'c', 'd'], liked: 5 }
+
+  test('names the person and a few watched titles, and counts the rest', () => {
+    const [text] = authorTieTexts([wes], titles)
+    assert.equal(
+      text,
+      'Wes Anderson (they watched "Moonrise Kingdom (2012)", "Isle of Dogs (2018)", "The French Dispatch (2021)" and 2 more)'
+    )
+    assert.equal(AUTHOR_TITLES_SHOWN, 3)
+  })
+
+  test('is a director line for films and a creator line for shows, with its rule', () => {
+    const film = formatAuthorLine([wes], titles, MOVIE_NOUNS, 'director')!
+    assert.match(film, /Same director as movies they keep coming back to: Wes Anderson/)
+    assert.match(film, /Do not say they loved or rewatched them/)
+    assert.match(formatAuthorLine([wes], titles, SERIES_NOUNS, 'creator')!, /^ {3}Same creator as series/)
+  })
+
+  test('is absent without a tie or without a title that resolves', () => {
+    assert.equal(formatAuthorLine(undefined, titles, MOVIE_NOUNS, 'director'), null)
+    assert.equal(formatAuthorLine([{ name: 'X', titleIds: ['zz'], liked: 1 }], titles, MOVIE_NOUNS, 'director'), null)
   })
 })

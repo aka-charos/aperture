@@ -503,6 +503,7 @@ export const ADMIN_ENTRIES: readonly AdminEntry[] = [
       { anchor: 'rec-movie-twin-slots', labelKey: 'settingsRecAlgo.twinMaxSlots', aliases: ['taste twin'] },
       { anchor: 'rec-movie-acclaimed-slots', labelKey: 'settingsRecAlgo.acclaimedMaxSlots', aliases: ['acclaimed'] },
       { anchor: 'rec-movie-preference-strength', labelKey: 'settingsRecAlgo.preferenceStrength', aliases: ['nudge', 'boost'] },
+      { anchor: 'rec-movie-author-weight', labelKey: 'settingsRecAlgo.authorWeight', aliases: ['director', 'creator', 'auteur'] },
       { anchor: 'rec-movie-twin-threshold', labelKey: 'settingsRecAlgo.twinThresholdK', aliases: ['mad', 'threshold'] },
     ],
   },

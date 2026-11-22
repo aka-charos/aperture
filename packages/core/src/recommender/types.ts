@@ -1,4 +1,5 @@
 import type { LibraryScope } from '../lib/libraryScope.js'
+import type { StoredAuthorMatch } from './shared/authorAffinity.js'
 
 export interface User {
   id: string
@@ -62,6 +63,11 @@ export interface Candidate {
   baseScore?: number
   /** Diversity-blended ranking score, selected candidates only. See BaseCandidate. */
   selectionScore?: number
+  /**
+   * The author term's tie and the lift it applied (shared/authorAffinity.ts).
+   * Absent when no director of the film is one the viewer keeps finishing.
+   */
+  authorMatch?: StoredAuthorMatch
 }
 
 export interface PipelineConfig {
@@ -95,6 +101,11 @@ export interface PipelineConfig {
    * See recommender/eraAffinity.ts.
    */
   eraWeight: number
+  /**
+   * Lift for a title by a director/creator the viewer keeps finishing
+   * (shared/authorAffinity.ts). 0 disables it.
+   */
+  authorWeight: number
 }
 
 // Fallback defaults (used only if DB fetch fails)
@@ -120,5 +131,8 @@ export const FALLBACK_CONFIG: PipelineConfig = {
   // scoring.ts's DEFAULT_ERA_WEIGHT is the value that governs; this is the
   // fallback for a config read that threw, and both are the feature's off state.
   eraWeight: 0,
+  // Same reasoning, literal for the same reason: authorAffinity.ts's
+  // DEFAULT_AUTHOR_WEIGHT governs, this applies only when the config read threw.
+  authorWeight: 0.06,
 }
 

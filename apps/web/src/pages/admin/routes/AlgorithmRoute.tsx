@@ -17,6 +17,7 @@ export default function AlgorithmRoute() {
     <RecommendationConfigSection
       recConfig={settings.recConfig}
       libraryCounts={settings.libraryCounts}
+      authorWeightRange={settings.authorWeightRange}
       loadingRecConfig={settings.loadingRecConfig}
       savingRecConfig={settings.savingRecConfig}
       recConfigError={settings.recConfigError}

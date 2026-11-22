@@ -66,6 +66,8 @@ import {
   detectAndUpdateFranchises,
 } from '../../taste-profile/index.js'
 import { getItemFranchises } from '../../taste-profile/franchise.js'
+import { loadAuthorIndex, loadCandidatePeople } from '../authorRecord.js'
+import { applyAuthorLifts } from '../shared/authorAffinity.js'
 import { DEFAULT_MIN_FRANCHISE_ITEMS, DEFAULT_MIN_FRANCHISE_SIZE } from '../../taste-profile/types.js'
 import {
   applyPreferenceAdjustment,
@@ -610,7 +612,9 @@ export async function generateRecommendationsForUser(
     // summary is worth logging either way -- it is two GROUP BYs, and knowing a
     // viewer seeks the 2000s at 1.46x is exactly what tells an admin whether
     // raising the weight is worth doing.
-    const [candidateFranchises, franchiseAffinities, genreWeights, eraAffinities] =
+    // The author term's two reads ride along: who made each candidate, and the
+    // viewer's record of who made what (shared/authorAffinity.ts, F-202).
+    const [candidateFranchises, franchiseAffinities, genreWeights, eraAffinities, candidatePeople, authorIndex] =
       await Promise.all([
         getItemFranchises(
           scoredCandidates.map((candidate) => candidate.id),
@@ -619,6 +623,10 @@ export async function generateRecommendationsForUser(
         getFranchiseAffinityMap(user.id, 'movie'),
         getUserGenreWeights(user.id),
         loadEraAffinities(user.id),
+        cfg.authorWeight > 0
+          ? loadCandidatePeople(scoredCandidates.map((candidate) => candidate.id), 'movie')
+          : Promise.resolve(new Map<string, string[]>()),
+        cfg.authorWeight > 0 ? loadAuthorIndex(user.id, 'movie') : Promise.resolve(new Map()),
       ])
     const genreWeightMap = buildGenreWeightMap(genreWeights)
     const preferenceWeights: PreferenceDimensionWeights = {
@@ -684,6 +692,15 @@ export async function generateRecommendationsForUser(
       if (eraAffinity !== 0.5) eraSignalCount++
     }
 
+    // The author term, after the nudge so its lift is exactly what the setting
+    // says and the panel can show it as its own step. Stored on the candidate,
+    // which is what storeCandidates and the explanation writer read.
+    const authorMatches = applyAuthorLifts(scoredCandidates, candidatePeople, authorIndex, cfg.authorWeight)
+    for (const candidate of scoredCandidates) {
+      const match = authorMatches.get(candidate.id)
+      if (match) candidate.authorMatch = match
+    }
+
     // Re-sort after applying preference adjustments
     scoredCandidates.sort((a, b) => b.finalScore - a.finalScore)
 
@@ -698,6 +715,9 @@ export async function generateRecommendationsForUser(
         // an admin whether raising eraWeight would do anything for this viewer.
         eraWeight: cfg.eraWeight,
         era: summarizeEraAffinities(eraAffinities),
+        authorWeight: cfg.authorWeight,
+        authorPeople: authorIndex.size,
+        authorLifted: authorMatches.size,
       },
       `Applied ${franchiseSignalCount} franchise, ${genreSignalCount} genre, ${interestSignalCount} interest, ${eraSignalCount} era preference adjustments`
     )
@@ -1050,6 +1070,8 @@ export async function generateRecommendationsForUser(
           twinSharedIds: twinPicks.get(s.movieId)?.sharedIds,
           ownStanding: twinPicks.get(s.movieId)?.ownStanding,
           fromAcclaimed: acclaimedPicks.has(s.movieId),
+          // A director the viewer keeps finishing, stated as a fact (F-202).
+          authorMatch: s.authorMatch ?? null,
         }))
 
         // Generate explanations using embedding-based evidence

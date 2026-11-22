@@ -57,12 +57,23 @@ export const INTEREST_MATCHING_VERSION = 1
 export const QUALITY_RATING_VERSION = 1
 
 /**
+ * The version of the author term's rule (recommender/shared/authorAffinity.ts,
+ * F-202). The rule borrows Next from here's `titleWeight` and `LIKED_WEIGHT`,
+ * so a tuning change made for Next from here moves recommendation scores too,
+ * with no config value or history row to tell the gate. Bump it when a change
+ * to the rule or to either borrowed value would change picks; every viewer
+ * then regenerates once. authorAffinity.test.ts pins the borrowed values and
+ * fails until this moves with them. 1 = liked from LIKED_WEIGHT, full at 3.
+ */
+export const AUTHOR_RULE_VERSION = 1
+
+/**
  * Keys that a run which predates them must read as 0 rather than be skipped.
  * compareCounts skips a key the stored snapshot lacks (a count added later,
  * which the timestamps still cover); a version marker has no timestamp, so
  * skipping it would mean the change it marks never reaches anyone.
  */
-export const ABSENT_MEANS_ZERO = new Set(['interest_matching', 'quality_rating'])
+export const ABSENT_MEANS_ZERO = new Set(['interest_matching', 'quality_rating', 'author_rule'])
 
 /**
  * Each input count, per media type. Scoped exactly as the matching timestamp
@@ -105,6 +116,8 @@ function inputCountQueries(mediaType: GateMediaType, user: string): Array<[strin
   // Not a count either: which quality rating scoring read. It applies to every
   // viewer, so a change to it regenerates everyone once.
   counts.push(['quality_rating', `SELECT ${QUALITY_RATING_VERSION}`])
+  // And which author rule scoring applied; also everyone's.
+  counts.push(['author_rule', `SELECT ${AUTHOR_RULE_VERSION}`])
   if (!isMovie) {
     // Series-level favourites live here rather than in watch_history.
     counts.push([

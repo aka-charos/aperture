@@ -279,6 +279,20 @@ export interface RecommendationInsights {
     similarity: number | null
   }>
   /**
+   * The author term (F-202): a director (films) or creator (shows) of this
+   * pick whose titles the reader keeps finishing, with the lift it added to
+   * the match after the preference step. Absent without a tie and on runs from
+   * before the term.
+   */
+  authorMatch?: {
+    lift: number
+    people: Array<{
+      name: string
+      liked: number
+      titles: Array<{ id: string; title: string; year: number | null }>
+    }>
+  }
+  /**
    * Who the taste twin is — present ONLY when they are one of the reader's
    * visible connections, decided server-side. Absent for everyone else, and
    * absent is the anonymous line: the response carries no id to resolve.

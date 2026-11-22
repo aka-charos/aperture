@@ -1651,6 +1651,20 @@ export {
 } from './taste-profile/favoriteStanding.js'
 
 export {
+  // The author term: a director/creator the viewer keeps finishing (F-202)
+  DEFAULT_AUTHOR_WEIGHT,
+  MAX_AUTHOR_WEIGHT,
+  AUTHOR_FULL_AT,
+  readAuthorMatch,
+  type StoredAuthorMatch,
+} from './recommender/shared/authorAffinity.js'
+export {
+  // The titles an author tie names, resolved on read (insights route)
+  loadAuthorTitleRows,
+  type AuthorTitleRow,
+} from './recommender/authorRecord.js'
+
+export {
   // Admin-wide profile rebuild (jobs executor)
   rebuildAllTasteProfiles,
   type RebuildAllTasteProfilesResult,

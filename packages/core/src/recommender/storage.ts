@@ -215,6 +215,9 @@ export function buildCandidateRows(
             },
           }
         : {}),
+      // The author term's tie and lift: base_score and final_score alone cannot
+      // say which part of the gap between them was the director.
+      ...(c.authorMatch ? { authorMatch: c.authorMatch } : {}),
     }
 
     return {

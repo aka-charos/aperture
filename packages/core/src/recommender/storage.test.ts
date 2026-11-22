@@ -233,3 +233,12 @@ describe('buildCandidateRows', () => {
     assert.deepEqual(buildCandidateRows([], []), [])
   })
 })
+
+describe('the author term on stored rows', () => {
+  test('a tie rides in score_breakdown, and a row without one stays null', () => {
+    const tie = { lift: 0.06, people: [{ name: 'Wes Anderson', titleIds: ['w1', 'w2', 'w3'], liked: 4 }] }
+    const rows = buildCandidateRows([candidate('a', { authorMatch: tie }), candidate('b')], [])
+    assert.deepEqual(JSON.parse(rows[0].scoreBreakdown!), { authorMatch: tie })
+    assert.equal(rows[1].scoreBreakdown, null)
+  })
+})

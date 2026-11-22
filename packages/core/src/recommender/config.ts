@@ -29,6 +29,7 @@ export async function loadConfig(): Promise<PipelineConfig> {
       acclaimedMinVotes: dbConfig.movie.acclaimedMinVotes,
       preferenceStrength: dbConfig.movie.preferenceStrength,
       eraWeight: dbConfig.movie.eraWeight,
+      authorWeight: dbConfig.movie.authorWeight,
     }
   } catch (err) {
     logger.warn({ err }, 'Failed to load movie recommendation config from DB, using fallback')
@@ -65,6 +66,7 @@ export async function loadSeriesConfig(): Promise<PipelineConfig> {
       // stray UPDATE reach a pipeline that no longer has the dimension wired,
       // which is the kind of half-connected state this file exists to avoid.
       eraWeight: 0,
+      authorWeight: dbConfig.series.authorWeight,
     }
   } catch (err) {
     logger.warn({ err }, 'Failed to load series recommendation config from DB, using fallback')

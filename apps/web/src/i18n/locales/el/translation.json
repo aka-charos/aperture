@@ -1960,6 +1960,13 @@
         "increase": "Decades a viewer seeks out are favoured and ones they pass over are held back. At Matched it carries the same weight as franchise and genre.",
         "decrease": "Release year stops influencing the order at all. At 0 the other three signals keep exactly the shares they had before this setting existed, so turning it off changes nothing else.",
         "example": "One viewer on a 12,589-film library watches the 2020s 2.4x more often than the shelf would predict, while another peaks at the 2000s and watches the 2020s less than chance. The same setting pulls them in opposite directions, which is the point."
+      },
+      "authorWeight": {
+        "title": "Σκηνοθέτης ή δημιουργός που βλέπετε συχνά",
+        "description": "Προσθέτει σταθερή ώθηση στο ταίριασμα ενός τίτλου από σκηνοθέτη (ταινίες) ή δημιουργό (σειρές) του οποίου τη δουλειά ο θεατής ολοκληρώνει ξανά και ξανά. Φτάνει στην πλήρη ισχύ με τρεις τίτλους που άρεσαν στον θεατή: με βαθμολογία 7 και πάνω, ή ολοκληρωμένους χωρίς βαθμολογία. Ένα 6 κρατά θετικό το ιστορικό του προσώπου αλλά δεν είναι ένας από τους τρεις, το 5 δεν μετράει, το 4 και κάτω μετράει κατά, και όποιος έχει ανάμεικτο ιστορικό δεν παίρνει ώθηση. Εφαρμόζεται μετά την ώθηση προτιμήσεων, οπότε η τιμή είναι η ίδια η ώθηση.",
+        "increase": "Οι δοκιμασμένοι σκηνοθέτες και δημιουργοί ανεβαίνουν περισσότερο, και το ταίριασμα γούστου καθορίζει λιγότερο τη σειρά. Όσο ανεβαίνει, τόσο περισσότερο οι πιο αδύναμοι τίτλοι τους ξεπερνούν καλύτερα ταιριάσματα του θεατή.",
+        "decrease": "Ο δημιουργός φτάνει στην κατάταξη μόνο μέσα από το διάνυσμα γούστου, όπου η επίδρασή του είναι αμυδρή. Στο 0 η ρύθμιση είναι κλειστή και κάθε βαθμολογία μένει όπως ήταν.",
+        "example": "Με το προεπιλεγμένο +6%, μια ταινία με 0,74 από σκηνοθέτη από τον οποίο ο θεατής έχει δει τρεις ταινίες φτάνει στο 0,80. Σε μέτρηση πάνω σε κρυμμένες προβολές, το +6% διπλασίασε τέτοιους τίτλους στις 25 πρώτες θέσεις χωρίς να χειροτερέψει τις προβλέψεις."
       }
     },
     "sectionRegeneration": "WHEN TO REGENERATE",
@@ -1986,7 +1993,10 @@
     "eraWeight": "Decade preference",
     "eraWeightOff": "Off",
     "eraWeightMatched": "Matched",
-    "eraWeightHint": "Compares each decade against what your library actually holds, so a taste for the 1990s is not mistaken for a shelf full of them."
+    "eraWeightHint": "Compares each decade against what your library actually holds, so a taste for the 1990s is not mistaken for a shelf full of them.",
+    "authorWeight": "Σκηνοθέτης ή δημιουργός που βλέπετε συχνά",
+    "authorWeightOff": "Κλειστό",
+    "authorWeightDefault": "Προεπιλογή"
   },
   "settingsApiKeys": {
     "title": "Κλειδιά API",
@@ -3495,6 +3505,14 @@
       "blendedScore": "Συνδυάζονται και δίνουν",
       "preferenceLift": "και οι προτιμήσεις σας σε franchise και είδη προσθέτουν",
       "preferenceDrop": "και οι προτιμήσεις σας σε franchise και είδη αφαιρούν",
+      "authorLiftMovie": "και ένας σκηνοθέτης του οποίου τις ταινίες βλέπετε συχνά προσθέτει",
+      "authorLiftSeries": "και ένας δημιουργός του οποίου τις σειρές βλέπετε συχνά προσθέτει",
+      "authorLiftEarlierMovie": "και μια σύνδεση με σκηνοθέτη που βρέθηκε όταν φτιάχτηκε η λίστα προσθέτει",
+      "authorLiftEarlierSeries": "και μια σύνδεση με δημιουργό που βρέθηκε όταν φτιάχτηκε η λίστα προσθέτει",
+      "authorTieMovie": "Σκηνοθεσία {{name}}, όπως και {{titles}}, που έχετε δει.",
+      "authorTieSeries": "Δημιουργία {{name}}, όπως και {{titles}}, που έχετε δει.",
+      "authorTieMore_one": "{{count}} ακόμη",
+      "authorTieMore_other": "{{count}} ακόμη",
       "givesMatch": "δίνοντας ταίριασμα",
       "varietyHeading": "Ποικιλία στη λίστα σας",
       "varietyExplainer": "Πόσο ξεχωρίζει αυτή η επιλογή από τις υπόλοιπες που διαλέχτηκαν μαζί της. Καθορίζει τη σειρά της λίστας σας, όχι το ταίριασμα παραπάνω.",

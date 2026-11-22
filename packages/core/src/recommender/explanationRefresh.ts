@@ -46,6 +46,8 @@ import {
   readInterestEvidence,
   type InterestEvidence,
 } from './shared/interestEvidence.js'
+import { readAuthorMatch, type StoredAuthorMatch } from './shared/authorAffinity.js'
+import { retieStoredAuthorMatches } from './authorRecord.js'
 import {
   findNearestSharedTitles,
   storedSharedFields,
@@ -407,6 +409,57 @@ async function refreshTwinSharedIds(
   return new Map(itemIds.map((id) => [id, (nearest.get(id) ?? []).map((title) => title.id)]))
 }
 
+/**
+ * Re-read each pick's author tie (F-202) against the viewer's record as it is
+ * NOW, and store it back on the pick's score_breakdown, so the text about to
+ * be written, the checker (which reads the stored tie) and the insights panel
+ * all name the same titles. A film rated low since the run is then never named
+ * as a reason. The lift is the run's and is kept (retieAuthorMatch).
+ *
+ * A failed read writes nothing and falls back to the stored ties, which is
+ * what the writer had before this step existed. Returns item id -> tie.
+ */
+async function refreshAuthorTies(
+  runId: string,
+  userId: string,
+  mediaType: 'movie' | 'series',
+  rows: Array<{ itemId: string; breakdown: unknown }>
+): Promise<Map<string, StoredAuthorMatch>> {
+  const picks = rows.flatMap(({ itemId, breakdown }) => {
+    const stored = readAuthorMatch(breakdown)
+    return stored ? [{ itemId, stored }] : []
+  })
+  const storedTies = new Map(picks.map((pick) => [pick.itemId, pick.stored]))
+  if (picks.length === 0) return storedTies
+
+  let refreshed: Map<string, StoredAuthorMatch>
+  try {
+    refreshed = await retieStoredAuthorMatches(userId, mediaType, picks)
+  } catch (err) {
+    logger.warn({ err, runId, mediaType }, 'Could not re-read author ties; writing from the stored ones')
+    return storedTies
+  }
+
+  const itemIds = [...refreshed.keys()]
+  const column = mediaType === 'movie' ? 'movie_id' : 'series_id'
+  try {
+    await query(
+      `UPDATE recommendation_candidates rc
+          SET score_breakdown = jsonb_set(rc.score_breakdown, '{authorMatch}', u.tie::jsonb)
+         FROM unnest($2::uuid[], $3::text[]) AS u(item_id, tie)
+        WHERE rc.run_id = $1
+          AND rc.${column} = u.item_id
+          AND jsonb_typeof(rc.score_breakdown->'authorMatch') = 'object'`,
+      [runId, itemIds, itemIds.map((id) => JSON.stringify(refreshed.get(id)))]
+    )
+  } catch (err) {
+    // The prose still gets today's ties; the panel and checker keep the old
+    // ones until the next refresh.
+    logger.warn({ err, runId, mediaType }, 'Could not store re-read author ties')
+  }
+  return refreshed
+}
+
 async function refreshMovieRun(
   runId: string,
   userId: string,
@@ -458,6 +511,13 @@ async function refreshMovieRun(
     }))
   )
 
+  const authorTies = await refreshAuthorTies(
+    runId,
+    userId,
+    'movie',
+    result.rows.map((row) => ({ itemId: row.movie_id, breakdown: row.score_breakdown }))
+  )
+
   const movies: MovieForExplanation[] = result.rows.map((row) => {
     const similarity = numOrNull(row.similarity_score) ?? 0
     const origin = readSlotOrigin(row.score_breakdown)
@@ -481,6 +541,7 @@ async function refreshMovieRun(
       twinSharedIds: twinShared.get(row.movie_id) ?? origin.twinSharedIds,
       ownStanding: standings.get(row.movie_id),
       fromAcclaimed: origin.fromAcclaimed,
+      authorMatch: authorTies.get(row.movie_id) ?? null,
     }
   })
 
@@ -547,6 +608,13 @@ async function refreshSeriesRun(
     }))
   )
 
+  const authorTies = await refreshAuthorTies(
+    runId,
+    userId,
+    'series',
+    result.rows.map((row) => ({ itemId: row.series_id, breakdown: row.score_breakdown }))
+  )
+
   const seriesList: SeriesForExplanation[] = result.rows.map((row) => {
     const similarity = numOrNull(row.similarity_score) ?? 0
     const origin = readSlotOrigin(row.score_breakdown)
@@ -572,6 +640,7 @@ async function refreshSeriesRun(
       twinSharedIds: twinShared.get(row.series_id) ?? origin.twinSharedIds,
       ownStanding: standings.get(row.series_id),
       fromAcclaimed: origin.fromAcclaimed,
+      authorMatch: authorTies.get(row.series_id) ?? null,
     }
   })
 

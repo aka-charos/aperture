@@ -9,6 +9,7 @@ import { createChildLogger } from './logger.js'
 import { query, queryOne } from './db.js'
 import { getRecommendationConfig } from './recommendationConfig.js'
 import type { PipelineConfig } from '../recommender/types.js'
+import { DEFAULT_AUTHOR_WEIGHT } from '../recommender/shared/authorAffinity.js'
 // Pure leaf module, safe to import statically -- these are the same cut points
 // tasteAnalyzer labels dispersion with, so "focused"/"eclectic" in a prompt and
 // the diversity nudge here can't disagree about where the bands are.
@@ -186,6 +187,7 @@ export async function getEffectiveAlgorithmConfig(
           ? dbConfig.movie.preferenceStrength
           : dbConfig.series.preferenceStrength,
       eraWeight: mediaType === 'movie' ? dbConfig.movie.eraWeight : dbConfig.series.eraWeight,
+      authorWeight: mediaType === 'movie' ? dbConfig.movie.authorWeight : dbConfig.series.authorWeight,
     }
   } catch {
     logger.warn('Failed to load admin config, using fallback defaults')
@@ -200,6 +202,7 @@ export async function getEffectiveAlgorithmConfig(
       acclaimedMinVotes: 50000,
       preferenceStrength: 0.5,
       eraWeight: 0,
+      authorWeight: DEFAULT_AUTHOR_WEIGHT,
       ...DEFAULT_WEIGHTS,
     }
   }
@@ -238,6 +241,7 @@ export async function getEffectiveAlgorithmConfig(
     acclaimedMinVotes: adminConfig.acclaimedMinVotes,
     preferenceStrength: adminConfig.preferenceStrength,
     eraWeight: adminConfig.eraWeight, // Admin-only, like the slot ceilings
+    authorWeight: adminConfig.authorWeight, // Admin-only too
     ...normalizedWeights,
   }
 

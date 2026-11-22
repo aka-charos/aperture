@@ -20,7 +20,7 @@ import TvIcon from '@mui/icons-material/Tv'
 import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import SaveIcon from '@mui/icons-material/Save'
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline'
-import type { RecommendationConfig, MediaTypeConfig } from '../types'
+import type { RecommendationConfig, MediaTypeConfig, AuthorWeightRange } from '../types'
 
 type HelpSettingKey =
   | 'maxCandidates'
@@ -40,6 +40,7 @@ type HelpSettingKey =
   | 'acclaimedMinVotes'
   | 'preferenceStrength'
   | 'eraWeight'
+  | 'authorWeight'
 
 function HelpIcon({ settingKey }: { settingKey: HelpSettingKey }) {
   const { t } = useTranslation()
@@ -110,6 +111,11 @@ interface MediaTypeCardProps {
    */
   libraryCount: number
   /**
+   * The author slider's range, decided by the API from core's constants. Null
+   * until it arrives, which hides the slider rather than guessing its range.
+   */
+  authorWeightRange: AuthorWeightRange | null
+  /**
    * Whether this media type has a decade-preference dimension at all.
    *
    * Movies only. A series library concentrates ~92% of its titles in two
@@ -134,6 +140,7 @@ function MediaTypeCard({
   icon,
   config,
   libraryCount,
+  authorWeightRange,
   supportsEra,
   isDirty,
   isSaving,
@@ -570,6 +577,39 @@ function MediaTypeCard({
           </Typography>
         </FormControl>
         )}
+
+        {/* The author term (F-202). Its own step after the nudge, not a
+            dimension inside it, so the value is the lift itself: +6% is six
+            points on the match for a director the viewer has finished three
+            films by. Both media types read it (creators for shows). */}
+        {authorWeightRange && (
+        <FormControl fullWidth sx={{ mb: 3 }} size="small" id={`${idPrefix}-author-weight`}>
+          <Box display="flex" alignItems="center" justifyContent="space-between">
+            <Box display="flex" alignItems="center">
+              <Typography variant="body2">{t('settingsRecAlgo.authorWeight')}</Typography>
+              <HelpIcon settingKey="authorWeight" />
+            </Box>
+            <Typography variant="body2" color="primary" fontWeight={600}>
+              {config.authorWeight === 0
+                ? t('settingsRecAlgo.authorWeightOff')
+                : `+${Math.round(config.authorWeight * 100)}%`}
+            </Typography>
+          </Box>
+          <Slider
+            value={Math.round(config.authorWeight * 100)}
+            onChange={(_, v) => onUpdateField('authorWeight', (v as number) / 100)}
+            min={0}
+            max={Math.round(authorWeightRange.max * 100)}
+            step={1}
+            size="small"
+            marks={[
+              { value: 0, label: t('settingsRecAlgo.authorWeightOff') },
+              { value: Math.round(authorWeightRange.default * 100), label: t('settingsRecAlgo.authorWeightDefault') },
+              { value: Math.round(authorWeightRange.max * 100) },
+            ]}
+          />
+        </FormControl>
+        )}
         {/* The gate. Only shown once the feature is on: two thresholds for a
             disabled feature is noise. */}
         {config.acclaimedMaxSlots > 0 && (
@@ -688,6 +728,7 @@ function MediaTypeCard({
 interface RecommendationConfigSectionProps {
   recConfig: RecommendationConfig | null
   libraryCounts: { movies: number; series: number } | null
+  authorWeightRange: AuthorWeightRange | null
   loadingRecConfig: boolean
   savingRecConfig: boolean
   recConfigError: string | null
@@ -707,6 +748,7 @@ interface RecommendationConfigSectionProps {
 export function RecommendationConfigSection({
   recConfig,
   libraryCounts,
+  authorWeightRange,
   loadingRecConfig,
   savingRecConfig,
   recConfigError,
@@ -757,6 +799,7 @@ export function RecommendationConfigSection({
               icon={<MovieIcon color="primary" />}
               config={recConfig.movie}
               libraryCount={libraryCounts?.movies ?? 0}
+              authorWeightRange={authorWeightRange}
               supportsEra
               isDirty={movieConfigDirty}
               isSaving={savingRecConfig}
@@ -773,6 +816,7 @@ export function RecommendationConfigSection({
               icon={<TvIcon color="secondary" />}
               config={recConfig.series}
               libraryCount={libraryCounts?.series ?? 0}
+              authorWeightRange={authorWeightRange}
               supportsEra={false}
               isDirty={seriesConfigDirty}
               isSaving={savingRecConfig}

@@ -4,7 +4,7 @@
  * All OpenAPI/Swagger schema definitions for settings endpoints.
  * Admin endpoints are marked with "(admin only)" in descriptions.
  */
-import { AI_FUNCTIONS } from '@aperture/core'
+import { AI_FUNCTIONS, DEFAULT_AUTHOR_WEIGHT, MAX_AUTHOR_WEIGHT } from '@aperture/core'
 
 /**
  * The AI roles, as a JSON-Schema enum. Always spread the shared constant —
@@ -165,6 +165,7 @@ export const updateRecommendationConfigSchema = {
       acclaimedMinVotes: { type: 'integer' as const, minimum: 1, description: 'Votes that rating must be built on. An eligibility gate only -- vote count never enters the quality score', example: 50000 },
       preferenceStrength: { type: 'number' as const, minimum: 0, maximum: 1, description: "Share of a candidate's remaining gap to 1.0 that a maxed franchise/genre/interest signal may close. 0 disables the nudge", example: 0.5 },
       eraWeight: { type: 'number' as const, minimum: 0, maximum: 1, description: 'Strength of the decade-preference dimension against franchise 0.5 / genre 0.5 / interest 0.3. 0 disables it and restores the other three to their exact pre-era shares', example: 0 },
+      authorWeight: { type: 'number' as const, minimum: 0, maximum: MAX_AUTHOR_WEIGHT, description: 'Lift added to the match of a title by a director (films) or creator (shows) the viewer keeps finishing, at full strength from three liked titles. 0 disables it', example: DEFAULT_AUTHOR_WEIGHT },
     },
     example: {
       similarityWeight: 0.4,

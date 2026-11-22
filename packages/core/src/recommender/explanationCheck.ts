@@ -94,6 +94,12 @@ export interface ExplanationCheckInput {
    * reads as a fact nobody gave the writer.
    */
   kindredViewerStanding?: string
+  /**
+   * The author-term ties the writer was given (shared/explanationPrompt.ts
+   * `authorTieTexts`): the pick's director or creator and the viewer's titles
+   * by them. Without it a correct "same director as X" reads as invented.
+   */
+  sameMakerAs?: string[]
 }
 
 /** What the writer is told about the viewer. Mirrors both writers' taste context. */
@@ -270,6 +276,10 @@ export function buildExplanationCheckRequest(input: ExplanationCheckInput): Expl
   const shared = (input.sharedWithKindredViewer ?? []).filter(Boolean)
   if (shared.length > 0) state.sharedWithKindredViewer = shared
   if (input.kindredViewerStanding) state.kindredViewerStanding = input.kindredViewerStanding
+  const sameMaker = (input.sameMakerAs ?? []).filter(Boolean)
+  if (sameMaker.length > 0) {
+    state[input.mediaType === 'movie' ? 'sameDirectorAsTheyWatched' : 'sameCreatorAsTheyWatched'] = sameMaker
+  }
 
   state.explanation = input.explanation.trim()
 
@@ -297,7 +307,7 @@ export function buildExplanationCheckRequest(input: ExplanationCheckInput): Expl
   questions.unsupportedLink = {
     type: 'noul',
     instructions:
-      `Does the explanation claim a connection between the recommended ${noun} and a title the viewer watched — one of the watched titles, the viewer's favourites, or the titles shared with a kindred viewer — that the information in the state does not support? ` +
+      `Does the explanation claim a connection between the recommended ${noun} and a title the viewer watched — one of the watched titles, the viewer's favourites, the titles shared with a kindred viewer, or the titles listed as by the same director or creator — that the information in the state does not support? ` +
       'Naming a title from the state is fine; asserting something they share that the state does not show is not.',
     criteria: {
       true: 'It asserts a shared creator, story, subject, theme, tone or style that nothing in the state shows',
