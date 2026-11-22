@@ -26,9 +26,11 @@ export const MOVIE_LIST_FIELDS = [
   'Awards',
   'ImageTags',
   'BackdropImageTags',
+  'DateCreated',
 ] as const
 
 export const SERIES_LIST_FIELDS = [
+  'Path',
   'Overview',
   'Genres',
   'ProductionYear',
@@ -53,6 +55,7 @@ export const SERIES_LIST_FIELDS = [
   'RecursiveItemCount',
   'ImageTags',
   'BackdropImageTags',
+  'DateCreated',
 ] as const
 
 export const EPISODE_LIST_FIELDS = [

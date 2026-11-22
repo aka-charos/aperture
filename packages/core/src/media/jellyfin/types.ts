@@ -43,6 +43,8 @@ export interface JellyfinLibrary {
 }
 
 export interface JellyfinItem {
+  /** When the server added the item to its library (Fields=DateCreated). */
+  DateCreated?: string
   Id: string
   Name: string
   OriginalTitle?: string

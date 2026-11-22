@@ -102,6 +102,8 @@ export interface Movie {
   contentRating?: string // MPAA rating (PG-13, R, etc.)
   runtimeTicks?: number
   path?: string
+  /** When the media server added it to its library (DateCreated, ISO). */
+  dateAdded?: string
   mediaSources?: MediaSource[]
   posterImageTag?: string
   backdropImageTag?: string
@@ -197,6 +199,10 @@ export interface Series {
   totalEpisodes?: number
   airDays?: string[]
   network?: string
+  /** The series folder on the media server (Path). */
+  path?: string
+  /** When the media server added it to its library (DateCreated, ISO). */
+  dateAdded?: string
   posterImageTag?: string
   backdropImageTag?: string
   userData?: UserData

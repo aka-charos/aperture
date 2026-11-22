@@ -41,6 +41,7 @@ export async function getMovies(
       'Awards',
       'ImageTags',
       'BackdropImageTags',
+      'DateCreated',
     ].join(','),
     StartIndex: String(options.startIndex || 0),
     Limit: String(options.limit || 100),

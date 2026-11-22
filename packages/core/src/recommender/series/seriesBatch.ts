@@ -9,6 +9,7 @@ import {
   type TitleYearRow,
 } from '../shared/titleYearRebind.js'
 import { keepStoredJsonArray, keepStoredText, keepStoredTextArray, keepStoredValue } from '../shared/keepStored.js'
+import { writeAddedDates } from '../shared/libraryAddedDates.js'
 
 const logger = createChildLogger('sync-series')
 
@@ -357,6 +358,16 @@ export async function processSeriesBatch(
       logger.error({ err, count: toInsert.length }, 'Failed to bulk insert series')
     }
   }
+
+  // When the server added each show, and its folder (shared/libraryAddedDates.ts).
+  await writeAddedDates(
+    'series',
+    [...toUpdate, ...toUpdateByTitleYear, ...toInsert].map((ps) => ({
+      providerItemId: ps.series.id,
+      dateAdded: ps.series.dateAdded,
+      path: ps.series.path,
+    }))
+  )
 
   return { added, updated, deferred }
 }

@@ -42,6 +42,10 @@ export interface Studio {
 }
 
 export interface MovieDetailRow extends MovieRow {
+  /** When the media server added it (DateCreated); null until a sync reads it. */
+  date_added?: Date | null
+  /** File location on the media server; sent to admins only. */
+  path?: string | null
   // Cast & Crew
   actors: Actor[] | null
   directors: string[] | null

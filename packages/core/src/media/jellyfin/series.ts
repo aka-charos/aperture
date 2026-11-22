@@ -21,6 +21,7 @@ export async function getSeries(
     IncludeItemTypes: 'Series',
     Recursive: 'true',
     Fields: [
+      'Path',
       'Overview',
       'Genres',
       'ProductionYear',
@@ -45,6 +46,7 @@ export async function getSeries(
       'RecursiveItemCount',
       'ImageTags',
       'BackdropImageTags',
+      'DateCreated',
     ].join(','),
     StartIndex: String(options.startIndex || 0),
     Limit: String(options.limit || 100),

@@ -30,7 +30,7 @@ export function registerDetailHandler(fastify: FastifyInstance) {
 
       const movie = await queryOne<MovieDetailRow>(
         `SELECT id, provider_item_id, title, original_title, year, genres, overview,
-                community_rating, runtime_minutes, poster_url, backdrop_url, created_at, updated_at,
+                community_rating, runtime_minutes, poster_url, backdrop_url, created_at, updated_at, date_added, path,
                 actors, directors, writers, cinematographers, composers, editors, studios,
                 imdb_id, tmdb_id, keywords, collection_id, collection_name,
                 rt_critic_score, rt_audience_score, rt_consensus, metacritic_score, awards_summary,
@@ -65,7 +65,16 @@ export function registerDetailHandler(fastify: FastifyInstance) {
 
       // The unified rating recommendations score on, for the headline: the
       // pair stored on the row, read the way the scorer reads it (F-167).
-      return reply.send({ ...movie, localized_synopsis, studio_logos, ...qualityRatingFields(movie) })
+      // The file's location on the media server is for admins only: for
+      // anyone else the key is not sent at all.
+      const { path, ...shown } = movie
+      return reply.send({
+        ...shown,
+        ...(request.user!.isAdmin ? { path } : {}),
+        localized_synopsis,
+        studio_logos,
+        ...qualityRatingFields(movie),
+      })
     }
   )
 }

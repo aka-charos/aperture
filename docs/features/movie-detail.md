@@ -87,6 +87,8 @@ The lower-left card collects the rest, most of it clickable:
 | **Keywords, Languages, Countries** | Production metadata |
 | **Cinematography / Music / Editing** | Key crew |
 | **External Links** | IMDb, TMDb, TVDb |
+| **Added** | When your media server added the title to its library (shown after the next library sync) |
+| **Path** | Admins only: where the file (or, for a series, its folder) sits on the media server |
 | **Part of Collection** | The franchise this belongs to; opens its [franchise page](franchises.md#a-franchise-page) |
 
 ---

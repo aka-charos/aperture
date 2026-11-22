@@ -44,6 +44,8 @@ export interface EmbyLibraryResponse {
 }
 
 export interface EmbyItem {
+  /** When the server added the item to its library (Fields=DateCreated). */
+  DateCreated?: string
   Id: string
   Name: string
   OriginalTitle?: string
@@ -135,6 +137,10 @@ export interface EmbySystemInfo {
 }
 
 export interface EmbySeries {
+  /** When the server added the item to its library (Fields=DateCreated). */
+  DateCreated?: string
+  /** The series folder (Fields=Path). */
+  Path?: string
   Id: string
   Name: string
   OriginalTitle?: string

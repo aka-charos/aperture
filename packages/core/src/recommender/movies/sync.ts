@@ -33,6 +33,7 @@ import {
 } from '../shared/titleYearRebind.js'
 import { clampMaxCandidatesToLibrary } from '../../lib/recommendationConfig.js'
 import { keepStoredJsonArray, keepStoredText, keepStoredTextArray, keepStoredValue } from '../shared/keepStored.js'
+import { writeAddedDates } from '../shared/libraryAddedDates.js'
 
 const logger = createChildLogger('sync')
 
@@ -558,6 +559,15 @@ async function processMovieBatch(
       logger.error({ err, count: toInsert.length }, 'Failed to bulk insert movies')
     }
   }
+
+  // When the server added each title (shared/libraryAddedDates.ts).
+  await writeAddedDates(
+    'movies',
+    [...toUpdate, ...toUpdateByTitleYear, ...toInsert].map((pm) => ({
+      providerItemId: pm.movie.id,
+      dateAdded: pm.movie.dateAdded,
+    }))
+  )
 
   return { added, updated, deferred }
 }

@@ -42,6 +42,7 @@ export function mapJellyfinItemToMovie(item: JellyfinItem, baseUrl: string): Mov
     contentRating: item.OfficialRating,
     runtimeTicks: item.RunTimeTicks,
     path: item.Path,
+    dateAdded: item.DateCreated,
     mediaSources: item.MediaSources?.map((ms) => ({
       id: ms.Id,
       path: ms.Path,
@@ -117,6 +118,8 @@ export function mapJellyfinItemToSeries(item: JellyfinItem, baseUrl: string): Se
     totalEpisodes: item.RecursiveItemCount,
     airDays: item.AirDays,
     network: item.Studios?.[0]?.Name,
+    path: item.Path,
+    dateAdded: item.DateCreated,
     posterImageTag: item.ImageTags?.Primary,
     backdropImageTag: item.BackdropImageTags?.[0] || item.ImageTags?.Backdrop,
     parentId: item.ParentId,

@@ -23,6 +23,8 @@ import CollectionsIcon from '@mui/icons-material/Collections'
 import CameraRollIcon from '@mui/icons-material/CameraRoll'
 import MusicNoteIcon from '@mui/icons-material/MusicNote'
 import ContentCutIcon from '@mui/icons-material/ContentCut'
+import EventIcon from '@mui/icons-material/Event'
+import FolderIcon from '@mui/icons-material/Folder'
 import { Link as RouterLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { getProxiedImageUrl } from '@aperture/ui'
@@ -211,7 +213,7 @@ function FactValues({ values }: { values: string[] }) {
 }
 
 export function MediaInfoCard({ media }: MediaInfoCardProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   // Critic scores, awards and the director/writer credits are not here any
   // more: they render once, at the top of the page, beside the community
   // rating and under the title. See MediaHero.
@@ -541,6 +543,29 @@ export function MediaInfoCard({ media }: MediaInfoCardProps) {
                 />
               ))}
             </Stack>
+          </FactRow>
+        )}
+
+        {/* When the media server added it, not when this app first saw it (an
+            import would date the whole library to one afternoon). Absent until
+            a library sync has read the server's date. */}
+        {media.date_added && (
+          <FactRow icon={<EventIcon />} label={t('mediaDetail.infoCard.dateAdded')}>
+            <Typography variant="body2">
+              {new Date(media.date_added).toLocaleDateString(i18n.language, { dateStyle: 'long' })}
+            </Typography>
+          </FactRow>
+        )}
+
+        {/* The API sends `path` to admins only, so its presence is the gate. */}
+        {media.path && (
+          <FactRow icon={<FolderIcon />} label={t('mediaDetail.infoCard.path')}>
+            <Typography
+              variant="body2"
+              sx={{ fontFamily: 'monospace', fontSize: '0.8rem', wordBreak: 'break-all', userSelect: 'all' }}
+            >
+              {media.path}
+            </Typography>
           </FactRow>
         )}
 

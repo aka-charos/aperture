@@ -43,7 +43,7 @@ export function registerDetailHandler(fastify: FastifyInstance) {
                 s.community_rating, s.critic_rating, s.content_rating, s.status, s.total_seasons, s.total_episodes,
                 s.network, s.tagline, s.studios, s.directors, s.writers, s.actors,
                 s.imdb_id, s.tmdb_id, s.tvdb_id, s.air_days, s.production_countries, s.awards,
-                s.poster_url, s.backdrop_url, s.created_at, s.updated_at,
+                s.poster_url, s.backdrop_url, s.created_at, s.updated_at, s.date_added, s.path,
                 s.keywords, s.rt_critic_score, s.rt_audience_score, s.rt_consensus, s.metacritic_score, s.awards_summary,
                 s.languages, s.plot_full, s.letterboxd_score, s.mdblist_score, s.streaming_providers,
                 s.tmdb_rating, s.tmdb_vote_count, s.imdb_rating, s.imdb_vote_count,
@@ -91,7 +91,17 @@ export function registerDetailHandler(fastify: FastifyInstance) {
 
       // The unified rating recommendations score on, for the headline: the
       // pair stored on the row, read the way the scorer reads it (F-167).
-      return reply.send({ ...series, localized_synopsis, studio_logos, network_logo, ...qualityRatingFields(series) })
+      // The folder on the media server is for admins only: for anyone else
+      // the key is not sent at all.
+      const { path, ...shown } = series
+      return reply.send({
+        ...shown,
+        ...(request.user!.isAdmin ? { path } : {}),
+        localized_synopsis,
+        studio_logos,
+        network_logo,
+        ...qualityRatingFields(series),
+      })
     }
   )
 }
