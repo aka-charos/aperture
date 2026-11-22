@@ -104,6 +104,8 @@ export interface Movie extends BaseMedia {
 
 // Series-specific properties
 export interface Series extends BaseMedia {
+  /** When the media server last added an episode under the show (ISO); null until a sync reads it. */
+  last_media_added_at?: string | null
   type: 'series'
   end_year: number | null
   tagline: string | null

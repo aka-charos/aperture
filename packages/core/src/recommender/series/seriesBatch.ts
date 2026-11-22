@@ -19,7 +19,7 @@ export async function processSeriesBatch(
   rebindIndex: RebindIndex<TitleYearRow>,
   liveProviderIds: ReadonlySet<string>,
   phase: 'listing' | 'final',
-  _jobId: string
+  jobId: string
 ): Promise<{ added: number; updated: number; deferred: PreparedSeries[] }> {
   // Separate into updates and inserts
   const toUpdate: PreparedSeries[] = []
@@ -359,14 +359,17 @@ export async function processSeriesBatch(
     }
   }
 
-  // When the server added each show, and its folder (shared/libraryAddedDates.ts).
+  // When the server added each show, when it last added an episode, and the
+  // show's folder (shared/libraryAddedDates.ts).
   await writeAddedDates(
     'series',
     [...toUpdate, ...toUpdateByTitleYear, ...toInsert].map((ps) => ({
       providerItemId: ps.series.id,
       dateAdded: ps.series.dateAdded,
+      lastMediaAdded: ps.series.lastMediaAdded,
       path: ps.series.path,
-    }))
+    })),
+    jobId
   )
 
   return { added, updated, deferred }

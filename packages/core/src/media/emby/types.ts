@@ -141,6 +141,8 @@ export interface EmbySeries {
   DateCreated?: string
   /** The series folder (Fields=Path). */
   Path?: string
+  /** When the server last added media under the item (Fields=DateLastMediaAdded). */
+  DateLastMediaAdded?: string
   Id: string
   Name: string
   OriginalTitle?: string

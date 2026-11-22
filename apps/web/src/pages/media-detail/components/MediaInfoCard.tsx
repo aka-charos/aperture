@@ -24,6 +24,7 @@ import CameraRollIcon from '@mui/icons-material/CameraRoll'
 import MusicNoteIcon from '@mui/icons-material/MusicNote'
 import ContentCutIcon from '@mui/icons-material/ContentCut'
 import EventIcon from '@mui/icons-material/Event'
+import UpdateIcon from '@mui/icons-material/Update'
 import FolderIcon from '@mui/icons-material/Folder'
 import { Link as RouterLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -40,6 +41,7 @@ import {
   tvdbUrl,
 } from '../helpers'
 import { StudioLogo } from '../../../components/StudioLogo'
+import { addedDateLines } from '../addedDates'
 
 interface MediaInfoCardProps {
   media: Media
@@ -287,6 +289,12 @@ export function MediaInfoCard({ media }: MediaInfoCardProps) {
   // looks for them — but a badge only exists where we hold a score, so an
   // un-enriched title would otherwise lose the link along with the number.
   // This row is that fallback, not a second copy of it.
+  const dates = addedDateLines(
+    media.date_added,
+    isMovie(media) ? null : media.last_media_added_at,
+    i18n.language
+  )
+
   const externalLinks: Array<{ id: string; label: string; href: string }> = []
   const imdb = imdbUrl(media)
   if (imdb && !badgeLinksTo(media, 'imdb')) {
@@ -549,11 +557,17 @@ export function MediaInfoCard({ media }: MediaInfoCardProps) {
         {/* When the media server added it, not when this app first saw it (an
             import would date the whole library to one afternoon). Absent until
             a library sync has read the server's date. */}
-        {media.date_added && (
+        {dates.added && (
           <FactRow icon={<EventIcon />} label={t('mediaDetail.infoCard.dateAdded')}>
-            <Typography variant="body2">
-              {new Date(media.date_added).toLocaleDateString(i18n.language, { dateStyle: 'long' })}
-            </Typography>
+            <Typography variant="body2">{dates.added}</Typography>
+          </FactRow>
+        )}
+
+        {/* Series: when the server last added an episode (a new season), shown
+            only on a later day than Added (addedDates.ts). */}
+        {dates.updated && (
+          <FactRow icon={<UpdateIcon />} label={t('mediaDetail.infoCard.dateUpdated')}>
+            <Typography variant="body2">{dates.updated}</Typography>
           </FactRow>
         )}
 

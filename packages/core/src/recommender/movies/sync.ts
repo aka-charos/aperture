@@ -204,7 +204,7 @@ async function processMovieBatch(
   rebindIndex: RebindIndex<TitleYearRow>,
   liveProviderIds: ReadonlySet<string>,
   phase: 'listing' | 'final',
-  _jobId: string
+  jobId: string
 ): Promise<{ added: number; updated: number; deferred: PreparedMovie[] }> {
   // Separate into updates and inserts
   const toUpdate: PreparedMovie[] = []
@@ -566,7 +566,8 @@ async function processMovieBatch(
     [...toUpdate, ...toUpdateByTitleYear, ...toInsert].map((pm) => ({
       providerItemId: pm.movie.id,
       dateAdded: pm.movie.dateAdded,
-    }))
+    })),
+    jobId
   )
 
   return { added, updated, deferred }

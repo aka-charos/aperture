@@ -37,6 +37,8 @@ export interface StreamingProvider {
 export interface SeriesDetailRow extends SeriesRow {
   /** When the media server added it (DateCreated); null until a sync reads it. */
   date_added?: Date | null
+  /** When the media server last added an episode (DateLastMediaAdded). */
+  last_media_added_at?: Date | null
   /** Series folder on the media server; sent to admins only. */
   path?: string | null
   /** Average episode length in minutes (from library episodes with runtime), when available */

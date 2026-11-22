@@ -120,6 +120,7 @@ export function mapJellyfinItemToSeries(item: JellyfinItem, baseUrl: string): Se
     network: item.Studios?.[0]?.Name,
     path: item.Path,
     dateAdded: item.DateCreated,
+    lastMediaAdded: item.DateLastMediaAdded,
     posterImageTag: item.ImageTags?.Primary,
     backdropImageTag: item.BackdropImageTags?.[0] || item.ImageTags?.Backdrop,
     parentId: item.ParentId,

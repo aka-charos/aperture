@@ -47,6 +47,7 @@ export async function getSeries(
       'ImageTags',
       'BackdropImageTags',
       'DateCreated',
+      'DateLastMediaAdded',
     ].join(','),
     StartIndex: String(options.startIndex || 0),
     Limit: String(options.limit || 100),

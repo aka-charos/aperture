@@ -203,6 +203,8 @@ export interface Series {
   path?: string
   /** When the media server added it to its library (DateCreated, ISO). */
   dateAdded?: string
+  /** When the media server last added an episode under it (DateLastMediaAdded, ISO). */
+  lastMediaAdded?: string
   posterImageTag?: string
   backdropImageTag?: string
   userData?: UserData

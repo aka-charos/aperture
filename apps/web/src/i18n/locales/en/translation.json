@@ -1532,6 +1532,7 @@
       "linkImdb": "IMDb",
       "linkTmdb": "TMDb",
       "linkTvdb": "TVDb",
+      "dateUpdated": "Updated",
       "dateAdded": "Added",
       "path": "Path",
       "studios": "Studios",

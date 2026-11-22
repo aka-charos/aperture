@@ -45,6 +45,8 @@ export interface JellyfinLibrary {
 export interface JellyfinItem {
   /** When the server added the item to its library (Fields=DateCreated). */
   DateCreated?: string
+  /** When the server last added media under the item (Fields=DateLastMediaAdded). */
+  DateLastMediaAdded?: string
   Id: string
   Name: string
   OriginalTitle?: string

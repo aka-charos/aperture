@@ -56,6 +56,7 @@ export const SERIES_LIST_FIELDS = [
   'ImageTags',
   'BackdropImageTags',
   'DateCreated',
+  'DateLastMediaAdded',
 ] as const
 
 export const EPISODE_LIST_FIELDS = [
