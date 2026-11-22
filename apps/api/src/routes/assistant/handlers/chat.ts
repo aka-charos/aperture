@@ -27,6 +27,12 @@ import { toolsUnderLimits, turnStatedLimits } from '../tools/titleLimits.js'
 import { persistTurn, persistQuestion, type TurnPart } from '../helpers/persistTurn.js'
 import { markTurnStarted, markTurnFinished, registerTurnStop } from '../helpers/activeTurns.js'
 import { STOPPED, untilStopped } from '../helpers/untilStopped.js'
+import {
+  createTextLeakFilter,
+  hasLeakedToolMarkup,
+  stripLeakedToolMarkup,
+  withoutLeakedToolMarkup,
+} from '../helpers/leakedToolMarkup.js'
 import type { ToolContext } from '../types.js'
 
 interface ChatBody {
@@ -52,6 +58,15 @@ interface ChatBody {
 const MAX_STEPS = 5
 
 /**
+ * Said to the model whenever its tools are taken away (the last step, the
+ * "answer now" retry). Told only by `toolChoice: 'none'`, DeepSeek went on
+ * searching in its own markup, which the provider then passed through as the
+ * answer (F-204, helpers/leakedToolMarkup.ts).
+ */
+const ANSWER_NOW_NOTE =
+  'No tools can be called for the rest of this turn. Answer the user now, in plain prose, from the results you already have. If those did not find what they asked for, say so plainly and suggest what they could tell you to narrow it down. Never write a tool call, function-call syntax or any markup.'
+
+/**
  * Creates a TransformStream that transforms tool-input streaming events
  * into a single complete event. This fixes compatibility issues with
  * @assistant-ui/react which expects tool args to be appended in order.
@@ -71,6 +86,9 @@ function createToolBufferingStream(): TransformStream<Uint8Array, Uint8Array> {
 
   // Buffer for accumulating SSE data
   let buffer = ''
+  // Tool calls the model wrote as text never reach the reader (F-204).
+  const leaks = createTextLeakFilter()
+  const dataEvent = (payload: unknown) => encoder.encode(`data: ${JSON.stringify(payload)}\n\n`)
 
   return new TransformStream({
     transform(chunk, controller) {
@@ -96,11 +114,24 @@ function createToolBufferingStream(): TransformStream<Uint8Array, Uint8Array> {
 
         // Parse JSON data to check the type field
         let dataType = ''
+        let parsed: { type?: string; id?: string; delta?: string } | null = null
         try {
-          const parsed = JSON.parse(eventData)
-          dataType = parsed.type || ''
+          parsed = JSON.parse(eventData)
+          dataType = parsed?.type || ''
         } catch {
           // If we can't parse, pass through
+        }
+
+        // Text is sent as it is cleared: markup removed, a possible opener
+        // held back until it is clearly prose (helpers/leakedToolMarkup.ts).
+        if (parsed && dataType === 'text-delta' && typeof parsed.id === 'string') {
+          const delta = leaks.push(parsed.id, typeof parsed.delta === 'string' ? parsed.delta : '')
+          if (delta) controller.enqueue(dataEvent({ ...parsed, delta }))
+          continue
+        }
+        if (parsed && dataType === 'text-end' && typeof parsed.id === 'string') {
+          const rest = leaks.end(parsed.id)
+          if (rest) controller.enqueue(dataEvent({ type: 'text-delta', id: parsed.id, delta: rest }))
         }
 
         // Filter out ONLY the streaming delta events
@@ -363,7 +394,9 @@ export function registerChatHandler(fastify: FastifyInstance) {
             )
 
             const system = [systemPrompt, systemAppend, discoveryAppend].filter(Boolean).join('\n\n')
-            const modelMessages = convertToModelMessages(processedMessages)
+            // A leaked call left in an earlier answer is copied by the model as
+            // the way to search here, so it never reaches it (F-204).
+            const modelMessages = withoutLeakedToolMarkup(convertToModelMessages(processedMessages))
 
             // What the reader has been shown, kept as it streams so a stopped turn
             // can be saved as far as it got: every finished step, plus the text of
@@ -407,7 +440,7 @@ export function registerChatHandler(fastify: FastifyInstance) {
                   { stepNumber, maxSteps: MAX_STEPS },
                   'Step budget exhausted — forcing an answer without tools'
                 )
-                return { toolChoice: 'none' }
+                return { toolChoice: 'none', system: `${system}\n\n${ANSWER_NOW_NOTE}` }
               },
               onStepFinish: (step) => {
                 finishedSteps.push(step)
@@ -464,7 +497,8 @@ export function registerChatHandler(fastify: FastifyInstance) {
             const turnParts: TurnPart[] = []
             const collect = (from: readonly StepResult<typeof tools>[]) => {
               for (const step of from) {
-                if (step.text?.trim()) turnParts.push({ type: 'text', text: step.text })
+                const text = stripLeakedToolMarkup(step.text ?? '')
+                if (text.trim()) turnParts.push({ type: 'text', text })
                 for (const call of step.toolResults ?? []) {
                   turnParts.push({
                     type: 'tool',
@@ -478,20 +512,30 @@ export function registerChatHandler(fastify: FastifyInstance) {
             }
             collect(steps)
 
-            if (!stopped && !steps.at(-1)?.text?.trim()) {
+            // A last step that wrote a tool call as text did not answer either,
+            // whatever prose came before the markup (F-204).
+            const lastText = steps.at(-1)?.text ?? ''
+            const leaked = hasLeakedToolMarkup(lastText)
+            if (!stopped && (leaked || !stripLeakedToolMarkup(lastText).trim())) {
               request.log.warn(
-                { steps: steps.length, maxSteps: MAX_STEPS },
-                'Turn ended with no answer — asking again without tools'
+                { steps: steps.length, maxSteps: MAX_STEPS, leakedToolMarkup: leaked },
+                leaked
+                  ? 'Turn ended on a tool call written as text — asking again without tools'
+                  : 'Turn ended with no answer — asking again without tools'
               )
               emit('composing')
               unfinishedText = ''
               const forced = streamText({
                 model: chatModel,
-                system,
+                system: `${system}\n\n${ANSWER_NOW_NOTE}`,
                 // The model's own turn so far: its opener, its tool calls and
                 // their results. Without them the retry has no idea what those
-                // fifteen cards are.
-                messages: [...modelMessages, ...(await result.response).messages],
+                // fifteen cards are. Its leaked markup is left out, or it reads
+                // as the way to continue.
+                messages: withoutLeakedToolMarkup([
+                  ...modelMessages,
+                  ...(await result.response).messages,
+                ]),
                 // Tools stay declared but unusable: a history holding tool calls
                 // is only valid against the tool set that produced it, and
                 // toolChoice 'none' is what makes this a second attempt at
@@ -509,9 +553,13 @@ export function registerChatHandler(fastify: FastifyInstance) {
               if (forcedSteps === STOPPED) {
                 stopped = true
               } else {
-                if (!forcedSteps.map((step) => step.text ?? '').join('').trim()) {
+                const forcedText = forcedSteps.map((step) => step.text ?? '').join('')
+                if (!stripLeakedToolMarkup(forcedText).trim()) {
                   request.log.warn(
-                    { model: typeof chatModel === 'string' ? chatModel : chatModel.modelId },
+                    {
+                      model: typeof chatModel === 'string' ? chatModel : chatModel.modelId,
+                      leakedToolMarkup: hasLeakedToolMarkup(forcedText),
+                    },
                     'Forced answer came back empty too'
                   )
                 }
@@ -521,7 +569,8 @@ export function registerChatHandler(fastify: FastifyInstance) {
 
             if (stopped) {
               // The text the reader watched arrive in the step that was cut off.
-              if (unfinishedText.trim()) turnParts.push({ type: 'text', text: unfinishedText })
+              const unfinished = stripLeakedToolMarkup(unfinishedText)
+              if (unfinished.trim()) turnParts.push({ type: 'text', text: unfinished })
               request.log.info(
                 { conversationId, savedParts: turnParts.length },
                 'Turn stopped by the reader'

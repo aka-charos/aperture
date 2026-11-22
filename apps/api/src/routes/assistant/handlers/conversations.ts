@@ -7,6 +7,25 @@ import { requireAuth, type SessionUser } from '../../../plugins/auth.js'
 import { requireCapability } from '../../../lib/permissions.js'
 import type { ConversationRow, MessageRow } from '../types.js'
 import { isTurnActive, stopTurn } from '../helpers/activeTurns.js'
+import { stripLeakedToolMarkup } from '../helpers/leakedToolMarkup.js'
+
+/**
+ * A saved answer as the reader sees it. Answers saved before F-204 may hold a
+ * tool call the model wrote as text; it is not shown, and the stored row is
+ * left as it was.
+ */
+function withoutLeakedMarkup(row: MessageRow): MessageRow {
+  if (row.role !== 'assistant') return row
+  const parts = row.parts?.flatMap((part) => {
+    if (typeof part !== 'object' || part === null) return [part]
+    const record = part as { type?: unknown; text?: unknown }
+    if (record.type !== 'text' || typeof record.text !== 'string') return [part]
+    const text = stripLeakedToolMarkup(record.text)
+    if (text === record.text) return [part]
+    return text.trim() ? [{ ...record, text }] : []
+  })
+  return { ...row, content: stripLeakedToolMarkup(row.content ?? ''), parts: parts ?? null }
+}
 import { suggestNextReplies } from '../nextReplies.js'
 import { withInferenceContext } from '@aperture/core'
 
@@ -110,7 +129,7 @@ export function registerConversationHandlers(fastify: FastifyInstance) {
 
         return reply.send({
           conversation,
-          messages: messages.rows.map((m) => ({
+          messages: messages.rows.map(withoutLeakedMarkup).map((m) => ({
             ...m,
             toolInvocations: m.tool_invocations || undefined,
           })),

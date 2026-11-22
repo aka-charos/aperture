@@ -17,6 +17,13 @@
 import type { UIMessage } from 'ai'
 import { query, queryOne } from '../../../lib/db.js'
 import type { MessageRow } from '../types.js'
+import { stripLeakedToolMarkup } from './leakedToolMarkup.js'
+
+/**
+ * An earlier answer that was nothing but a leaked tool call (F-204). Kept as a
+ * turn rather than dropped, so two questions never sit side by side.
+ */
+const NO_ANSWER_TEXT = '[No answer was written in this turn.]'
 
 /** Cap replayed turns so a very long conversation can't blow up the context. */
 const MAX_HISTORY_MESSAGES = 40
@@ -72,7 +79,9 @@ function extractShownTitles(toolInvocations: unknown[]): string[] {
 /** Persisted row → a text-only UIMessage the model can read back. */
 function rowToUIMessage(row: MessageRow): UIMessage {
   const role: 'user' | 'assistant' = row.role === 'assistant' ? 'assistant' : 'user'
-  let text = row.content ?? ''
+  // Answers saved before F-204 may still hold a tool call written as text;
+  // read back as the model's own words, it gets copied instead of called.
+  let text = role === 'assistant' ? stripLeakedToolMarkup(row.content ?? '') : (row.content ?? '')
 
   if (role === 'assistant' && Array.isArray(row.tool_invocations) && row.tool_invocations.length > 0) {
     const titles = extractShownTitles(row.tool_invocations)
@@ -81,6 +90,7 @@ function rowToUIMessage(row: MessageRow): UIMessage {
       text = text.trim() ? `${text}\n\n${digest}` : digest
     }
   }
+  if (role === 'assistant' && !text.trim()) text = NO_ANSWER_TEXT
 
   return {
     id: row.id,
