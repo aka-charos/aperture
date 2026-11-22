@@ -305,40 +305,37 @@ export function historyExplainsPick(slot: SlotMarkers): boolean {
   return !isReservedSlotPick(slot) || twinLeadsWithOwnTaste(slot)
 }
 
-const STORED_STANDING = `rc.score_breakdown->'twinMatch'->'ownStanding'`
-
-/** One stored standing field as a number, NULL unless it is a JSON number. */
-function standingField(key: 'rank' | 'scored' | 'listSize'): string {
-  return `(CASE WHEN jsonb_typeof(${STORED_STANDING}->'${key}') = 'number' THEN (${STORED_STANDING}->>'${key}')::numeric END)`
+/**
+ * Whether a stored twin pick was explained under the own-taste lead: the
+ * pipeline (storage.ts twinMatchExtras) and the explanation refresh stamp
+ * `twinMatch.ownTasteLeads: true` exactly where twinLeadsWithOwnTaste held when
+ * the text was written. Readers that judge or label stored prose read the
+ * stamp, never today's rule over the standing: a pick explained before the
+ * rule existed (no stamp) was told to lead with the twin, and must be read
+ * that way (Absent = false: the old behaviour, F-203).
+ */
+export function storedOwnTasteLeads(twinMatch: unknown): boolean {
+  return (
+    typeof twinMatch === 'object' &&
+    twinMatch !== null &&
+    (twinMatch as Record<string, unknown>).ownTasteLeads === true
+  )
 }
 
 /**
- * historyExplainsPick over a stored candidate row aliased `rc`, read the way
- * pickOrigin and readOwnStanding read it (a key present AND not JSON null; a
- * standing of whole positive numbers, rank within the pool). Which picks the
- * decision model judges and labelling offers: those whose evidence may be the
- * reason (F-203). A malformed standing reads as no standing, so the twin led
- * and the pick is not judged, as before.
+ * historyExplainsPick over a stored candidate row aliased `rc`, read off the
+ * stamp (storedOwnTasteLeads): which picks the decision model judges and
+ * labelling offers, those whose evidence may be the reason (F-203). Keys are
+ * read as pickOrigin reads them (present AND not JSON null).
  */
-export const HISTORY_EXPLAINS_PICK_SQL = (() => {
-  const rank = standingField('rank')
-  const scored = standingField('scored')
-  const listSize = standingField('listSize')
-  const absent = (key: string) => `COALESCE(jsonb_typeof(rc.score_breakdown->'${key}'), 'null') = 'null'`
-  return `(
-  ${absent('interestMatch')}
-  AND ${absent('acclaimedMatch')}
+export const HISTORY_EXPLAINS_PICK_SQL = `(
+  COALESCE(jsonb_typeof(rc.score_breakdown->'interestMatch'), 'null') = 'null'
+  AND COALESCE(jsonb_typeof(rc.score_breakdown->'acclaimedMatch'), 'null') = 'null'
   AND (
-    ${absent('twinMatch')}
-    OR COALESCE(
-      ${rank} >= 1 AND ${listSize} >= 1 AND ${scored} >= ${rank}
-      AND ${rank} = trunc(${rank}) AND ${listSize} = trunc(${listSize}) AND ${scored} = trunc(${scored})
-      AND ${rank} <= ${listSize} * ${TWIN_NEAR_MISS_FACTOR},
-      false
-    )
+    COALESCE(jsonb_typeof(rc.score_breakdown->'twinMatch'), 'null') = 'null'
+    OR COALESCE(rc.score_breakdown->'twinMatch'->'ownTasteLeads' = 'true'::jsonb, false)
   )
 )`
-})()
 
 /**
  * The two headings the evidence block can carry.

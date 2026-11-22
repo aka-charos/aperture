@@ -10,7 +10,7 @@
 
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildCandidateRows, type StoredInterestPick, type StoredTwinPick } from './storage.js'
+import { buildCandidateRows, twinMatchExtras, type StoredInterestPick, type StoredTwinPick } from './storage.js'
 import type { Candidate } from './types.js'
 
 function candidate(id: string, overrides: Partial<Candidate> = {}): Candidate {
@@ -240,5 +240,15 @@ describe('the author term on stored rows', () => {
     const rows = buildCandidateRows([candidate('a', { authorMatch: tie }), candidate('b')], [])
     assert.deepEqual(JSON.parse(rows[0].scoreBreakdown!), { authorMatch: tie })
     assert.equal(rows[1].scoreBreakdown, null)
+  })
+})
+
+describe('twinMatchExtras', () => {
+  test('stamps the own-taste lead exactly where the writer is given it (F-203)', () => {
+    const at = (rank: number) => twinMatchExtras({ ownStanding: { rank, scored: 12451, listSize: 20 } } as StoredTwinPick)
+    assert.equal(at(8).ownTasteLeads, true)
+    assert.equal(at(40).ownTasteLeads, true)
+    assert.equal('ownTasteLeads' in at(41), false)
+    assert.equal('ownTasteLeads' in twinMatchExtras({} as StoredTwinPick), false)
   })
 })

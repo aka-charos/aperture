@@ -21,6 +21,7 @@ import { createChildLogger } from '../lib/logger.js'
 import {
   BOOKMARK_WEIGHT,
   FAVORITE_BONUS,
+  isFilmRewatch,
   settledFavoriteIds,
 } from '../taste-profile/favoriteStanding.js'
 import {
@@ -192,7 +193,7 @@ function settledInTrain(mediaType: 'movie' | 'series', train: WatchRecord[]): Se
       id: record.itemId,
       isFavorite: record.isFavorite,
       played: wasPlayed(record),
-      rewatched: mediaType === 'movie' && record.playCount > 1,
+      rewatched: mediaType === 'movie' && isFilmRewatch(record.playCount),
       lastPlayedAt: record.lastPlayedAt,
     })),
     now

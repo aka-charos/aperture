@@ -159,14 +159,14 @@ async function loadCandidateExplanations(): Promise<CandidateExplanation[]> {
     const hash = explanationHash(p.ai_explanation)
     if (out.has(hash)) continue
     const rows = evidenceByCandidate.get(p.candidate_id) ?? []
-    const { origin, interestText, sharedIds, standing, interestEvidence, interestLegacy } = pickOrigin(
+    const { origin, interestText, sharedIds, standing, ownTasteLeads, interestEvidence, interestLegacy } = pickOrigin(
       p.score_breakdown
     )
     // The heading the writer saw: a pick the history may not explain (a
     // reserved slot, unless a twin pick the viewer's own score had placed)
     // always gets the hedged one; the rest get whatever evidenceSupportsCause
     // decides, which is the same read the explanation prompt makes.
-    const historyExplains = historyExplainsOrigin(origin, standing)
+    const historyExplains = historyExplainsOrigin(origin, ownTasteLeads)
     const heading: ExplanationHeading =
       !historyExplains
         ? 'contextOnly'

@@ -155,7 +155,11 @@ test('the favourite bonus waits until the viewer has moved on', () => {
   const plain = calculateEngagementWeight(film({ lastPlayedAt: new Date(NOW), titlesPlayedSince: 3 }), 'movie', NOW)
   assert.equal(calculateEngagementWeight(recent, 'movie', NOW), plain, 'a leftover bookmark flag earns nothing yet')
   assert.equal(calculateEngagementWeight({ ...recent, titlesPlayedSince: 20 }, 'movie', NOW), plain * 1.5)
-  assert.ok(calculateEngagementWeight({ ...recent, playCount: 2 }, 'movie', NOW) > plain * 1.5, 'a rewatch settles it at once')
+  assert.ok(calculateEngagementWeight({ ...recent, playCount: 3 }, 'movie', NOW) > plain * 1.5, 'a rewatch settles it at once')
+  // Two plays is not a rewatch: the server's count runs high (REWATCH_MIN_PLAYS).
+  const twice = calculateEngagementWeight({ ...recent, playCount: 2 }, 'movie', NOW)
+  const twiceUnflagged = calculateEngagementWeight({ ...recent, playCount: 2, hasFavorites: false }, 'movie', NOW)
+  assert.ok(Math.abs(twice - twiceUnflagged) < 1e-12, 'two plays earns no favourite bonus while unsettled')
 })
 
 test('the series fallback weighs favourites by the same rule', () => {

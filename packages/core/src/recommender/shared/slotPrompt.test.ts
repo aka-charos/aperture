@@ -7,7 +7,7 @@ import {
   buildSlotRules,
   evidenceHeading,
   HISTORY_EXPLAINS_PICK_SQL,
-  TWIN_NEAR_MISS_FACTOR,
+  storedOwnTasteLeads,
   historyExplainsPick,
   twinLeadsWithOwnTaste,
   EVIDENCE_HEADING_RANKED,
@@ -376,8 +376,15 @@ test('the SQL form of historyExplainsPick reads the same keys and the same near 
   for (const key of ['interestMatch', 'acclaimedMatch', 'twinMatch']) {
     assert.ok(HISTORY_EXPLAINS_PICK_SQL.includes(`rc.score_breakdown->'${key}'`), key)
   }
-  assert.ok(HISTORY_EXPLAINS_PICK_SQL.includes(`* ${TWIN_NEAR_MISS_FACTOR},`))
-  for (const field of ['rank', 'scored', 'listSize']) {
-    assert.ok(HISTORY_EXPLAINS_PICK_SQL.includes(`'ownStanding'->'${field}') = 'number'`), field)
+  // Read off the stamp the writer's rule left, never re-derived from the
+  // standing: an older twin pick was told to lead with the twin.
+  assert.ok(HISTORY_EXPLAINS_PICK_SQL.includes(`'twinMatch'->'ownTasteLeads' = 'true'::jsonb`))
+  assert.doesNotMatch(HISTORY_EXPLAINS_PICK_SQL, /ownStanding/)
+})
+
+test('the own-taste stamp is a literal true on an object, nothing else', () => {
+  assert.equal(storedOwnTasteLeads({ ownTasteLeads: true }), true)
+  for (const value of [undefined, null, {}, { ownTasteLeads: 'true' }, { ownTasteLeads: 1 }, 'x']) {
+    assert.equal(storedOwnTasteLeads(value), false)
   }
 })

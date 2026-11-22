@@ -18,7 +18,7 @@
  * pinned in lib/scoreBreakdown.ts (`readTwinSharedTitles`).
  */
 
-import { getVisibleConnection, readOwnStanding, twinLeadsWithOwnTaste, twinStandingBand } from '@aperture/core'
+import { getVisibleConnection, readOwnStanding, storedOwnTasteLeads, twinLeadsWithOwnTaste, twinStandingBand } from '@aperture/core'
 import { query } from './db.js'
 import { readTwinDonorId, readTwinSharedIds, readTwinSharedTitles } from './scoreBreakdown.js'
 
@@ -30,9 +30,7 @@ export { readTwinSharedIds }
  * to spread into the insights response. Decided here so the banner can stop
  * saying the twin put it there "rather than the scores below" when the scores
  * below nearly did it alone. No field for any other pick, or for a run that
- * stored no standing: the banner then keeps its old copy. The panel also
- * reads it for the evidence heading: such a pick is explained from the
- * viewer's own viewing first, so its closest titles may be the reason.
+ * stored no standing: the banner then keeps its old copy.
  */
 export function twinCameClose(scoreBreakdown: unknown): { twinCameClose?: boolean } {
   if (typeof scoreBreakdown !== 'object' || scoreBreakdown === null) return {}
@@ -40,9 +38,21 @@ export function twinCameClose(scoreBreakdown: unknown): { twinCameClose?: boolea
   if (typeof twinMatch !== 'object' || twinMatch === null) return {}
   const ownStanding = readOwnStanding((twinMatch as Record<string, unknown>).ownStanding)
   if (twinStandingBand(ownStanding) == null) return {}
-  // The writers' own rule (core twinLeadsWithOwnTaste), so the banner and the
-  // evidence heading follow the explanation (F-203).
+  // The writers' own rule (core twinLeadsWithOwnTaste).
   return { twinCameClose: twinLeadsWithOwnTaste({ fromTasteTwin: true, ownStanding }) }
+}
+
+/**
+ * Whether this twin pick's explanation was written under the own-taste lead
+ * (core storedOwnTasteLeads: the stamp the pipeline or the refresh wrote with
+ * the text), as a field to spread into the insights response. The panel then
+ * lets the closest titles be the reason, as the explanation does. Read off the
+ * stamp, not the standing: an explanation written before the rule credits the
+ * twin, and its carousel keeps the hedged heading (F-203). No field otherwise.
+ */
+export function twinLedByOwnTaste(scoreBreakdown: unknown): { twinLedByOwnTaste?: true } {
+  if (typeof scoreBreakdown !== 'object' || scoreBreakdown === null) return {}
+  return storedOwnTasteLeads((scoreBreakdown as Record<string, unknown>).twinMatch) ? { twinLedByOwnTaste: true } : {}
 }
 
 /** The taste twin, as the reader is allowed to see them. */

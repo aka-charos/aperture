@@ -26,6 +26,7 @@ import {
   BOOKMARK_WEIGHT,
   FAVORITE_BONUS,
   favoriteStanding,
+  isFilmRewatch,
   titlesPlayedAfter,
 } from './favoriteStanding.js'
 import {
@@ -319,7 +320,7 @@ export function calculateEngagementWeight(
     {
       isFavorite: item.hasFavorites,
       played: item.played !== false,
-      rewatched: mediaType === 'movie' && item.playCount > 1,
+      rewatched: mediaType === 'movie' && isFilmRewatch(item.playCount),
       lastPlayedAt: item.lastPlayedAt,
       titlesPlayedSince: item.titlesPlayedSince,
     },
@@ -419,14 +420,37 @@ function recencyFactor(at: Date, now: number): number {
 }
 
 /**
- * Fill each item's titlesPlayedSince from the list itself, which holds every
- * played title of its media type (the taste population is played OR favourite).
+ * Fill each item's titlesPlayedSince, counted over every title of the media
+ * type the viewer played (playedTimes), excluded libraries included: the list
+ * itself leaves those out, and counting within it would settle a favourite
+ * later than the evidence pool and the explanation writers do, which count
+ * the whole history (favoriteStanding.ts titlesPlayedAfter, F-201).
  */
-function withTitlesPlayedSince(items: WatchedItem[]): WatchedItem[] {
+function withTitlesPlayedSince(items: WatchedItem[], playedTimes: Date[]): WatchedItem[] {
   const counts = titlesPlayedAfter(
-    items.map((item) => ({ id: item.id, played: item.played !== false, lastPlayedAt: item.lastPlayedAt }))
+    items.map((item) => ({ id: item.id, played: item.played !== false, lastPlayedAt: item.lastPlayedAt })),
+    playedTimes
   )
   return items.map((item) => ({ ...item, titlesPlayedSince: counts.get(item.id) }))
+}
+
+/** The last-play time of every title of a media type the viewer played, whatever its library. */
+async function loadPlayedTimes(userId: string, mediaType: MediaType): Promise<Date[]> {
+  const result = await query<{ at: Date }>(
+    mediaType === 'movie'
+      ? `SELECT wh.last_played_at AS at
+           FROM watch_history wh
+          WHERE wh.user_id = $1 AND wh.movie_id IS NOT NULL
+            AND ${WATCH_HISTORY_PLAYED_SQL} AND wh.last_played_at IS NOT NULL`
+      : `SELECT MAX(wh.last_played_at) AS at
+           FROM watch_history wh
+           JOIN episodes e ON e.id = wh.episode_id
+          WHERE wh.user_id = $1 AND wh.media_type = 'episode'
+            AND ${WATCH_HISTORY_PLAYED_SQL} AND wh.last_played_at IS NOT NULL
+          GROUP BY e.series_id`,
+    [userId]
+  )
+  return result.rows.map((row) => row.at)
 }
 
 // ============================================================================
@@ -492,7 +516,8 @@ async function getMovieWatchHistory(userId: string): Promise<WatchedItem[]> {
       rating: row.user_rating ?? undefined,
       genres: row.genres || [],
       collectionName: row.collection_name ?? undefined,
-    }))
+    })),
+    await loadPlayedTimes(userId, 'movie')
   )
 }
 
@@ -652,7 +677,11 @@ async function getSeriesWatchHistory(userId: string): Promise<WatchedItem[]> {
   // Shows flagged on the server but never started have no episode rows to
   // group, so they are fetched separately and appended. The NOT EXISTS in that
   // query is what keeps this from double-counting a show already above.
-  return withTitlesPlayedSince([...watched, ...(await getFavoritedSeriesWithoutHistory(userId))])
+  const [bookmarks, playedTimes] = await Promise.all([
+    getFavoritedSeriesWithoutHistory(userId),
+    loadPlayedTimes(userId, 'series'),
+  ])
+  return withTitlesPlayedSince([...watched, ...bookmarks], playedTimes)
 }
 
 // ============================================================================

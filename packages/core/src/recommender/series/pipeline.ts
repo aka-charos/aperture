@@ -198,7 +198,11 @@ export type SeriesPipelineConfig = PipelineConfig
 /**
  * Get user's series watch history with engagement weighting
  */
-async function getSeriesWatchHistory(userId: string, limit: number): Promise<WatchedSeriesData[]> {
+async function getSeriesWatchHistory(
+  userId: string,
+  limit: number,
+  { includeBookmarks = true }: { includeBookmarks?: boolean } = {}
+): Promise<WatchedSeriesData[]> {
   const result = await query<{
     series_id: string
     episodes_watched: number
@@ -267,20 +271,36 @@ async function getSeriesWatchHistory(userId: string, limit: number): Promise<Wat
     }
   })
 
+  // Bookmarks are taste input, never evidence: the evidence pool asks for
+  // none rather than reading them to throw them away.
+  if (!includeBookmarks) return watched
+
   // Shows favourited on the server and never started have no episode rows, so
   // the query above cannot see them; the builder adds them the same way
-  // (getFavoritedSeriesWithoutHistory). Bookmarks: taste input, never evidence.
+  // (getFavoritedSeriesWithoutHistory), including its library exclusions. At
+  // most `limit` of them, newest first, as the watched list is bounded.
+  const { getUserExcludedLibraries } = await import('../../lib/libraryExclusions.js')
+  const excludedLibraryIds = await getUserExcludedLibraries(userId)
+  const libraryExclusionClause =
+    excludedLibraryIds.length > 0
+      ? `AND (s.provider_library_id IS NULL OR s.provider_library_id NOT IN (${excludedLibraryIds
+          .map((_, i) => `$${i + 3}`)
+          .join(', ')}))`
+      : ''
   const bookmarks = await query<{ series_id: string }>(
     `SELECT uws.series_id
        FROM user_watching_series uws
+       JOIN series s ON s.id = uws.series_id
       WHERE uws.user_id = $1
+        ${libraryExclusionClause}
         AND NOT EXISTS (
           SELECT 1 FROM watch_history wh JOIN episodes e ON e.id = wh.episode_id
            WHERE wh.user_id = uws.user_id AND e.series_id = uws.series_id
              AND (${WATCH_HISTORY_TASTE_SQL})
         )
-      ORDER BY uws.added_at DESC, uws.series_id`,
-    [userId]
+      ORDER BY uws.added_at DESC NULLS LAST, uws.series_id
+      LIMIT $2`,
+    [userId, limit, ...excludedLibraryIds]
   )
 
   return [
@@ -1674,9 +1694,9 @@ export async function generateSeriesRecommendationsForUser(
     // shared/evidencePool.ts.
     // Shows they started only: evidence is presented as their watch history,
     // and a bookmark is not one (F-201).
-    const evidencePool = (await getSeriesWatchHistory(user.id, EVIDENCE_HISTORY_LIMIT)).filter(
-      (show) => show.played
-    )
+    const evidencePool = (
+      await getSeriesWatchHistory(user.id, EVIDENCE_HISTORY_LIMIT, { includeBookmarks: false })
+    ).filter((show) => show.played)
     await storeSeriesEvidence(runId, finalSelected, evidencePool)
 
     // 8b. Optional decision-model verdict on that evidence. Mirrors the movie

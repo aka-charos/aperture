@@ -33,13 +33,27 @@ export const FAVORITE_SETTLED_TITLES = 20
 /** Days since the last play after which a still-set flag is deliberate, for viewers who watch little. */
 export const FAVORITE_SETTLED_DAYS = 90
 
+/**
+ * Plays a film needs before it counts as a rewatch, which settles its flag at
+ * once. Not 2: the media server's play count runs high (a viewing in two
+ * sittings can count twice; movies/taste.ts caps it for the same reason), and
+ * on the measured instance 1,330 played films stood at 2 against 492 at 3, a
+ * drop too steep to be rewatching alone (F-201).
+ */
+export const REWATCH_MIN_PLAYS = 3
+
+/** Whether a film's play count says it was watched again (REWATCH_MIN_PLAYS). Films only. */
+export function isFilmRewatch(playCount: number | null | undefined): boolean {
+  return playCount != null && playCount >= REWATCH_MIN_PLAYS
+}
+
 export type FavoriteStanding = 'none' | 'bookmark' | 'unsettled' | 'settled'
 
 export interface FavoriteFacts {
   isFavorite: boolean
   /** Ever played (a film; for a show, any episode). */
   played: boolean
-  /** Played more than once. Films only; a show's episode count is not a rewatch. */
+  /** Watched again (isFilmRewatch). Films only; a show's episode count is not a rewatch. */
   rewatched: boolean
   lastPlayedAt: Date | null
   /**
@@ -103,14 +117,22 @@ export function settledFavoriteIds(
  * For each played, dated item, how many other played items were last played
  * after it. Items not played, or played with no date, get no entry (they are
  * decided without a count). Ties do not count as "after".
+ *
+ * `population` is the last-play time of EVERY played title of the media type,
+ * when `items` is only part of it (the taste builder leaves out excluded
+ * libraries). Moving on is watching anything, so every reader counts over the
+ * whole played history and the same favourite is settled for all of them
+ * (F-201). Absent, the items are the population.
  */
 export function titlesPlayedAfter(
-  items: ReadonlyArray<{ id: string; played: boolean; lastPlayedAt: Date | null }>
+  items: ReadonlyArray<{ id: string; played: boolean; lastPlayedAt: Date | null }>,
+  population?: ReadonlyArray<Date>
 ): Map<string, number> {
-  const times = items
-    .filter((item) => item.played && item.lastPlayedAt !== null)
-    .map((item) => item.lastPlayedAt!.getTime())
-    .sort((a, b) => a - b)
+  const times = (
+    population
+      ? population.map((at) => at.getTime())
+      : items.filter((item) => item.played && item.lastPlayedAt !== null).map((item) => item.lastPlayedAt!.getTime())
+  ).sort((a, b) => a - b)
 
   const result = new Map<string, number>()
   for (const item of items) {

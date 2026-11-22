@@ -310,12 +310,17 @@ export interface RecommendationInsights {
   /**
    * Decided server-side: a twin pick that came close to the list on its own
    * score (inside its range, or just outside). The banner then says so instead
-   * of crediting the twin "rather than the scores below", and the evidence
-   * heading may call the closest titles the reason, as the explanation does.
-   * Absent on any other pick and on runs that stored no standing, which keep
-   * the old copy.
+   * of crediting the twin "rather than the scores below". Absent on any other
+   * pick and on runs that stored no standing, which keep the old copy.
    */
   twinCameClose?: boolean
+  /**
+   * Decided server-side: this twin pick's explanation was written leading
+   * with the viewer's own viewing (core storedOwnTasteLeads), so the evidence
+   * heading may call the closest titles the reason, as the explanation does.
+   * Absent on any other pick and on explanations written before that rule.
+   */
+  twinLedByOwnTaste?: true
   /**
    * Whether `evidence` below is close enough to be called the reason for the
    * pick, decided server-side by hasCausalEvidence against a raw-cosine floor.

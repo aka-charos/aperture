@@ -5,7 +5,7 @@ import type { BlendWeights } from './shared/scoring.js'
 import { inputCountsSql, outputCountsSql } from './gateCounts.js'
 import { withRunCounts } from './runCountsFallback.js'
 import type { TWIN_SHARED_ORDER_NEAREST } from './twinNearShared.js'
-import type { OwnStanding } from './shared/explanationPrompt.js'
+import { twinLeadsWithOwnTaste, type OwnStanding } from './shared/explanationPrompt.js'
 import type { InterestEvidence } from './shared/interestEvidence.js'
 
 /**
@@ -80,6 +80,9 @@ export function twinMatchExtras(pick: StoredTwinPick): Record<string, unknown> {
         }
       : {}),
     ...(pick.ownStanding ? { ownStanding: pick.ownStanding } : {}),
+    // The writer leads with the viewer's own taste here (F-203); stamped so
+    // the checker, the panel and judging read what the writer was told.
+    ...(twinLeadsWithOwnTaste({ fromTasteTwin: true, ownStanding: pick.ownStanding }) ? { ownTasteLeads: true } : {}),
   }
 }
 

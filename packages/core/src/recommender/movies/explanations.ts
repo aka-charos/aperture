@@ -16,7 +16,7 @@ import { generateText } from 'ai'
 import { buildAiLanguageInstruction, DEFAULT_LOCALE, type AppLocaleCode } from '../../lib/locales.js'
 import { resolveEffectiveAiLanguage } from '../../lib/userSettings.js'
 import { WATCH_HISTORY_PLAYED_SQL } from '../watchedExclusion.js'
-import { byFavoriteThenPlays, getPlayedFilms } from './taste.js'
+import { byFavoriteThenPlays, getPlayedFilms, type PlayedFilms } from './taste.js'
 import {
   formatAuthorLine,
   formatWatchlistLine,
@@ -286,7 +286,11 @@ async function fetchTitleContext(movieIds: string[]): Promise<Map<string, TitleC
  */
 // Exported for the explanation checker, which must see the taste block this
 // prompt opens with (recommender/explanationChecks.ts). One copy, not two.
-export async function getUserTasteContext(userId: string): Promise<UserTasteContext> {
+export async function getUserTasteContext(
+  userId: string,
+  /** The run's one read of the played history (movies/taste.ts PlayedFilms). */
+  playedFilms?: PlayedFilms
+): Promise<UserTasteContext> {
   // Both queries are gated on the taste predicate, the same one the taste
   // vector, the genre familiarity baseline and the series pipeline all use.
   // Ungated they counted every watch_history row, including films abandoned
@@ -316,7 +320,7 @@ export async function getUserTasteContext(userId: string): Promise<UserTasteCont
   // over the taste population, so for one viewer nine of the ten films shown
   // as favourites were bookmarks they had never played. The played history is
   // read narrow (getPlayedFilms) and titles fetched for the 15 shown only.
-  const shownFilms = (await getPlayedFilms(userId)).sort(byFavoriteThenPlays).slice(0, 15)
+  const shownFilms = [...(await (playedFilms ?? getPlayedFilms(userId)))].sort(byFavoriteThenPlays).slice(0, 15)
   const shownIds = shownFilms.map((film) => film.movieId)
   const titleRows = await query<{ id: string; title: string; year: number | null; genres: string[] }>(
     `SELECT id, title, year, genres FROM movies WHERE id = ANY($1)`,
@@ -408,7 +412,7 @@ export async function generateExplanations(
    * have no job to cancel; every batch caller passes one.
    */
   shouldCancel: (() => boolean) | undefined,
-  options: ExplanationReuseOptions
+  options: ExplanationReuseOptions & { playedFilms?: PlayedFilms }
 ): Promise<ExplanationResult[]> {
   if (recommendations.length === 0) {
     return []
@@ -427,7 +431,7 @@ export async function generateExplanations(
     await Promise.all([
       fetchEvidenceForRecommendations(runId, movieIds),
       fetchTitleContext(movieIds),
-      getUserTasteContext(userId),
+      getUserTasteContext(userId, options.playedFilms),
       fetchTwinSharedTitles(recommendations),
       // One query for the whole run, beside the others rather than inside the
       // batch loop: ten picks a batch would otherwise be ten round trips each.

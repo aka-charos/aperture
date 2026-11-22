@@ -4,6 +4,8 @@ import {
   favoriteStanding,
   settledFavoriteIds,
   titlesPlayedAfter,
+  isFilmRewatch,
+  REWATCH_MIN_PLAYS,
   FAVORITE_SETTLED_DAYS,
   FAVORITE_SETTLED_TITLES,
   type FavoriteFacts,
@@ -78,4 +80,22 @@ test('settled favourites are decided over the whole played history', () => {
   assert.ok(settled.has('fresh-rewatch'), 'a rewatch settles it')
   assert.ok(!settled.has('bookmark'), 'never played')
   assert.equal(settled.size, 2)
+})
+
+test('a rewatch needs REWATCH_MIN_PLAYS, since the server counts one viewing twice', () => {
+  assert.equal(REWATCH_MIN_PLAYS, 3)
+  assert.equal(isFilmRewatch(2), false)
+  assert.equal(isFilmRewatch(3), true)
+  assert.equal(isFilmRewatch(null), false)
+  assert.equal(isFilmRewatch(undefined), false)
+})
+
+test('titles played since are counted over the whole played history when given it', () => {
+  // The taste builder's list leaves out excluded libraries; moving on is
+  // watching anything, so every reader counts over the population (F-201).
+  const at = (d: number) => new Date(NOW - d * 24 * 60 * 60 * 1000)
+  const items = [{ id: 'fav', played: true, lastPlayedAt: at(10) }]
+  assert.equal(titlesPlayedAfter(items).get('fav'), 0)
+  const population = [at(10), ...Array.from({ length: 25 }, (_, i) => at(i % 9))]
+  assert.equal(titlesPlayedAfter(items, population).get('fav'), 25)
 })

@@ -36,7 +36,11 @@ test('the movie evidence pool reads played films only, and the pipeline uses it'
 
 test('the series evidence pool keeps started shows only', () => {
   const pipeline = read('recommender/series/pipeline.ts')
-  assert.match(pipeline, /const evidencePool = \(await getSeriesWatchHistory\([^)]*\)\)\.filter\(\s*\(show\) => show\.played\s*\)/)
+  // It asks for no bookmarks at all, and still keeps started shows only.
+  assert.match(
+    pipeline,
+    /const evidencePool = \(\s*await getSeriesWatchHistory\([^)]*\{ includeBookmarks: false \}\)\s*\)\.filter\(\s*\(show\) => show\.played\s*\)/
+  )
 })
 
 test('both series histories read the show-level favourite', () => {
@@ -47,7 +51,10 @@ test('both series histories read the show-level favourite', () => {
   const fallback = body(read('recommender/series/pipeline.ts'), 'async function getSeriesWatchHistory(')
   assert.match(fallback, /EXISTS \(SELECT 1 FROM user_watching_series uws/)
   // ...and the shows favourited but never started, which have no episode rows.
-  assert.match(fallback, /FROM user_watching_series uws\s+WHERE uws\.user_id = \$1\s+AND NOT EXISTS/)
+  // At most `limit` of them, and never from a library the viewer excluded,
+  // as the builder's getFavoritedSeriesWithoutHistory reads them.
+  assert.match(fallback, /FROM user_watching_series uws\s+JOIN series s ON s\.id = uws\.series_id\s+WHERE uws\.user_id = \$1\s+\$\{libraryExclusionClause\}\s+AND NOT EXISTS/)
+  assert.match(fallback, /LIMIT \$2`/)
 })
 
 test("the writers' film lists read played titles only", () => {

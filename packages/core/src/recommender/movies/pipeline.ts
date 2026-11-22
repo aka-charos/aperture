@@ -26,7 +26,7 @@ import { randomUUID } from 'crypto'
 import { loadConfigForUser } from '../config.js'
 import { getRecommendationConfig } from '../../lib/recommendationConfig.js'
 import { refreshTasteSynopsis } from '../../lib/tasteSynopsisRefresh.js'
-import { getWatchHistory, getEvidencePool, buildTasteProfile as buildLegacyTasteProfile, storeTasteProfile as storeLegacyTasteProfile, getUserMovieRatings, getDislikedMovieIds } from './taste.js'
+import { getWatchHistory, getEvidencePool, getPlayedFilms, buildTasteProfile as buildLegacyTasteProfile, storeTasteProfile as storeLegacyTasteProfile, getUserMovieRatings, getDislikedMovieIds } from './taste.js'
 import { getCandidates, getMultiClusterCandidates } from './candidates.js'
 import { withoutExcludedIds } from '../watchedExclusion.js'
 import { loadInterestMatchIndex } from '../interestMatches.js'
@@ -259,8 +259,14 @@ export async function generateRecommendationsForUser(
 
     // 2. Get user's watch history and ratings (now from synced data)
     logger.info({ userId: user.id }, '📊 Fetching watch history and ratings...')
+    // The whole played history, read once for the run: the fallback centroid,
+    // the evidence pool and the explanation writer all decide settled
+    // favourites from it. Caught here so a failed read surfaces where it is
+    // awaited, never as an unhandled rejection.
+    const playedFilms = getPlayedFilms(user.id)
+    playedFilms.catch(() => undefined)
     const [watched, userRatings, dislikedIds] = await Promise.all([
-      getWatchHistory(user.id, cfg.recentWatchLimit),
+      getWatchHistory(user.id, cfg.recentWatchLimit, playedFilms),
       getUserMovieRatings(user.id),
       dislikeBehavior === 'exclude' ? getDislikedMovieIds(user.id) : Promise.resolve(new Set<string>()),
     ])
@@ -1020,7 +1026,7 @@ export async function generateRecommendationsForUser(
     // explanation is then built from. See shared/evidencePool.ts. Played films
     // only: evidence is presented as their watch history, and a bookmark is
     // not one (getEvidencePool, F-201).
-    const evidencePool = await getEvidencePool(user.id, EVIDENCE_HISTORY_LIMIT)
+    const evidencePool = await getEvidencePool(user.id, EVIDENCE_HISTORY_LIMIT, playedFilms)
     await storeEvidence(runId, finalSelected, evidencePool)
 
     // 6b. Optional: a decision model's verdict on whether that evidence is a
@@ -1085,7 +1091,7 @@ export async function generateRecommendationsForUser(
           user.id,
           moviesForExplanation,
           options.shouldCancel,
-          { reuse: true }
+          { reuse: true, playedFilms }
         )
         await storeExplanations(runId, user.id, explanations)
         logger.info({ runId, count: explanations.length }, '✅ AI explanations stored')

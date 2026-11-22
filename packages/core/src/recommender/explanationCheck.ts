@@ -33,7 +33,7 @@ import { createHash } from 'node:crypto'
 import { readNoul, type SystemOneQuestion } from '../lib/decisionModelRules.js'
 import { EVIDENCE_JUDGMENT_MIN_YES } from './evidenceStrength.js'
 import type { JudgedTitleFacts } from './evidenceJudgment.js'
-import { readOwnStanding, twinLeadsWithOwnTaste, type OwnStanding } from './shared/explanationPrompt.js'
+import { readOwnStanding, storedOwnTasteLeads, type OwnStanding } from './shared/explanationPrompt.js'
 import { formatEvidenceTags, readInterestEvidence, type InterestEvidence } from './shared/interestEvidence.js'
 
 export const EXPLANATION_CHECKS = [
@@ -53,13 +53,15 @@ export type PickOrigin = 'ranked' | 'kindredViewer' | 'statedInterest' | 'acclai
 /**
  * Whether the writer was allowed to give the viewer's own history as the
  * reason (shared/explanationPrompt.ts historyExplainsPick), read off what
- * pickOrigin returned: a ranked pick, or a twin pick the viewer's own score had
- * already placed (twinLeadsWithOwnTaste). pickOrigin gives an interest or
- * acclaimed marker precedence over a twin, as the writer's markers do.
+ * pickOrigin returned: a ranked pick, or a twin pick stamped as explained
+ * under the own-taste lead (storedOwnTasteLeads). The stamp, not today's rule:
+ * text written before the rule led with the twin (F-144 rule 1). pickOrigin
+ * gives an interest or acclaimed marker precedence over a twin, as the
+ * writer's markers do.
  */
-export function historyExplainsOrigin(origin: PickOrigin, standing: OwnStanding | undefined): boolean {
+export function historyExplainsOrigin(origin: PickOrigin, ownTasteLeads: boolean | undefined): boolean {
   if (origin === 'ranked') return true
-  return origin === 'kindredViewer' && twinLeadsWithOwnTaste({ fromTasteTwin: true, ownStanding: standing })
+  return origin === 'kindredViewer' && ownTasteLeads === true
 }
 
 export interface ExplanationCheckInput {
@@ -161,6 +163,8 @@ export function pickOrigin(breakdown: unknown): {
   sharedIds: string[]
   /** A twin pick's stored own standing; absent otherwise and on older runs. */
   standing?: OwnStanding
+  /** A twin pick explained under the own-taste lead (storedOwnTasteLeads); absent otherwise. */
+  ownTasteLeads?: true
   /** A stated-interest pick's stored evidence; absent otherwise and when unconfirmed. */
   interestEvidence?: InterestEvidence
   /** A stated-interest pick stored before evidence existed; see ExplanationCheckInput. */
@@ -190,6 +194,7 @@ export function pickOrigin(breakdown: unknown): {
       interestText: null,
       sharedIds: Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [],
       ...(standing ? { standing } : {}),
+      ...(storedOwnTasteLeads(b.twinMatch) ? { ownTasteLeads: true as const } : {}),
     }
   }
   if (b.acclaimedMatch != null) return { origin: 'acclaimed', interestText: null, sharedIds: [] }

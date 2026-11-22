@@ -3,7 +3,7 @@ import { query } from '../../lib/db.js'
 import { getMovieEmbeddings } from './embeddings.js'
 import { averageEmbeddings } from '../shared/index.js'
 import { WATCH_HISTORY_PLAYED_SQL, WATCH_HISTORY_TASTE_SQL } from '../watchedExclusion.js'
-import { BOOKMARK_WEIGHT, settledFavoriteIds } from '../../taste-profile/favoriteStanding.js'
+import { BOOKMARK_WEIGHT, isFilmRewatch, settledFavoriteIds } from '../../taste-profile/favoriteStanding.js'
 import { isDislikedRating, LIKED_RATING_MIN, DISLIKED_MOVIE_IDS_SQL } from '../ratingBands.js'
 import type { WatchedMovie } from '../types.js'
 
@@ -27,6 +27,13 @@ export async function getDislikedMovieIds(userId: string): Promise<Set<string>> 
   const result = await query<{ id: string }>(DISLIKED_MOVIE_IDS_SQL, [userId])
   return new Set(result.rows.map((r) => r.id))
 }
+
+/**
+ * getPlayedFilms' answer, or the promise of it, shared by the readers of one
+ * run so the whole played history is read once (fallback centroid, evidence
+ * pool, the explanation writer's viewer block).
+ */
+export type PlayedFilms = WatchedMovie[] | Promise<WatchedMovie[]>
 
 /**
  * Every film the viewer PLAYED, with `isFavorite` meaning a SETTLED favourite
@@ -54,7 +61,7 @@ export async function getPlayedFilms(userId: string, now: number = Date.now()): 
       id: row.movie_id,
       isFavorite: row.is_favorite === true,
       played: true,
-      rewatched: row.play_count > 1,
+      rewatched: isFilmRewatch(row.play_count),
       lastPlayedAt: row.last_played_at,
     })),
     now
@@ -90,9 +97,14 @@ export function byFavoriteThenPlays(a: WatchedMovie, b: WatchedMovie): number {
  * rule as the builder (F-201). Settled is decided over the whole played
  * history (getPlayedFilms), not over this LIMITed list.
  */
-export async function getWatchHistory(userId: string, limit: number): Promise<WatchedMovie[]> {
+export async function getWatchHistory(
+  userId: string,
+  limit: number,
+  /** The run's one read of getPlayedFilms, when the caller already has it. */
+  playedFilms?: PlayedFilms
+): Promise<WatchedMovie[]> {
   // Get ALL watch history up to limit, using a smarter ordering:
-  // - Favorites first (always include these)
+  // - Watched films first, favourites first among them; bookmarks after
   // - Then by a combination of play count and recency
   // This ensures we capture the full breadth of user's taste
   const result = await query<{
@@ -108,6 +120,10 @@ export async function getWatchHistory(userId: string, limit: number): Promise<Wa
        AND wh.movie_id IS NOT NULL
        AND (${WATCH_HISTORY_TASTE_SQL})
      ORDER BY
+       -- Watched films before bookmarks: favourites-first alone let a viewer's
+       -- unplayed favourites fill the whole LIMIT, so the centroid held no film
+       -- they had watched (F-201).
+       COALESCE(${WATCH_HISTORY_PLAYED_SQL}, false) DESC,
        is_favorite DESC,
        play_count DESC,
        last_played_at DESC NULLS LAST
@@ -116,7 +132,7 @@ export async function getWatchHistory(userId: string, limit: number): Promise<Wa
   )
 
   const settled = result.rows.some((row) => row.is_favorite && row.played)
-    ? new Set((await getPlayedFilms(userId)).filter((film) => film.isFavorite).map((film) => film.movieId))
+    ? new Set((await (playedFilms ?? getPlayedFilms(userId))).filter((film) => film.isFavorite).map((film) => film.movieId))
     : new Set<string>()
 
   return result.rows.map((row) => ({
@@ -145,9 +161,11 @@ export async function getWatchHistory(userId: string, limit: number): Promise<Wa
 export async function getEvidencePool(
   userId: string,
   limit: number,
-  now: number = Date.now()
+  /** The run's one read of getPlayedFilms, when the caller already has it. */
+  playedFilms?: PlayedFilms
 ): Promise<WatchedMovie[]> {
-  return (await getPlayedFilms(userId, now)).sort(byFavoriteThenPlays).slice(0, limit)
+  // Copied before sorting: a shared read must reach every caller unsorted.
+  return [...(await (playedFilms ?? getPlayedFilms(userId)))].sort(byFavoriteThenPlays).slice(0, limit)
 }
 
 export async function buildTasteProfile(

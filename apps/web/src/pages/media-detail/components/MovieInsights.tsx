@@ -518,12 +518,12 @@ export function MovieInsights({ insights, mediaType = 'movie', onOpenMedia, onRe
     typeof insights.scoreBreakdown?.acclaimedMatch === 'object' &&
     insights.scoreBreakdown.acclaimedMatch !== null
   // Except a twin pick the viewer's own score had already placed inside or
-  // just outside the list (decided server-side, `twinCameClose`): its
-  // explanation leads with the viewer's own viewing (core historyExplainsPick,
-  // F-203), so its carousel may be the reason, under the same distance floor
-  // as a ranked pick.
+  // just outside the list and explained that way (decided server-side,
+  // `twinLedByOwnTaste`): its explanation leads with the viewer's own viewing
+  // (core historyExplainsPick, F-203), so its carousel may be the reason,
+  // under the same distance floor as a ranked pick.
   const twinLedByOwnTaste =
-    fromTasteTwin && !fromInterest && !fromAcclaimed && insights.twinCameClose === true
+    fromTasteTwin && !fromInterest && !fromAcclaimed && insights.twinLedByOwnTaste === true
   const fromReservedSlot = (fromTasteTwin && !twinLedByOwnTaste) || fromInterest || fromAcclaimed
 
   // The second reason the same carousel can stop being a reason, and it applies

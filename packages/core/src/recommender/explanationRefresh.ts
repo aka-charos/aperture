@@ -40,7 +40,7 @@ import {
   type SeriesForExplanation,
 } from './series/explanations.js'
 import { judgeRunEvidence } from './judgeEvidence.js'
-import { ownStandingAt, readOwnStanding, type OwnStanding } from './shared/explanationPrompt.js'
+import { ownStandingAt, readOwnStanding, twinLeadsWithOwnTaste, type OwnStanding } from './shared/explanationPrompt.js'
 import {
   matchInterestEvidence,
   readInterestEvidence,
@@ -381,6 +381,8 @@ async function refreshTwinSharedIds(
     return JSON.stringify({
       ...storedSharedFields(nearest.get(id)),
       ...(standing ? { ownStanding: standing } : {}),
+      // The text about to be written follows today's rule, so the stamp does.
+      ...(twinLeadsWithOwnTaste({ fromTasteTwin: true, ownStanding: standing }) ? { ownTasteLeads: true } : {}),
     })
   })
   const column = mediaType === 'movie' ? 'movie_id' : 'series_id'
@@ -392,7 +394,7 @@ async function refreshTwinSharedIds(
           SET score_breakdown = jsonb_set(
                 rc.score_breakdown,
                 '{twinMatch}',
-                ((rc.score_breakdown->'twinMatch') - 'sharedIds' - 'sharedSimilarities' - 'sharedOrder' - 'ownStanding')
+                ((rc.score_breakdown->'twinMatch') - 'sharedIds' - 'sharedSimilarities' - 'sharedOrder' - 'ownStanding' - 'ownTasteLeads')
                   || u.fields::jsonb)
          FROM unnest($2::uuid[], $3::text[]) AS u(item_id, fields)
         WHERE rc.run_id = $1
