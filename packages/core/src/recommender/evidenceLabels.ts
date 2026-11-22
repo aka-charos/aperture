@@ -5,7 +5,8 @@
  * writes labels.
  *
  * The verdicts come from the same rows the read-back panel counts (each
- * viewer's newest completed run, reserved-slot picks left out), the facts and
+ * viewer's newest completed run, picks whose evidence cannot be the reason
+ * left out: HISTORY_EXPLAINS_PICK_SQL), the facts and
  * the credits rule from the same loader the model is handed, and the cosine
  * bar from hasCausalEvidence — so a label is scored against exactly what the
  * app decided, not a re-computation that could disagree with it.
@@ -27,7 +28,8 @@ import {
 } from './evidenceLabelling.js'
 import { EVIDENCE_JUDGMENT_MIN_YES, hasCausalEvidence } from './evidenceStrength.js'
 import type { JudgedTitleFacts } from './evidenceJudgment.js'
-import { NEWEST_RUNS_SQL, RESERVED_SLOT_SQL, loadJudgedTitleFacts } from './judgeEvidence.js'
+import { NEWEST_RUNS_SQL, loadJudgedTitleFacts } from './judgeEvidence.js'
+import { HISTORY_EXPLAINS_PICK_SQL } from './shared/explanationPrompt.js'
 
 const logger = createChildLogger('evidence-labels')
 
@@ -130,7 +132,7 @@ export async function getLabellingQueue(
      JOIN recommendation_candidates rc ON rc.run_id = l.id AND rc.is_selected = true
      JOIN recommendation_evidence re ON re.candidate_id = rc.id
      WHERE re.judged_connection IS NOT NULL
-       AND NOT ${RESERVED_SLOT_SQL}`
+       AND ${HISTORY_EXPLAINS_PICK_SQL}`
   )
 
   const live: LiveEvidenceRow[] = []

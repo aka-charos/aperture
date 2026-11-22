@@ -281,6 +281,66 @@ export function isReservedSlotPick(slot: SlotMarkers): boolean {
 }
 
 /**
+ * A twin pick the viewer's OWN score already placed inside or just outside the
+ * list (`inside` / `near`). On this instance most twin picks are that: the
+ * twins are broad watchers, so the slot mostly takes the viewer's next titles
+ * down, and an explanation opening with "someone whose taste matches yours"
+ * credits another viewer for a pick the viewer's own taste had placed (F-203).
+ * Such a pick leads with its own evidence and mentions the twin second.
+ * Interest and acclaimed markers win: those picks keep their own reason.
+ */
+export function twinLeadsWithOwnTaste(slot: SlotMarkers): boolean {
+  if (!slot.fromTasteTwin || slot.interestText || slot.fromAcclaimed) return false
+  const band = twinStandingBand(slot.ownStanding)
+  return band === 'inside' || band === 'near'
+}
+
+/**
+ * Whether the viewer's own history may be given as the reason for a pick: a
+ * ranked pick, or a twin pick their own taste already placed. The one test the
+ * evidence heading, the author line and the explanation checker all read, so
+ * the three cannot disagree about which picks may be explained from history.
+ */
+export function historyExplainsPick(slot: SlotMarkers): boolean {
+  return !isReservedSlotPick(slot) || twinLeadsWithOwnTaste(slot)
+}
+
+const STORED_STANDING = `rc.score_breakdown->'twinMatch'->'ownStanding'`
+
+/** One stored standing field as a number, NULL unless it is a JSON number. */
+function standingField(key: 'rank' | 'scored' | 'listSize'): string {
+  return `(CASE WHEN jsonb_typeof(${STORED_STANDING}->'${key}') = 'number' THEN (${STORED_STANDING}->>'${key}')::numeric END)`
+}
+
+/**
+ * historyExplainsPick over a stored candidate row aliased `rc`, read the way
+ * pickOrigin and readOwnStanding read it (a key present AND not JSON null; a
+ * standing of whole positive numbers, rank within the pool). Which picks the
+ * decision model judges and labelling offers: those whose evidence may be the
+ * reason (F-203). A malformed standing reads as no standing, so the twin led
+ * and the pick is not judged, as before.
+ */
+export const HISTORY_EXPLAINS_PICK_SQL = (() => {
+  const rank = standingField('rank')
+  const scored = standingField('scored')
+  const listSize = standingField('listSize')
+  const absent = (key: string) => `COALESCE(jsonb_typeof(rc.score_breakdown->'${key}'), 'null') = 'null'`
+  return `(
+  ${absent('interestMatch')}
+  AND ${absent('acclaimedMatch')}
+  AND (
+    ${absent('twinMatch')}
+    OR COALESCE(
+      ${rank} >= 1 AND ${listSize} >= 1 AND ${scored} >= ${rank}
+      AND ${rank} = trunc(${rank}) AND ${listSize} = trunc(${listSize}) AND ${scored} = trunc(${scored})
+      AND ${rank} <= ${listSize} * ${TWIN_NEAR_MISS_FACTOR},
+      false
+    )
+  )
+)`
+})()
+
+/**
  * The two headings the evidence block can carry.
  *
  * Exported because the system prompt refers to them by name, and a rule naming
@@ -321,7 +381,7 @@ export function evidenceHeading(
   nouns: ExplanationNouns,
   evidenceIsClose: boolean
 ): string {
-  return isReservedSlotPick(slot) || !evidenceIsClose
+  return !historyExplainsPick(slot) || !evidenceIsClose
     ? `   📍 ${EVIDENCE_HEADING_RESERVED} (context only — NOT why this ${nouns.singular} was picked):`
     : `   🎯 ${EVIDENCE_HEADING_RANKED} (nearest first):`
 }
@@ -344,10 +404,19 @@ export function buildSlotLines(slot: SlotMarkers, nouns: ExplanationNouns): stri
   if (slot.fromTasteTwin) {
     const shared = (slot.twinSharedTitles ?? []).slice(0, TWIN_SHARED_TITLE_LIMIT)
     const standing = twinStandingLine(slot.ownStanding)
+    // Lead with the twin only when the twin is what brought the pick in; when
+    // the viewer's own score had already placed it, their own viewing leads
+    // (twinLeadsWithOwnTaste, F-203).
+    const lead = twinLeadsWithOwnTaste(slot)
+      ? `someone here whose taste closely overlaps theirs also watched it, but their own taste had already ranked it high, so lead with why it suits their own taste and mention the other viewer second (the ${nouns.plural} listed beneath it are that reason only when their heading says so)`
+      : `someone here whose taste closely overlaps theirs watched it — that is why it is in the list, so lead with that`
+    // The shared titles were read as "the closest in their history" and
+    // crowded out a nearer, same-director evidence title (F-203), so they are
+    // named for what they are.
     lines.push(
       shared.length > 0
-        ? `\n   👥 A KINDRED VIEWER PICKED THIS: someone here whose taste closely overlaps theirs watched it — that is why it is in the list, so lead with that.${standing ? ` ${standing}.` : ''} Of the titles the two of them have both watched, the closest to this ${nouns.singular} are: ${shared.join(', ')} (nearest first). Use one only where its connection to this ${nouns.singular} is concrete; never link them to each other or present them as a group with a shared thread. Never name or describe the other viewer`
-        : `\n   👥 A KINDRED VIEWER PICKED THIS: another viewer here whose taste closely overlaps theirs watched it — lead with that, and never name or describe that person.${standing ? ` ${standing}` : ''}`
+        ? `\n   👥 A KINDRED VIEWER PICKED THIS: ${lead}.${standing ? ` ${standing}.` : ''} Titles they and the other viewer have both watched, in order of how near each is to this ${nouns.singular}: ${shared.join(', ')}. These are what the two of them have in common, not the ${nouns.plural} in their own history closest to this one: never call one the closest or most similar thing they have watched, and where a title listed beneath this recommendation under a heading that gives it as the reason is nearer (the same director, say), use that one instead. Use a shared title only where its connection to this ${nouns.singular} is concrete, after the reason; never link them to each other or present them as a group with a shared thread. Never name or describe the other viewer`
+        : `\n   👥 A KINDRED VIEWER PICKED THIS: ${lead}, and never name or describe that person.${standing ? ` ${standing}` : ''}`
     )
   }
 
@@ -494,7 +563,7 @@ export function buildSlotRules(nouns: ExplanationNouns): string {
 
 CRITICAL: A few recommendations are marked "THEY ASKED FOR THIS" with an interest the user typed in themselves. Open by connecting the ${nouns.singular} to that interest in the user's own words, using the tags the marker names as the evidence, and claim no more than they say; where the marker says nothing confirms the match, say the ${nouns.singular} is close to what they asked for, never that it is one. Never justify one of these on viewing-history similarity -- that is not why it is in the list -- and draw on the titles listed beneath it only if they genuinely fit: never say they "already love" a technique, mood or trick in another title unless the data you were given shows that title has it.
 
-CRITICAL: A few recommendations are marked "A KINDRED VIEWER PICKED THIS". Those are in the list because another viewer with strongly overlapping taste watched them. Say that first. Where the marker says how the pick ranked on its own score, report that as given: one that nearly made the list by itself also matches this user's own taste, and the explanation must not claim otherwise. Where the marker names titles the two of them have both watched, those are the shared titles closest to this ${nouns.singular}: you may name one or two and say concretely what each shares with it, drawing on the data you were given, but never invent a thread running through them or claim the ${nouns.singular} sits "where they meet". The same goes for the titles listed beneath the recommendation: use them only if they genuinely fit. Refer to the other viewer only in general terms ("someone whose taste lines up with yours") -- you do not know who they are, so never name, guess at or describe them.
+CRITICAL: A few recommendations are marked "A KINDRED VIEWER PICKED THIS": another viewer with strongly overlapping taste watched them. Follow the marker on what leads: where it says their own taste had already ranked the ${nouns.singular} high, open with why it suits their own taste (the titles beneath it only when their heading gives them as the reason) and mention the kindred viewer second; otherwise say the kindred viewer first. Where the marker says how the pick ranked on its own score, report that as given: one that nearly made the list by itself also matches this user's own taste, and the explanation must not claim otherwise. Where the marker names titles the two of them have both watched, those are what they have in common with the other viewer, NOT the titles in this user's history closest to the ${nouns.singular}: never call one the closest, nearest or most similar thing they have watched. You may name one or two and say concretely what each shares with it, drawing on the data you were given, but never invent a thread running through them or claim the ${nouns.singular} sits "where they meet". The same goes for the titles listed beneath the recommendation: use them only if they genuinely fit. Refer to the other viewer only in general terms ("someone whose taste lines up with yours") -- you do not know who they are, so never name, guess at or describe them.
 
 CRITICAL: A few recommendations are marked "WIDELY ACCLAIMED". Those are in the list because the ${nouns.singular} is very highly rated by a large number of viewers, which is a different reason from similarity to this user's history -- do not claim their viewing history led here. Say plainly that it is a landmark they have not seen yet, and use the titles listed beneath it only as secondary support if it genuinely fits.`
 }

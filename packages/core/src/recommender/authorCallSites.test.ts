@@ -47,7 +47,8 @@ for (const [name, path] of [
 ] as const) {
   test(`the ${name} writer never offers the author line on a reserved-slot pick`, () => {
     // A slot pick's own CRITICAL rule forbids a viewing-history reason, and
-    // the author line is one (shared/explanationPrompt.ts).
-    assert.match(read(path), /authorLine: isReservedSlotPick\(r\)\s*\?\s*null/)
+    // the author line is one: gated by the one shared test
+    // (shared/explanationPrompt.ts historyExplainsPick).
+    assert.match(read(path), /authorLine: historyExplainsPick\(r\)\s*\?\s*formatAuthorLine/)
   })
 }

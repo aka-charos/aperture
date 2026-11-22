@@ -68,12 +68,24 @@ export const QUALITY_RATING_VERSION = 1
 export const AUTHOR_RULE_VERSION = 1
 
 /**
+ * The version of the reserved-slot rules: which titles pass the acclaimed gate
+ * (shared/acclaimedSlots.ts) and how a twin pick is explained
+ * (shared/explanationPrompt.ts historyExplainsPick). Neither has a config value
+ * or a history row the gate can see, so a fix to them reached only viewers who
+ * regenerated for another reason. Bump it when a change to either alters what a
+ * run picks or how its slot picks are explained; every viewer then regenerates
+ * once. 1 = the gate reads ratings as numbers and a close twin pick leads with
+ * the viewer's own taste (F-203).
+ */
+export const RESERVED_SLOT_RULE_VERSION = 1
+
+/**
  * Keys that a run which predates them must read as 0 rather than be skipped.
  * compareCounts skips a key the stored snapshot lacks (a count added later,
  * which the timestamps still cover); a version marker has no timestamp, so
  * skipping it would mean the change it marks never reaches anyone.
  */
-export const ABSENT_MEANS_ZERO = new Set(['interest_matching', 'quality_rating', 'author_rule'])
+export const ABSENT_MEANS_ZERO = new Set(['interest_matching', 'quality_rating', 'author_rule', 'slot_rule'])
 
 /**
  * Each input count, per media type. Scoped exactly as the matching timestamp
@@ -118,6 +130,8 @@ function inputCountQueries(mediaType: GateMediaType, user: string): Array<[strin
   counts.push(['quality_rating', `SELECT ${QUALITY_RATING_VERSION}`])
   // And which author rule scoring applied; also everyone's.
   counts.push(['author_rule', `SELECT ${AUTHOR_RULE_VERSION}`])
+  // And which reserved-slot rules the run used; also everyone's.
+  counts.push(['slot_rule', `SELECT ${RESERVED_SLOT_RULE_VERSION}`])
   if (!isMovie) {
     // Series-level favourites live here rather than in watch_history.
     counts.push([

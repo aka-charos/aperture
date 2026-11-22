@@ -20,6 +20,8 @@
  * be unit-tested without a database.
  */
 
+import { numericOrNull } from '../../lib/numeric.js'
+
 /**
  * Defaults for the gate, used when a config read fails. Both are
  * `recommendation_config.{movie,series}_acclaimed_min_rating` / `_min_votes`
@@ -51,14 +53,18 @@ export const DEFAULT_ACCLAIMED_MAX_SLOTS = 0
  * cost of being strict is a handful of titles.
  */
 export function isAcclaimed(
-  rating: number | null | undefined,
-  voteCount: number | null | undefined,
+  rating: number | string | null | undefined,
+  voteCount: number | string | null | undefined,
   minRating: number,
   minVotes: number
 ): boolean {
-  if (rating == null || !Number.isFinite(rating)) return false
-  if (voteCount == null || !Number.isFinite(voteCount)) return false
-  return rating >= minRating && voteCount >= minVotes
+  // Both columns can arrive as text from node-pg (NUMERIC, BIGINT). Tested
+  // with Number.isFinite on the raw value, every title failed and the slot
+  // never fired (F-203), so the gate reads numbers itself.
+  const r = numericOrNull(rating)
+  const v = numericOrNull(voteCount)
+  if (r == null || v == null) return false
+  return r >= minRating && v >= minVotes
 }
 
 /**

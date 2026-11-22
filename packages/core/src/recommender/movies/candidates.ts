@@ -1,5 +1,6 @@
 import { createChildLogger } from '../../lib/logger.js'
 import { query } from '../../lib/db.js'
+import { numericOrNull } from '../../lib/numeric.js'
 import {
   binderFor,
   libraryScopeSql,
@@ -90,7 +91,8 @@ async function queryCandidatesForVector(
     title: string
     year: number | null
     genres: string[]
-    community_rating: number | null
+    /** NUMERIC: node-pg hands it over as text ('8.80'). */
+    community_rating: string | number | null
     quality_rating: number | null
     quality_rating_sources: string[] | null
     imdb_vote_count: number | null
@@ -113,7 +115,9 @@ async function queryCandidatesForVector(
     title: row.title,
     year: row.year,
     genres: row.genres || [],
-    communityRating: row.community_rating,
+    // NUMERIC arrives as text. Read raw, the acclaimed gate's Number.isFinite
+    // failed on every title, so the slot never fired (F-203).
+    communityRating: numericOrNull(row.community_rating),
     qualityRating: row.quality_rating,
     qualityRatingSources: row.quality_rating_sources,
     voteCount: row.imdb_vote_count,

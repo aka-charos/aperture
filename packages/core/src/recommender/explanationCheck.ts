@@ -33,7 +33,7 @@ import { createHash } from 'node:crypto'
 import { readNoul, type SystemOneQuestion } from '../lib/decisionModelRules.js'
 import { EVIDENCE_JUDGMENT_MIN_YES } from './evidenceStrength.js'
 import type { JudgedTitleFacts } from './evidenceJudgment.js'
-import { readOwnStanding, type OwnStanding } from './shared/explanationPrompt.js'
+import { readOwnStanding, twinLeadsWithOwnTaste, type OwnStanding } from './shared/explanationPrompt.js'
 import { formatEvidenceTags, readInterestEvidence, type InterestEvidence } from './shared/interestEvidence.js'
 
 export const EXPLANATION_CHECKS = [
@@ -49,6 +49,18 @@ export type ExplanationHeading = 'reason' | 'contextOnly'
 
 /** What put the pick in the list. Anything but `ranked` is a reserved slot. */
 export type PickOrigin = 'ranked' | 'kindredViewer' | 'statedInterest' | 'acclaimed'
+
+/**
+ * Whether the writer was allowed to give the viewer's own history as the
+ * reason (shared/explanationPrompt.ts historyExplainsPick), read off what
+ * pickOrigin returned: a ranked pick, or a twin pick the viewer's own score had
+ * already placed (twinLeadsWithOwnTaste). pickOrigin gives an interest or
+ * acclaimed marker precedence over a twin, as the writer's markers do.
+ */
+export function historyExplainsOrigin(origin: PickOrigin, standing: OwnStanding | undefined): boolean {
+  if (origin === 'ranked') return true
+  return origin === 'kindredViewer' && twinLeadsWithOwnTaste({ fromTasteTwin: true, ownStanding: standing })
+}
 
 export interface ExplanationCheckInput {
   mediaType: 'movie' | 'series'
@@ -94,6 +106,12 @@ export interface ExplanationCheckInput {
    * reads as a fact nobody gave the writer.
    */
   kindredViewerStanding?: string
+  /**
+   * For a taste-twin pick: the writer was told the viewer's own taste had
+   * already ranked it high and to lead with that (historyExplainsOrigin), so
+   * "picked because another viewer watched it" is not what the writer saw.
+   */
+  kindredViewerOwnTasteLeads?: boolean
   /**
    * The author-term ties the writer was given (shared/explanationPrompt.ts
    * `authorTieTexts`): the pick's director or creator and the viewer's titles
@@ -212,6 +230,10 @@ const ORIGIN_TEXT: Record<PickOrigin, string> = {
   acclaimed: 'it is widely acclaimed',
 }
 
+/** A twin pick the viewer's own taste had already ranked high (kindredViewerOwnTasteLeads). */
+const KINDRED_OWN_TASTE_TEXT =
+  'it ranked highly against the viewer’s own taste, and another viewer whose taste closely overlaps theirs also watched it, which tipped it into the list'
+
 /** The viewer block, trimmed to what the prompt shows, or null when there is nothing in it. */
 function describeViewer(viewer: ViewerContext | null | undefined): Record<string, unknown> | null {
   if (!viewer) return null
@@ -261,7 +283,9 @@ export function buildExplanationCheckRequest(input: ExplanationCheckInput): Expl
                 ? ''
                 : ' — nothing in its genres or keywords confirms it is one; it was picked as close to that phrase'
           }`
-        : ORIGIN_TEXT[input.origin],
+        : input.origin === 'kindredViewer' && input.kindredViewerOwnTasteLeads === true
+          ? KINDRED_OWN_TASTE_TEXT
+          : ORIGIN_TEXT[input.origin],
     watchedTitlesShownAs:
       input.heading === 'reason'
         ? 'the reason for this recommendation'

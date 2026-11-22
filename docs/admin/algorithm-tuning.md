@@ -52,7 +52,7 @@ Guaranteed pick types, all spending from the same per-user budget; the card show
 | **Borrowed from a taste twin** | 4 | Titles watched by a viewer whose history overlaps the user's far more than chance. **How close a match must be** sets the bar (higher is stricter) |
 | **Reserved for acclaimed titles** | 0 (off) | Widely acclaimed titles the user would otherwise not be shown: rating at least 8.3 from at least 50,000 votes, both editable |
 
-A reserved pick is still ordered by the user's own scores, so each user gets different ones. Its explanation and its insights panel say which slot it came from. A taste twin is never named, except to a user connected to them.
+A reserved pick is still ordered by the user's own scores, so each user gets different ones. Its explanation and its insights panel say which slot it came from. A taste-twin pick that the user's own scores had already placed inside or just outside the list is explained from the user's own viewing first, with the twin second, since the twin only tipped it in. A taste twin is never named, except to a user connected to them.
 
 Changes apply to the next run. To apply them to everyone now, run the recommendation jobs from [Jobs](movie-jobs.md).
 

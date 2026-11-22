@@ -26,6 +26,15 @@ test('an unverifiable reputation fails rather than passes', () => {
   assert.equal(isAcclaimed(NaN, 900_000, R, V), false)
 })
 
+test('a rating as node-pg hands over NUMERIC (text) passes the gate', () => {
+  // The bug that kept the slot from ever firing (F-203): community_rating is a
+  // NUMERIC column, it arrives as '8.80', and Number.isFinite('8.80') is false.
+  assert.equal(isAcclaimed('8.80', 2_890_807, R, V), true)
+  assert.equal(isAcclaimed('8.80', '2890807', R, V), true)
+  assert.equal(isAcclaimed('7.90', 2_890_807, R, V), false)
+  assert.equal(isAcclaimed('not a number', 2_890_807, R, V), false)
+})
+
 test('the floors are inclusive, so a threshold set to a real value admits it', () => {
   assert.equal(isAcclaimed(8.3, 50_000, R, V), true)
   assert.equal(isAcclaimed(8.29, 50_000, R, V), false)

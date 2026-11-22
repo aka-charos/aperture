@@ -6,6 +6,7 @@
  */
 
 import { createChildLogger } from '../../lib/logger.js'
+import { numericOrNull } from '../../lib/numeric.js'
 import { query, queryOne } from '../../lib/db.js'
 import {
   createJobProgress,
@@ -589,7 +590,8 @@ async function scoreSeriesCandidates(
   // independent, so they run together.
   const ratingsResult = await query<{
     id: string
-    community_rating: number | null
+    /** NUMERIC: node-pg hands it over as text. */
+    community_rating: string | number | null
     quality_rating: number | null
     quality_rating_sources: string[] | null
     imdb_vote_count: number | null
@@ -603,7 +605,8 @@ async function scoreSeriesCandidates(
   const ratingsMap = new Map<string, number | null>()
   const votesMap = new Map<string, number | null>()
   for (const row of ratingsResult.rows) {
-    ratingsMap.set(row.id, row.community_rating)
+    // As text, the acclaimed gate never passed a show (F-203).
+    ratingsMap.set(row.id, numericOrNull(row.community_rating))
     votesMap.set(row.id, row.imdb_vote_count)
   }
 

@@ -5,6 +5,7 @@ import {
   buildExplanationCheckRequest,
   explanationFailures,
   explanationHash,
+  historyExplainsOrigin,
   isExplanationLabel,
   pickOrigin,
   readExplanationChecks,
@@ -170,6 +171,41 @@ test('the origin is read from the stored breakdown as the refresh reads it', () 
   assert.equal(pickOrigin({ acclaimedMatch: {} }).origin, 'acclaimed')
   assert.equal(pickOrigin({ twinMatch: null }).origin, 'ranked')
   assert.equal(pickOrigin(null).origin, 'ranked')
+})
+
+test('the checker allows a history reason exactly where the writer was allowed one', () => {
+  // The heading and the author tie the checker assumes must be the writers'
+  // (shared/explanationPrompt.ts historyExplainsPick, F-203): a ranked pick,
+  // or a twin pick inside or just outside the list on its own score.
+  const at = (rank: number) => pickOrigin({ twinMatch: { ownStanding: { rank, scored: 12451, listSize: 20 } } })
+  for (const rank of [8, 20, 40]) {
+    const { origin, standing } = at(rank)
+    assert.equal(historyExplainsOrigin(origin, standing), true, `#${rank}`)
+  }
+  for (const rank of [41, 623]) {
+    const { origin, standing } = at(rank)
+    assert.equal(historyExplainsOrigin(origin, standing), false, `#${rank}`)
+  }
+  assert.equal(historyExplainsOrigin('ranked', undefined), true)
+  // An older twin pick stored no standing: the twin led, as it was told to.
+  assert.equal(historyExplainsOrigin('kindredViewer', undefined), false)
+  // Interest wins over a twin on the same pick, as it does for the writer.
+  const both = pickOrigin({
+    interestMatch: { interestText: 'heists' },
+    twinMatch: { ownStanding: { rank: 8, scored: 12451, listSize: 20 } },
+  })
+  assert.equal(historyExplainsOrigin(both.origin, both.standing), false)
+  for (const origin of ['statedInterest', 'acclaimed'] as const) {
+    assert.equal(historyExplainsOrigin(origin, { rank: 8, scored: 12451, listSize: 20 }), false)
+  }
+})
+
+test('a twin pick the viewer’s own taste placed is not described as picked by the twin', () => {
+  const led = buildExplanationCheckRequest(input({ origin: 'kindredViewer', kindredViewerOwnTasteLeads: true }))
+  assert.match(String(led.state.pickedBecause), /ranked highly against the viewer’s own taste/)
+  assert.match(String(led.state.pickedBecause), /also watched it/)
+  const brought = buildExplanationCheckRequest(input({ origin: 'kindredViewer' }))
+  assert.equal(brought.state.pickedBecause, 'another viewer whose taste closely overlaps theirs watched it')
 })
 
 // ------------------------------------------------------------- agreement

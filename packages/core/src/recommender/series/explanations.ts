@@ -24,7 +24,7 @@ import { WATCH_HISTORY_PLAYED_SQL } from '../watchedExclusion.js'
 import {
   formatAuthorLine,
   formatWatchlistLine,
-  isReservedSlotPick,
+  historyExplainsPick,
   WATCHLIST_SHOWN,
 } from '../shared/explanationPrompt.js'
 import type { StoredAuthorMatch } from '../shared/authorAffinity.js'
@@ -395,9 +395,9 @@ export async function generateSeriesExplanations(
       fetchTwinSharedTitles(recommendations),
       // One query for the run; see the movie generator.
       loadAnalysisGrounding('series', seriesIds),
-      // Only for picks that get the line (never a reserved slot, below).
+      // Only for picks that get the line (historyExplainsPick, below).
       resolveAuthorTitles(
-        recommendations.filter((r) => !isReservedSlotPick(r)).map((r) => r.authorMatch),
+        recommendations.filter((r) => historyExplainsPick(r)).map((r) => r.authorMatch),
         'series'
       ),
     ])
@@ -413,12 +413,13 @@ export async function generateSeriesExplanations(
     ...r,
     evidence: evidenceMap.get(r.seriesId) || [],
     twinSharedTitles: twinSharedTitles.get(r.seriesId),
-    // Never on a reserved-slot pick: its own CRITICAL rule says the viewing
-    // history is not why it is here, and this line offers exactly that reason.
-    // The lift still applied; the panel still names the tie as a fact.
-    authorLine: isReservedSlotPick(r)
-      ? null
-      : formatAuthorLine(r.authorMatch?.people, authorTitles, SERIES_NOUNS, 'creator'),
+    // Only where the viewer's own history may be the reason: never on an
+    // acclaimed, interest or twin-brought pick, whose own CRITICAL rule says
+    // the history is not why it is here. The lift still applied there; the
+    // panel still names the tie as a fact.
+    authorLine: historyExplainsPick(r)
+      ? formatAuthorLine(r.authorMatch?.people, authorTitles, SERIES_NOUNS, 'creator')
+      : null,
   }))
 
   // Mirrors the movie generator: each block rendered once, hashed and sent.

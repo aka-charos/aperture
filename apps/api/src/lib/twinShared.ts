@@ -18,7 +18,7 @@
  * pinned in lib/scoreBreakdown.ts (`readTwinSharedTitles`).
  */
 
-import { getVisibleConnection, readOwnStanding, twinStandingBand } from '@aperture/core'
+import { getVisibleConnection, readOwnStanding, twinLeadsWithOwnTaste, twinStandingBand } from '@aperture/core'
 import { query } from './db.js'
 import { readTwinDonorId, readTwinSharedIds, readTwinSharedTitles } from './scoreBreakdown.js'
 
@@ -30,14 +30,19 @@ export { readTwinSharedIds }
  * to spread into the insights response. Decided here so the banner can stop
  * saying the twin put it there "rather than the scores below" when the scores
  * below nearly did it alone. No field for any other pick, or for a run that
- * stored no standing: the banner then keeps its old copy.
+ * stored no standing: the banner then keeps its old copy. The panel also
+ * reads it for the evidence heading: such a pick is explained from the
+ * viewer's own viewing first, so its closest titles may be the reason.
  */
 export function twinCameClose(scoreBreakdown: unknown): { twinCameClose?: boolean } {
   if (typeof scoreBreakdown !== 'object' || scoreBreakdown === null) return {}
   const twinMatch = (scoreBreakdown as Record<string, unknown>).twinMatch
   if (typeof twinMatch !== 'object' || twinMatch === null) return {}
-  const band = twinStandingBand(readOwnStanding((twinMatch as Record<string, unknown>).ownStanding))
-  return band == null ? {} : { twinCameClose: band === 'inside' || band === 'near' }
+  const ownStanding = readOwnStanding((twinMatch as Record<string, unknown>).ownStanding)
+  if (twinStandingBand(ownStanding) == null) return {}
+  // The writers' own rule (core twinLeadsWithOwnTaste), so the banner and the
+  // evidence heading follow the explanation (F-203).
+  return { twinCameClose: twinLeadsWithOwnTaste({ fromTasteTwin: true, ownStanding }) }
 }
 
 /** The taste twin, as the reader is allowed to see them. */

@@ -1775,6 +1775,7 @@ export {
 // insights routes read it to decide the banner's copy server-side.
 export {
   readOwnStanding,
+  twinLeadsWithOwnTaste,
   twinStandingBand,
   type OwnStanding,
   type TwinStandingBand,

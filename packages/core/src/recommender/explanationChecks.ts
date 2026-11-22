@@ -44,6 +44,7 @@ import {
   buildExplanationCheckRequest,
   explanationFailures,
   explanationHash,
+  historyExplainsOrigin,
   pickOrigin,
   readExplanationChecks,
   receptionLabel,
@@ -95,7 +96,15 @@ interface CandidateExplanation {
   watchedIds: string[]
   /** The author-term tie the writer was given, from score_breakdown. */
   authorMatch: StoredAuthorMatch | null
+  /**
+   * Whether the writer was allowed to give the viewer's own history as the
+   * reason (shared/explanationPrompt.ts historyExplainsPick): a ranked pick,
+   * or a twin pick their own score had already placed. Decides the heading and
+   * whether the writer saw the author tie, exactly as the generators decide.
+   */
+  historyExplains: boolean
 }
+
 
 /**
  * Every explanation on the newest runs, with the heading its writer was given.
@@ -153,11 +162,13 @@ async function loadCandidateExplanations(): Promise<CandidateExplanation[]> {
     const { origin, interestText, sharedIds, standing, interestEvidence, interestLegacy } = pickOrigin(
       p.score_breakdown
     )
-    // The heading the writer saw: a reserved-slot pick always gets the hedged
-    // one; a ranked pick gets whatever evidenceSupportsCause decides, which is
-    // the same read the explanation prompt makes.
+    // The heading the writer saw: a pick the history may not explain (a
+    // reserved slot, unless a twin pick the viewer's own score had placed)
+    // always gets the hedged one; the rest get whatever evidenceSupportsCause
+    // decides, which is the same read the explanation prompt makes.
+    const historyExplains = historyExplainsOrigin(origin, standing)
     const heading: ExplanationHeading =
-      origin !== 'ranked'
+      !historyExplains
         ? 'contextOnly'
         : evidenceSupportsCause(
               rows.map((r) => ({ similarity: r.similarity, judgedConnection: r.judged_connection }))
@@ -181,6 +192,7 @@ async function loadCandidateExplanations(): Promise<CandidateExplanation[]> {
       ratingScore: Number.isFinite(rating) ? rating : null,
       watchedIds: rows.map((r) => r.watched_id).filter(Boolean),
       authorMatch: readAuthorMatch(p.score_breakdown),
+      historyExplains,
     })
   }
   return [...out.values()]
@@ -303,12 +315,12 @@ async function loadContext(items: CandidateExplanation[], full = false): Promise
 }
 
 /**
- * Whether the writer was given this pick's author tie: only a ranked pick is
- * (the generators leave it off a reserved-slot pick, whose own rule forbids a
- * viewing-history reason), and the checker must see exactly what the writer saw.
+ * Whether the writer was given this pick's author tie: only where the history
+ * may explain the pick (historyExplainsPick), and the checker must see exactly
+ * what the writer saw.
  */
 function writerSawAuthorTie(item: CandidateExplanation): boolean {
-  return item.origin === 'ranked' && item.authorMatch != null
+  return item.historyExplains && item.authorMatch != null
 }
 
 function toInput(item: CandidateExplanation, context: CheckContext): ExplanationCheckInput | null {
@@ -335,6 +347,7 @@ function toInput(item: CandidateExplanation, context: CheckContext): Explanation
       .filter((f): f is JudgedTitleFacts => f != null)
       .map((f) => withYear(f.title, f.year)),
     kindredViewerStanding: describeStanding(item.standing) ?? undefined,
+    kindredViewerOwnTasteLeads: item.origin === 'kindredViewer' && item.historyExplains,
     sameMakerAs: authorTieTexts(
       writerSawAuthorTie(item) ? item.authorMatch?.people : undefined,
       new Map(
@@ -613,6 +626,7 @@ export async function getExplanationQueue(
         ratingScore: null,
         watchedIds: [],
         authorMatch: null,
+        historyExplains: true,
       })
     ),
   ])

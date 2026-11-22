@@ -12,9 +12,11 @@
  * good picks; prose about those picks must not be able to fail it (the same
  * rule as the Watcher Identity refresh, F-111).
  *
- * RESERVED-SLOT PICKS ARE SKIPPED. A twin, interest or acclaimed pick always
- * takes the hedged heading whatever its evidence says (F-052), so judging it
- * would pay for a verdict nothing reads.
+ * RESERVED-SLOT PICKS ARE SKIPPED. A twin, interest or acclaimed pick takes
+ * the hedged heading whatever its evidence says (F-052), so judging it would
+ * pay for a verdict nothing reads. The exception is a twin pick the viewer's
+ * own score had already placed: its evidence may be the reason, as for a
+ * ranked pick, so it is judged too (HISTORY_EXPLAINS_PICK_SQL, F-203).
  */
 import { query } from '../lib/db.js'
 import { createChildLogger } from '../lib/logger.js'
@@ -40,6 +42,7 @@ import {
   type JudgedTitleFacts,
 } from './evidenceJudgment.js'
 import { EVIDENCE_JUDGMENT_MIN_YES } from './evidenceStrength.js'
+import { HISTORY_EXPLAINS_PICK_SQL } from './shared/explanationPrompt.js'
 
 const logger = createChildLogger('evidence-judge')
 
@@ -51,10 +54,6 @@ const logger = createChildLogger('evidence-judge')
 const CONSECUTIVE_FAILURE_LIMIT = 3
 
 /**
- * A pick placed by a reserved slot, read the way `readSlotOrigin` reads it: the
- * key present AND not JSON null.
- */
-/**
  * Each viewer's newest completed run per media type — the run every reader
  * resolves (the panel, the explanation refresh). Shared by the read-back and
  * the labelling queue so the two can never be reading different runs.
@@ -64,11 +63,6 @@ export const NEWEST_RUNS_SQL = `SELECT DISTINCT ON (user_id, media_type) id, med
   WHERE status = 'completed' AND channel_id IS NULL
   ORDER BY user_id, media_type, created_at DESC`
 
-export const RESERVED_SLOT_SQL = `(
-  COALESCE(jsonb_typeof(rc.score_breakdown->'twinMatch'), 'null') <> 'null'
-  OR COALESCE(jsonb_typeof(rc.score_breakdown->'interestMatch'), 'null') <> 'null'
-  OR COALESCE(jsonb_typeof(rc.score_breakdown->'acclaimedMatch'), 'null') <> 'null'
-)`
 
 interface MediaColumns {
   pick: 'movie_id' | 'series_id'
@@ -197,7 +191,7 @@ export async function judgeRunEvidence(
        JOIN recommendation_evidence re ON re.candidate_id = rc.id
        WHERE rc.run_id = $1 AND rc.is_selected = true
          AND re.${cols.evidence} IS NOT NULL
-         AND NOT ${RESERVED_SLOT_SQL}
+         AND ${HISTORY_EXPLAINS_PICK_SQL}
        ORDER BY rc.selected_rank NULLS LAST, rc.rank, re.similarity DESC`,
       [runId]
     )
@@ -462,7 +456,7 @@ export async function getEvidenceJudgmentStats(): Promise<EvidenceJudgmentStats>
        LEFT JOIN series ps ON ps.id = rc.series_id
        LEFT JOIN movies em ON em.id = re.similar_movie_id
        LEFT JOIN series es ON es.id = re.similar_series_id
-       WHERE NOT ${RESERVED_SLOT_SQL}`
+       WHERE ${HISTORY_EXPLAINS_PICK_SQL}`
     )
 
     const rows: JudgedEvidenceRow[] = result.rows.map((r) => ({

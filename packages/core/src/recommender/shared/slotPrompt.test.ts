@@ -6,6 +6,10 @@ import {
   buildSlotLines,
   buildSlotRules,
   evidenceHeading,
+  HISTORY_EXPLAINS_PICK_SQL,
+  TWIN_NEAR_MISS_FACTOR,
+  historyExplainsPick,
+  twinLeadsWithOwnTaste,
   EVIDENCE_HEADING_RANKED,
   EVIDENCE_HEADING_RESERVED,
   isReservedSlotPick,
@@ -66,10 +70,15 @@ test('a twin pick offers the shared titles as material, never as a bridge to bui
   )
   assert.match(line, /Stalker \(1979\)/)
   assert.match(line, /Come and See \(1985\)/)
-  // The reason is the other viewer; the titles are the shared ones nearest the
-  // pick, usable one at a time where the link is concrete.
+  // With no standing the reason is the other viewer; the titles are what the
+  // two share, usable one at a time where the link is concrete.
   assert.match(line, /that is why it is in the list/)
-  assert.match(line, /closest to this movie/)
+  assert.match(line, /in order of how near each is to this movie/)
+  // Read as "the closest in their history", they crowded out a nearer,
+  // same-director evidence title (F-203).
+  assert.match(line, /not the movies in their own history closest to this one/)
+  assert.match(line, /never call one the closest or most similar thing they have watched/)
+  assert.doesNotMatch(line, /the closest to this movie are/)
   assert.match(line, /never link them to each other/)
   // The instruction that made the model invent "where those four meet".
   assert.doesNotMatch(line, /shared ground/)
@@ -261,7 +270,8 @@ test('the standing rides in the twin line, with or without shared titles', () =>
     { fromTasteTwin: true, twinSharedTitles: ['Anomalisa (2015)'], ownStanding },
     MOVIE_NOUNS
   )
-  assert.match(withTitles, /that is why it is in the list, so lead with that\. On its own score it ranked #26/)
+  // #26 against a list of 20 is `near`: their own taste leads (F-203).
+  assert.match(withTitles, /only when their heading says so\)\. On its own score it ranked #26/)
   assert.match(withTitles, /Anomalisa \(2015\)/)
 
   const bare = buildSlotLines({ fromTasteTwin: true, ownStanding }, MOVIE_NOUNS)
@@ -296,5 +306,78 @@ test('the interest rule forbids claiming a borrowed trick the viewer "already lo
     const rules = buildSlotRules(nouns)
     assert.match(rules, /using the tags the marker names as the evidence/)
     assert.match(rules, /never say they "already love" a technique/)
+  }
+})
+
+test('a twin pick the viewer’s own score placed leads with their own viewing', () => {
+  const at = (rank: number): SlotMarkers => ({
+    fromTasteTwin: true,
+    twinSharedTitles: ['Anomalisa (2015)'],
+    ownStanding: { rank, scored: 12451, listSize: 20 },
+  })
+  // inside and near: own taste leads, the twin second, and the evidence may
+  // carry the causal heading when it is close.
+  for (const rank of [8, 26]) {
+    const slot = at(rank)
+    assert.equal(twinLeadsWithOwnTaste(slot), true, `#${rank}`)
+    assert.equal(historyExplainsPick(slot), true)
+    const line = buildSlotLines(slot, MOVIE_NOUNS)
+    assert.match(line, /lead with why it suits their own taste and mention the other viewer second/)
+    // The block beneath may be headed context only (distant evidence), so the
+    // lead never points at those titles unconditionally.
+    assert.match(line, /are that reason only when their heading says so/)
+    assert.doesNotMatch(line, /lead with what connects it to their own viewing \(the/)
+    assert.doesNotMatch(line, /that is why it is in the list/)
+    assert.match(evidenceHeading(slot, MOVIE_NOUNS, true), new RegExp(EVIDENCE_HEADING_RANKED))
+    // Distant evidence still hedges, as for a ranked pick.
+    assert.match(evidenceHeading(slot, MOVIE_NOUNS, false), new RegExp(EVIDENCE_HEADING_RESERVED))
+  }
+  // strong and far: the twin is what brought it in, and leads.
+  for (const rank of [41, 623]) {
+    const slot = at(rank)
+    assert.equal(twinLeadsWithOwnTaste(slot), false, `#${rank}`)
+    assert.equal(historyExplainsPick(slot), false)
+    const line = buildSlotLines(slot, MOVIE_NOUNS)
+    assert.match(line, /that is why it is in the list, so lead with that/)
+    // Its evidence is context only, so it is never offered as a nearer
+    // replacement for a shared title.
+    assert.match(line, /under a heading that gives it as the reason is nearer/)
+    assert.match(evidenceHeading(slot, MOVIE_NOUNS, true), new RegExp(EVIDENCE_HEADING_RESERVED))
+  }
+})
+
+test('an interest or acclaimed marker keeps its own reason, whatever the twin standing', () => {
+  const ownStanding = { rank: 8, scored: 12451, listSize: 20 }
+  for (const slot of [
+    { fromTasteTwin: true, interestText: 'westerns', ownStanding },
+    { fromTasteTwin: true, fromAcclaimed: true, ownStanding },
+  ]) {
+    assert.equal(twinLeadsWithOwnTaste(slot), false)
+    assert.equal(historyExplainsPick(slot), false)
+  }
+  assert.equal(historyExplainsPick(RANKED), true)
+  for (const slot of [INTEREST, TWIN, ACCLAIMED]) assert.equal(historyExplainsPick(slot), false)
+})
+
+test('the twin rule follows the marker on what leads, and never calls a shared title the closest', () => {
+  for (const nouns of [MOVIE_NOUNS, SERIES_NOUNS]) {
+    const rules = buildSlotRules(nouns)
+    assert.match(rules, /Follow the marker on what leads/)
+    assert.match(rules, /mention the kindred viewer second; otherwise say the kindred viewer first/)
+    assert.match(rules, /NOT the titles in this user's history closest to/)
+    assert.doesNotMatch(rules, /those are the shared titles closest to/)
+  }
+})
+
+test('the SQL form of historyExplainsPick reads the same keys and the same near band', () => {
+  // What the decision model judges and labelling offers (judgeEvidence.ts,
+  // evidenceLabels.ts): it must agree with the writers' rule, or a close twin
+  // pick's heading goes unjudged (F-203).
+  for (const key of ['interestMatch', 'acclaimedMatch', 'twinMatch']) {
+    assert.ok(HISTORY_EXPLAINS_PICK_SQL.includes(`rc.score_breakdown->'${key}'`), key)
+  }
+  assert.ok(HISTORY_EXPLAINS_PICK_SQL.includes(`* ${TWIN_NEAR_MISS_FACTOR},`))
+  for (const field of ['rank', 'scored', 'listSize']) {
+    assert.ok(HISTORY_EXPLAINS_PICK_SQL.includes(`'ownStanding'->'${field}') = 'number'`), field)
   }
 })
