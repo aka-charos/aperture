@@ -29,7 +29,7 @@ Explanations are generated in batches of 10 during `generate-movie/series-recomm
 
 ## When an Explanation Is Written Again
 
-A regeneration usually lands on most of the picks it had before, so Aperture keeps each pick's last explanation and reuses it when everything the model was shown for that pick is unchanged: the pick's own details and evidence titles, the viewer's taste profile and favourites, the AI language, and the Text Generation model, endpoint and reasoning setting. Anything that changes one of those writes the explanation again. This applies to the scheduled run, a viewer's **Regenerate**, and both full-reset jobs.
+A regeneration usually lands on most of the picks it had before, so Aperture keeps each pick's last explanation and reuses it when everything the model was shown for that pick is unchanged: the pick's own details and evidence titles, the viewer's taste profile and favourites, the AI language, and the Text Generation model, endpoint and reasoning setting. Anything that changes one of those writes the explanation again, including an Aperture update that changes what the model is shown: the update that turned novelty off for movies writes every movie explanation once more on the next run. This applies to the scheduled run, a viewer's **Regenerate**, and both full-reset jobs.
 
 To rewrite explanations anyway, run **`refresh-recommendation-explanations`**, or use **Rewrite** on a single pick's explanation. Neither reuses anything, and what they write becomes the text later runs keep.
 

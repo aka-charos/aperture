@@ -15,6 +15,27 @@
 -- movie column default follows, so a fresh install and the admin Reset agree
 -- with lib/recommendationConfig.ts.
 
+-- Viewers with their own weights first, while the admin's old value is still
+-- there to compare with. Until this change the custom-weights card saved all
+-- four weights on the first slider move, so a viewer who never touched
+-- novelty holds the admin's value from that day and would keep it through
+-- the change below. Where it still equals the admin's value it is dropped, so
+-- that viewer follows the default to 0; a value the viewer set differently is
+-- theirs and stays. updated_at moves for them, which the activity gate reads,
+-- as their picks change too. CASE, not AND: Postgres may evaluate the cast
+-- before the type test.
+UPDATE user_preferences up
+   SET settings = up.settings #- '{algorithmSettings,movie,noveltyWeight}',
+       updated_at = NOW()
+  FROM recommendation_config rc
+ WHERE rc.id = 1
+   AND CASE
+         WHEN jsonb_typeof(up.settings #> '{algorithmSettings,movie,noveltyWeight}') = 'number'
+         THEN round((up.settings #>> '{algorithmSettings,movie,noveltyWeight}')::numeric, 4)
+              = round(rc.movie_novelty_weight, 4)
+         ELSE false
+       END;
+
 UPDATE recommendation_config SET movie_novelty_weight = 0 WHERE id = 1;
 
 ALTER TABLE recommendation_config ALTER COLUMN movie_novelty_weight SET DEFAULT 0;

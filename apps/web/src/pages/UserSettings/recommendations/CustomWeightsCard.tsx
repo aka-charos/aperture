@@ -107,7 +107,7 @@ export function CustomWeightsCard({ mediaTypes }: { mediaTypes: MediaType[] }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingSave = useRef<(() => Promise<void>) | null>(null)
   // What that waiting save would send, so a switch change can carry it in the same request.
-  const pendingBody = useRef<Record<string, AlgorithmWeights> | null>(null)
+  const pendingBody = useRef<Record<string, Partial<AlgorithmWeights>> | null>(null)
 
   const load = useCallback(async () => {
     if (!userId) return
@@ -198,7 +198,13 @@ export function CustomWeightsCard({ mediaTypes }: { mediaTypes: MediaType[] }) {
     // No `enabled` here: the route keeps the stored value when it is absent.
     // Sending `enabled: true` with every weight meant that switching the
     // weights off inside the save delay was undone by the save that followed.
-    const body = { [type]: next }
+    //
+    // Only the weights the viewer moved, plus any still waiting: the route
+    // merges, and a weight never touched stays unsaved, following the admin's
+    // default. Saving all four froze every default at its value on the day of
+    // the first edit, so movie novelty going to 0 (F-205) reached nobody who
+    // had ever moved a slider.
+    const body = { [type]: { ...pendingBody.current?.[type], [key]: value } }
     const run = () => {
       pendingSave.current = null
       pendingBody.current = null

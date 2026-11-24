@@ -539,6 +539,10 @@ export async function generateRecommendationsForUser(
     // Genre familiarity is a per-run constant, resolved once from the user's
     // whole history rather than from the 50 favourites the novelty term used to
     // read (see genreFamiliarity.ts).
+    //
+    // Built and scored even at novelty weight 0 (the movie default since
+    // F-205): one query and a few lookups per title, and the stored
+    // novelty_score is what lets a later evaluation weigh turning it back on.
     const genreFamiliarity = buildGenreFamiliarity(
       await getWatchedGenreCounts(user.id, 'movie')
     )
@@ -1063,7 +1067,7 @@ export async function generateRecommendationsForUser(
           normalizedSimilarity: s.normalizedSimilarity,
           // Null when this run gave novelty no weight: the writer must not
           // credit a term the score never read.
-          novelty: noveltyForExplanation(s.novelty, blendWeights.noveltyWeight),
+          novelty: noveltyForExplanation(s.novelty, blendWeights),
           ratingScore: s.ratingScore,
           // Non-null only for reserved interest slots, so the explanation
           // credits what actually put the film here instead of inventing a

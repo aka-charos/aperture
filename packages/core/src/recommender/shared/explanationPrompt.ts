@@ -17,6 +17,7 @@
  * is a bug nobody would notice.
  */
 import { formatEvidenceTags, type InterestEvidence } from './interestEvidence.js'
+import { noveltyCounted, type RunBlendWeights } from './scoring.js'
 
 /**
  * How much of a pick's own synopsis reaches the prompt.
@@ -83,18 +84,17 @@ export function clip(text: string | null | undefined, limit: number): string | n
 }
 
 /**
- * A pick's novelty as the explanation may describe it: null when the run gave
- * novelty no weight, because then the score never read it and telling the
- * writer "expands taste" invites a reason the ranking did not use (movies run
- * with novelty off since F-205). A run that recorded no weight (older than
- * `0147`) keeps the old behaviour: absent is not zero.
+ * A pick's novelty as the explanation may describe it: null when novelty had no
+ * part in the run's blend, because then the score never read it and telling
+ * the writer "expands taste" invites a reason the ranking did not use (movies
+ * run with novelty off since F-205). Whether it had a part is noveltyCounted,
+ * the rule the insights panel is also sent.
  */
 export function noveltyForExplanation(
   novelty: number,
-  noveltyWeight: number | null | undefined
+  weights: RunBlendWeights | null | undefined
 ): number | null {
-  if (noveltyWeight == null) return novelty
-  return noveltyWeight > 0 ? novelty : null
+  return noveltyCounted(weights) ? novelty : null
 }
 
 /** The prompt's "Novelty: …" entry, or nothing when novelty did not count. */

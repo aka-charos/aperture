@@ -428,11 +428,11 @@ export function MovieInsights({ insights, mediaType = 'movie', onOpenMedia, onRe
   // calculation, not a setting, and naming it as one invited a comparison that
   // can never balance.
   //
-  // A run that gave novelty no weight (movies since F-205) scored nothing on
-  // it, so Discovery is left out of the meters and the blend line: a bar beside
-  // "0% of this match" reads as part of why the title is here. Tested on the
-  // weight itself, not the rounded share; absent weights keep the old panel.
-  const noveltyCounted = insights.scoreWeights?.novelty !== 0
+  // A run whose blend gave novelty no part (movies since F-205) scored nothing
+  // on it, so Discovery is left out of the meters and the blend line: a bar
+  // beside "0% of this match" reads as part of why the title is here. The API
+  // decides it with the explanation writer's rule; absent keeps the old panel.
+  const noveltyCounted = insights.noveltyCounted !== false
   const weightPct = insights.scoreWeights
     ? {
         similarity: Math.round(insights.scoreWeights.similarity * 100),

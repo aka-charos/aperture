@@ -26,6 +26,7 @@ import {
   WATCHLIST_LABEL,
   WATCHLIST_SHOWN,
 } from './explanationPrompt.js'
+import { noveltyCounted } from './scoring.js'
 
 describe('clip', () => {
   test('leaves a short text exactly as written', () => {
@@ -132,22 +133,43 @@ describe('the author line', () => {
 })
 
 describe('novelty in the explanation', () => {
-  test('a run that gave novelty no weight hands the writer none', () => {
+  const off = { similarityWeight: 0.6, noveltyWeight: 0, ratingWeight: 0.3 }
+
+  test('a run that gave novelty no share hands the writer none', () => {
     // Movies run with novelty off (F-205): "expands taste" would be a reason
     // the score never read.
-    assert.equal(noveltyForExplanation(0.9, 0), null)
-    assert.equal(noveltyPromptEntry(noveltyForExplanation(0.9, 0)), '')
+    assert.equal(noveltyForExplanation(0.9, off), null)
+    assert.equal(noveltyPromptEntry(noveltyForExplanation(0.9, off)), '')
   })
 
   test('a weighted run keeps the score and the entry', () => {
-    assert.equal(noveltyForExplanation(0.9, 0.12), 0.9)
+    assert.equal(noveltyForExplanation(0.9, { ...off, noveltyWeight: 0.12 }), 0.9)
     assert.equal(noveltyPromptEntry(0.9), 'Novelty: expands taste | ')
     assert.equal(noveltyPromptEntry(0.2), 'Novelty: familiar | ')
   })
 
-  test('a run that recorded no weight keeps the old behaviour', () => {
+  test('a run that recorded no weights keeps the old behaviour', () => {
     // Absent is not zero: runs older than 0147 stored no weights.
     assert.equal(noveltyForExplanation(0.4, null), 0.4)
     assert.equal(noveltyForExplanation(0.4, undefined), 0.4)
+    assert.equal(noveltyForExplanation(0.4, { ...off, noveltyWeight: null }), 0.4)
+  })
+})
+
+describe('whether novelty counted in a run', () => {
+  test('all three weights at zero average the terms, so novelty counts', () => {
+    assert.equal(noveltyCounted({ similarityWeight: 0, noveltyWeight: 0, ratingWeight: 0 }), true)
+  })
+
+  test('a weight too small to survive the run row counts as none, in memory too', () => {
+    // NUMERIC(6,4): the rewrite reads 0.0000, so the run itself must decide alike.
+    const tiny = { similarityWeight: 0.6, noveltyWeight: 0.00004, ratingWeight: 0.3 }
+    assert.equal(noveltyCounted(tiny), false)
+    assert.equal(noveltyCounted({ ...tiny, noveltyWeight: 0.00006 }), true)
+  })
+
+  test('the stored row, read back as numbers, decides the same', () => {
+    assert.equal(noveltyCounted({ similarityWeight: 0.7, noveltyWeight: 0, ratingWeight: 0.3 }), false)
+    assert.equal(noveltyCounted({ similarityWeight: 0.7, noveltyWeight: 0.0812, ratingWeight: 0.3 }), true)
   })
 })

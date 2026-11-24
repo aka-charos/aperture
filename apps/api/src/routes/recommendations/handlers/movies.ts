@@ -13,6 +13,7 @@ import {
   evidenceSupportsCause,
   NOVELTY_ALIEN_FLOOR,
   blendWeightShares,
+  noveltyCounted,
   NOVELTY_PEAK,
   type ExplanationMediaType,
 } from '@aperture/core'
@@ -274,11 +275,12 @@ export async function registerMovieHandlers(fastify: FastifyInstance) {
       // render a confident "33% / 33% / 33%" for a run whose weights were never
       // recorded. Absent has to stay absent.
       const runWeight = (value: string | null) => (value != null ? Number(value) : undefined)
-      const scoreWeights = blendWeightShares({
+      const runBlendWeights = {
         similarityWeight: runWeight(latestRun.similarity_weight),
         noveltyWeight: runWeight(latestRun.novelty_weight),
         ratingWeight: runWeight(latestRun.rating_weight),
-      })
+      }
+      const scoreWeights = blendWeightShares(runBlendWeights)
 
       const candidate = await queryOne<{
         id: string
@@ -451,6 +453,10 @@ export async function registerMovieHandlers(fastify: FastifyInstance) {
         // before 0147, which is what the panel branches on to decide whether it
         // can state the arithmetic — the same rule it applies to base.
         scoreWeights,
+        // Whether novelty had any part in this run's blend (F-205), decided by
+        // the rule the explanation writer uses, so the panel drops its
+        // Discovery bar exactly when the explanation drops novelty.
+        noveltyCounted: noveltyCounted(runBlendWeights),
         scoreBreakdown: withInterestEvidenceOnRead(publicScoreBreakdown(candidate.score_breakdown), movie),
         twinShared,
         // A director/creator the viewer keeps finishing, and the lift it gave

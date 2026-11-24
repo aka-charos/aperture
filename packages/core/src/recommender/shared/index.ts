@@ -14,6 +14,7 @@ export {
   normalizeSimilarity,
   calculateBaseScore,
   blendWeightShares,
+  noveltyCounted,
   effectiveBlendWeights,
   noveltyGain,
   spreadOf,

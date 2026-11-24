@@ -506,6 +506,38 @@ export function blendWeightShares(
   }
 }
 
+/** recommendation_runs stores the blend weights as NUMERIC(6,4) (`0150`). */
+const STORED_WEIGHT_SCALE = 10_000
+
+/** A run's blend weights, as the pipeline holds them or as the run row stores them. */
+export interface RunBlendWeights {
+  similarityWeight?: number | null
+  noveltyWeight?: number | null
+  ratingWeight?: number | null
+}
+
+/**
+ * Whether novelty had any part in a run's blend: the one rule for the
+ * explanation writer, the rewrite and the insights panel (F-205), so they never
+ * disagree about whether "expands taste" may be said. Asked of the SHARE, not
+ * the weight: with all three weights at 0 calculateBaseScore averages the
+ * terms, so novelty counts. Weights are read at the precision the run row
+ * keeps them, so the pipeline (in memory) and a later rewrite (from the row)
+ * decide alike for a weight too small to survive storage. A run that recorded
+ * no weights keeps novelty: absent is not zero.
+ */
+export function noveltyCounted(weights: RunBlendWeights | null | undefined): boolean {
+  if (!weights) return true
+  const asStored = (weight: number | null | undefined) =>
+    weight == null ? undefined : Math.round(weight * STORED_WEIGHT_SCALE) / STORED_WEIGHT_SCALE
+  const shares = blendWeightShares({
+    similarityWeight: asStored(weights.similarityWeight),
+    noveltyWeight: asStored(weights.noveltyWeight),
+    ratingWeight: asStored(weights.ratingWeight),
+  })
+  return shares == null || shares.novelty > 0
+}
+
 /**
  * Relative strength of each preference dimension in `applyPreferenceAdjustment`.
  * Mirrors the old boost design intent: franchise/genre preferences could each

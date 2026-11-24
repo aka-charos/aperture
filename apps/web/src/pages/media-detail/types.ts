@@ -265,6 +265,12 @@ export interface RecommendationInsights {
     novelty: number
     rating: number
   } | null
+  /**
+   * Whether novelty had any part in the run's blend, decided by the API with
+   * the rule the explanation writer uses (core noveltyCounted, F-205). False:
+   * the panel leaves Discovery out. Absent (an older API) means counted.
+   */
+  noveltyCounted?: boolean
   scoreBreakdown?: Record<string, unknown>
   /**
    * For a taste-twin pick: titles the reader and their twin both PLAYED,

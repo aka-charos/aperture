@@ -1753,6 +1753,7 @@ export {
   NOVELTY_ALIEN_FLOOR,
   NOVELTY_PEAK,
   blendWeightShares,
+  noveltyCounted,
   calculateRatingScore,
   ratingFromScore,
 } from './recommender/shared/scoring.js'

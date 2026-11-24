@@ -108,18 +108,17 @@ export interface PipelineConfig {
   authorWeight: number
 }
 
+/** The four blend weights, which differ per media type (movie novelty is 0, F-205). */
+export type BlendWeightKey = 'similarityWeight' | 'noveltyWeight' | 'ratingWeight' | 'diversityWeight'
+
 // Fallback defaults (used only if DB fetch fails)
 // selectedCount is the admin's `recommendation_config.{movie,series}_selected_count`
 // in every normal run; this value applies only when that read throws.
-export const FALLBACK_CONFIG: PipelineConfig = {
+// No blend weights: they differ per media type, so config.ts fallbackFor takes
+// them from lib/recommendationConfig.ts's defaults, the one copy.
+export const FALLBACK_CONFIG: Omit<PipelineConfig, BlendWeightKey> = {
   maxCandidates: 50000,
   selectedCount: 20,
-  // The four blend weights are overlaid per media type from the admin defaults
-  // (config.ts fallbackFor): movie novelty is 0 there (F-205), series keep it.
-  similarityWeight: 0.4,
-  noveltyWeight: 0.2,
-  ratingWeight: 0.2,
-  diversityWeight: 0.2,
   recentWatchLimit: 50,
   twinThresholdK: 2.0,
   twinMaxSlots: 4,

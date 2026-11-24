@@ -1732,7 +1732,7 @@ export async function generateSeriesRecommendationsForUser(
           normalizedSimilarity: s.normalizedSimilarity,
           // Null when this run gave novelty no weight: the writer must not
           // credit a term the score never read.
-          novelty: noveltyForExplanation(s.novelty, blendWeights.noveltyWeight),
+          novelty: noveltyForExplanation(s.novelty, blendWeights),
           ratingScore: s.ratingScore,
           // Non-null only for reserved interest slots, so the explanation
           // credits what actually put the show here instead of inventing a

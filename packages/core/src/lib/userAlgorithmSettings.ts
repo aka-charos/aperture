@@ -242,8 +242,16 @@ export async function getEffectiveAlgorithmConfig(
     recentWatchLimit: userOverrides?.recentWatchLimit ?? adminConfig.recentWatchLimit,
   }
   
-  // Normalize the weights so they sum to 1.0
-  const normalizedWeights = normalizeWeights(rawWeights)
+  // Normalize the weights so they sum to 1.0. All four at zero falls back to
+  // the admin's own weights for this media type, not to DEFAULT_WEIGHTS, whose
+  // movie novelty is not the admin's (F-205).
+  const normalizedWeights = normalizeWeights(rawWeights, {
+    similarityWeight: adminConfig.similarityWeight,
+    noveltyWeight: adminConfig.noveltyWeight,
+    ratingWeight: adminConfig.ratingWeight,
+    diversityWeight: adminConfig.diversityWeight,
+    recentWatchLimit: rawWeights.recentWatchLimit,
+  })
   
   const effectiveConfig: PipelineConfig = {
     maxCandidates: adminConfig.maxCandidates, // User can't override this
@@ -270,9 +278,13 @@ export async function getEffectiveAlgorithmConfig(
 
 /**
  * Normalize weights so they sum to 1.0
- * Users can set any values they want, and we'll normalize on the backend
+ * Users can set any values they want, and we'll normalize on the backend.
+ * `whenAllZero` is returned as it is when the four weights sum to zero.
  */
-export function normalizeWeights(weights: Partial<UserAlgorithmWeights>): UserAlgorithmWeights {
+export function normalizeWeights(
+  weights: Partial<UserAlgorithmWeights>,
+  whenAllZero: UserAlgorithmWeights = DEFAULT_WEIGHTS
+): UserAlgorithmWeights {
   const similarity = weights.similarityWeight ?? DEFAULT_WEIGHTS.similarityWeight
   const novelty = weights.noveltyWeight ?? DEFAULT_WEIGHTS.noveltyWeight
   const rating = weights.ratingWeight ?? DEFAULT_WEIGHTS.ratingWeight
@@ -282,7 +294,7 @@ export function normalizeWeights(weights: Partial<UserAlgorithmWeights>): UserAl
   
   // Avoid division by zero
   if (sum === 0) {
-    return DEFAULT_WEIGHTS
+    return whenAllZero
   }
   
   return {

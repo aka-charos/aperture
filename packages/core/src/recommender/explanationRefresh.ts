@@ -27,6 +27,7 @@ import { getEffectiveAiExplanationSetting } from '../lib/userSettings.js'
 import {
   buildSimilarityScale,
   normalizeSimilarity,
+  type RunBlendWeights,
   type SimilarityScale,
 } from './shared/scoring.js'
 import {
@@ -225,27 +226,34 @@ interface RunFacts {
    */
   shape: { scored: number; listSize: number } | null
   /**
-   * The novelty weight the run scored with (`0147`), so a rewrite describes
-   * novelty only when it counted (noveltyForExplanation). Null for a run that
-   * recorded none.
+   * The blend weights the run scored with (`0147`), so a rewrite describes
+   * novelty only when it counted (noveltyForExplanation). Each null for a run
+   * that recorded none.
    */
-  noveltyWeight: number | null
+  blendWeights: RunBlendWeights
 }
 
 async function readRunFacts(runId: string): Promise<RunFacts> {
   const run = await queryOne<{
     candidate_count: number | null
     selected_count: number | null
+    similarity_weight: string | null
     novelty_weight: string | null
+    rating_weight: string | null
   }>(
-    `SELECT candidate_count, selected_count, novelty_weight FROM recommendation_runs WHERE id = $1`,
+    `SELECT candidate_count, selected_count, similarity_weight, novelty_weight, rating_weight
+       FROM recommendation_runs WHERE id = $1`,
     [runId]
   )
   const scored = Number(run?.candidate_count ?? 0)
   const listSize = Number(run?.selected_count ?? 0)
   return {
     shape: scored > 0 && listSize > 0 ? { scored, listSize } : null,
-    noveltyWeight: numOrNull(run?.novelty_weight ?? null),
+    blendWeights: {
+      similarityWeight: numOrNull(run?.similarity_weight ?? null),
+      noveltyWeight: numOrNull(run?.novelty_weight ?? null),
+      ratingWeight: numOrNull(run?.rating_weight ?? null),
+    },
   }
 }
 
@@ -515,7 +523,7 @@ async function refreshMovieRun(
     await judgeRunEvidence(runId, 'movie', { shouldCancel, onlyUnjudged: true })
   }
 
-  const { shape, noveltyWeight } = await readRunFacts(runId)
+  const { shape, blendWeights } = await readRunFacts(runId)
   const standings = new Map(
     result.rows.map((row) => [row.movie_id, resolveStanding(row.score_breakdown, row.rank, shape)])
   )
@@ -558,7 +566,7 @@ async function refreshMovieRun(
         similarity,
         scale
       ),
-      novelty: noveltyForExplanation(numOrNull(row.novelty_score) ?? 0, noveltyWeight),
+      novelty: noveltyForExplanation(numOrNull(row.novelty_score) ?? 0, blendWeights),
       ratingScore: numOrNull(row.rating_score) ?? 0,
       interestText: origin.interestText,
       interestEvidence: interestEvidence.get(row.movie_id) ?? null,
@@ -612,7 +620,7 @@ async function refreshSeriesRun(
     await judgeRunEvidence(runId, 'series', { shouldCancel, onlyUnjudged: true })
   }
 
-  const { shape, noveltyWeight } = await readRunFacts(runId)
+  const { shape, blendWeights } = await readRunFacts(runId)
   const standings = new Map(
     result.rows.map((row) => [row.series_id, resolveStanding(row.score_breakdown, row.rank, shape)])
   )
@@ -657,7 +665,7 @@ async function refreshSeriesRun(
         similarity,
         scale
       ),
-      novelty: noveltyForExplanation(numOrNull(row.novelty_score) ?? 0, noveltyWeight),
+      novelty: noveltyForExplanation(numOrNull(row.novelty_score) ?? 0, blendWeights),
       ratingScore: numOrNull(row.rating_score) ?? 0,
       interestText: origin.interestText,
       interestEvidence: interestEvidence.get(row.series_id) ?? null,
