@@ -11,7 +11,7 @@ import { titleInScope, viewerScope } from '../../../lib/viewerScope.js'
 import {
   audienceLabel,
   watcherAudienceFor,
-  fetchMovieWatchers,
+  fetchMovieAudience,
 } from '../../../lib/watcherVisibility.js'
 import { watchStatsSchema } from '../schemas.js'
 
@@ -79,15 +79,22 @@ export function registerWatchStatsHandler(fastify: FastifyInstance) {
 
       // Names ride the same response as the counts, decided here rather than
       // filtered in the client: a viewer with no visibility never receives them.
+      // Favoriters by the same rule, as their own list: bookmarks included, so
+      // the names behind the favorites counter are the people it counts.
       const audience = await watcherAudienceFor(currentUser)
-      const watcherList = await fetchMovieWatchers(id, audience)
-      const reach = await getHouseholdReach('movie', id, await viewerScope(request))
+      const [named, reach] = await Promise.all([
+        fetchMovieAudience(id, audience),
+        viewerScope(request).then((scope) => getHouseholdReach('movie', id, scope)),
+      ])
+      const watcherList = named?.watchers
+      const favoriterList = named?.favoriters
 
       return reply.send({
         totalWatchers: watchers,
         ...(watcherList ? { watchers: watcherList, watcherAudience: audienceLabel(audience) } : {}),
         totalPlays: parseInt(watchStats?.total_plays || '0', 10),
         favoritesCount: parseInt(watchStats?.favorites_count || '0', 10),
+        ...(favoriterList ? { favoriters: favoriterList } : {}),
         firstWatched: watchStats?.first_watched || null,
         lastWatched: watchStats?.last_watched || null,
         // User ratings

@@ -30,6 +30,8 @@ interface WatcherListDialogProps {
   audience?: WatcherAudience
   /** People behind the counter who are not named here (connections audience). */
   unnamed?: number
+  /** What the unnamed people did: watched it (default) or favorited it. */
+  unnamedFooter?: 'watched' | 'favorited'
   onClose: () => void
 }
 
@@ -43,9 +45,11 @@ function initials(name: string): string {
 }
 
 /**
- * Who watched a title, by name.
+ * Who watched or favorited a title, by name.
  *
- * Opened from a counter in the community strip. The strip itself stays
+ * Opened from a counter in the community strip. A favoriter who has not played
+ * the title arrives with no plays and no date, so their row says nothing about
+ * watching it. The strip itself stays
  * anonymous — this is the drill-in, and it only ever renders rows the server
  * chose to send: everyone for an admin, or the viewer and the people they are
  * connected to.
@@ -60,6 +64,7 @@ export function WatcherListDialog({
   watchers,
   audience,
   unnamed = 0,
+  unnamedFooter = 'watched',
   onClose,
 }: WatcherListDialogProps) {
   const { t, i18n } = useTranslation()
@@ -127,7 +132,9 @@ export function WatcherListDialog({
           {partial && unnamed > 0 && (
             <>
               {' '}
-              {t('mediaDetail.infoCard.watchersUnnamedFooter', { count: unnamed })}
+              {unnamedFooter === 'favorited'
+                ? t('mediaDetail.infoCard.favoritersUnnamedFooter', { count: unnamed })
+                : t('mediaDetail.infoCard.watchersUnnamedFooter', { count: unnamed })}
             </>
           )}
         </Typography>

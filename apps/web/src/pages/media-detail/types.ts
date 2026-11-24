@@ -406,6 +406,12 @@ export interface MovieWatchStats {
   householdReach?: string
   watchers?: Watcher[]
   /**
+   * Who favorited it, chosen for the same audience as `watchers` and absent
+   * exactly when that is. Includes people who favorited without playing, so it
+   * is not a subset of `watchers`; their `playCount` is 0 and `lastWatched` null.
+   */
+  favoriters?: Watcher[]
+  /**
    * Who the names in `watchers` were chosen for, decided by the server: `all`
    * (an admin sees everyone) or `connections` (the viewer and the people they
    * are connected to — a partial list). Absent means the pre-connections copy.

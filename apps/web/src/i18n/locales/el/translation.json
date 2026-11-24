@@ -3385,7 +3385,9 @@
       "watchersOpenHintNamed": "Κάντε κλικ για να δείτε τα ονόματα",
       "watchersConnectionsOnly": "Τα ονόματα εμφανίζονται μόνο για εσάς και τις συνδέσεις σας.",
       "watchersUnnamedFooter_one": "Ακόμη {{count}} άτομο το είδε επίσης.",
-      "watchersUnnamedFooter_other": "Ακόμη {{count}} άτομα το είδαν επίσης."
+      "watchersUnnamedFooter_other": "Ακόμη {{count}} άτομα το είδαν επίσης.",
+      "favoritersUnnamedFooter_one": "Ακόμη {{count}} άτομο το έχει στα αγαπημένα.",
+      "favoritersUnnamedFooter_other": "Ακόμη {{count}} άτομα το έχουν στα αγαπημένα."
     },
     "hero": {
       "watched": "Το είδατε",

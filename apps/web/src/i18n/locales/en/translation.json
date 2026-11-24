@@ -1553,7 +1553,9 @@
       "watchersOpenHintNamed": "Click to see their names",
       "watchersConnectionsOnly": "Names are shown only for you and the people you're connected to.",
       "watchersUnnamedFooter_one": "{{count}} other person watched this too.",
-      "watchersUnnamedFooter_other": "{{count}} other people watched this too."
+      "watchersUnnamedFooter_other": "{{count}} other people watched this too.",
+      "favoritersUnnamedFooter_one": "{{count}} other person favorited this too.",
+      "favoritersUnnamedFooter_other": "{{count}} other people favorited this too."
     },
     "hero": {
       "showFullPlot": "Read full synopsis",

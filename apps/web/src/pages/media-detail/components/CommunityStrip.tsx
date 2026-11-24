@@ -35,6 +35,8 @@ interface Stat {
   watchers?: Watcher[]
   /** Heading for the drill-in dialog. Required alongside `watchers`. */
   watchersTitle?: string
+  /** The dialog's line for people not named, said in this counter's terms. */
+  unnamedFooter?: 'watched' | 'favorited'
   /**
    * The true total behind this counter. With a partial audience the named list
    * is a subset, and the difference is said as a count, never as names.
@@ -89,17 +91,22 @@ export function CommunityStrip({ media, watchStats }: CommunityStripProps) {
 
   if (isMovie(media)) {
     const s = watchStats as MovieWatchStats
-    if (s.totalWatchers <= 0) return null
+    // A film only bookmarked so far has favorites and no watchers, and its
+    // favoriters are still worth naming: the strip is hidden only when it has
+    // neither.
+    if (s.totalWatchers <= 0 && s.favoritesCount <= 0) return null
 
-    stats.push({
-      id: 'watched',
-      icon: <VisibilityIcon sx={{ ...ICON_SX, color: decorativeColor('info') }} />,
-      value: String(s.totalWatchers),
-      label: t('mediaDetail.infoCard.watched'),
-      watchers: s.watchers,
-      watchersTitle: t('mediaDetail.infoCard.watchedByTitle'),
-      total: s.totalWatchers,
-    })
+    if (s.totalWatchers > 0) {
+      stats.push({
+        id: 'watched',
+        icon: <VisibilityIcon sx={{ ...ICON_SX, color: decorativeColor('info') }} />,
+        value: String(s.totalWatchers),
+        label: t('mediaDetail.infoCard.watched'),
+        watchers: s.watchers,
+        watchersTitle: t('mediaDetail.infoCard.watchedByTitle'),
+        total: s.totalWatchers,
+      })
+    }
     if (s.totalPlays > 0) {
       stats.push({
         id: 'plays',
@@ -114,12 +121,14 @@ export function CommunityStrip({ media, watchStats }: CommunityStripProps) {
         icon: <FavoriteIcon sx={{ ...ICON_SX, color: decorativeColor('error') }} />,
         value: String(s.favoritesCount),
         label: t('mediaDetail.infoCard.favorited'),
-        watchers: s.watchers?.filter((w) => w.favorite),
+        // Its own list, under the same audience as the watchers: favoritesCount
+        // counts bookmarks too, and so does `favoriters`, so the unnamed rest
+        // is a true count (the watchers' favorite flag would miss anyone who
+        // favorited without playing).
+        watchers: s.favoriters,
         watchersTitle: t('mediaDetail.infoCard.favoritedByTitle'),
-        // No `total`, deliberately: favoritesCount counts bookmarks too, while
-        // the names come from the PLAYED list, so a connection who favorited
-        // without playing would be counted among "people you're not connected
-        // to" — a false claim. Names only; no unnamed line here.
+        total: s.favoritesCount,
+        unnamedFooter: 'favorited',
       })
     }
     if (s.averageUserRating != null) {
@@ -332,6 +341,7 @@ export function CommunityStrip({ media, watchStats }: CommunityStripProps) {
           watchers={openStat.watchers}
           audience={watchStats.watcherAudience}
           unnamed={partial ? unnamedCount(openStat.total ?? 0, openStat.watchers.length) : 0}
+          unnamedFooter={openStat.unnamedFooter}
           onClose={() => setOpenStat(null)}
         />
       )}

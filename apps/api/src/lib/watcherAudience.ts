@@ -58,3 +58,52 @@ export function audienceLabel(audience: WatcherAudience): 'all' | 'connections' 
   if (audience.kind === 'users') return 'connections'
   return undefined
 }
+
+export interface WatcherEntry {
+  userId: string
+  name: string
+  /** Plays for a movie; episode plays for a series. */
+  playCount: number
+  /** Episodes of this series the user has played. Absent for a movie. */
+  episodesWatched?: number
+  lastWatched: string | null
+  favorite: boolean
+}
+
+/** One person's row for a movie: they played it, favorited it, or both. */
+export interface MovieAudienceRow {
+  userId: string
+  name: string
+  /** `WATCH_HISTORY_PLAYED_SQL` for this row, decided in SQL. */
+  played: boolean
+  isFavorite: boolean
+  playCount: number | null
+  lastPlayedAt: Date | null
+}
+
+/**
+ * The two named lists behind a movie's counters, from one read. Watchers are
+ * the people who PLAYED it. Favoriters are everyone who favorited it, played or
+ * not, because the favorites counter counts bookmarks too: a person who only
+ * bookmarked the film carries no plays and no date, so nothing in the dialog
+ * says they watched it. Both keep the order the rows came in.
+ */
+export function splitMovieAudienceRows(rows: readonly MovieAudienceRow[]): {
+  watchers: WatcherEntry[]
+  favoriters: WatcherEntry[]
+} {
+  const watchers: WatcherEntry[] = []
+  const favoriters: WatcherEntry[] = []
+  for (const r of rows) {
+    const entry: WatcherEntry = {
+      userId: r.userId,
+      name: r.name,
+      playCount: r.played ? (r.playCount ?? 0) : 0,
+      lastWatched: r.played && r.lastPlayedAt ? r.lastPlayedAt.toISOString() : null,
+      favorite: r.isFavorite,
+    }
+    if (r.played) watchers.push(entry)
+    if (r.isFavorite) favoriters.push(entry)
+  }
+  return { watchers, favoriters }
+}

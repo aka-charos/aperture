@@ -46,12 +46,14 @@ test('a movie response drops any field it does not list', async () => {
     totalRatings: 0,
     householdReach: 'popular',
     watchers: [{ ...WATCHER, ...LEAKS }],
+    favoriters: [{ ...WATCHER, playCount: 0, lastWatched: null, ...LEAKS }],
     watcherAudience: 'all',
     ...LEAKS,
   })
 
   for (const key of Object.keys(LEAKS)) assert.equal(key in sent, false, key)
   assert.deepEqual(sent.watchers, [WATCHER])
+  assert.deepEqual(sent.favoriters, [{ ...WATCHER, playCount: 0, lastWatched: null }])
   assert.equal(sent.totalWatchers, 3)
   assert.equal(sent.householdReach, 'popular')
   assert.equal(sent.watcherAudience, 'all')

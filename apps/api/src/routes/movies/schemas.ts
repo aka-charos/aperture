@@ -133,6 +133,7 @@ export const watchStatsSchema = {
         totalRatings: { type: 'number' as const },
         householdReach: { type: 'string' as const },
         watchers: { type: 'array' as const, items: WATCHER_RESPONSE_SCHEMA },
+        favoriters: { type: 'array' as const, items: WATCHER_RESPONSE_SCHEMA },
         watcherAudience: { type: 'string' as const },
       },
     },

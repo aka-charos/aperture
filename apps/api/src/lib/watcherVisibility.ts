@@ -37,20 +37,19 @@
 import { WATCH_HISTORY_PLAYED_SQL, displayNameSql, getVisibleConnectionIds } from '@aperture/core'
 import { query } from './db.js'
 import type { SessionUser } from '../plugins/auth.js'
-import { resolveWatcherAudience, type WatcherAudience } from './watcherAudience.js'
+import {
+  resolveWatcherAudience,
+  splitMovieAudienceRows,
+  type WatcherAudience,
+  type WatcherEntry,
+} from './watcherAudience.js'
 
-export { audienceLabel, resolveWatcherAudience, type WatcherAudience } from './watcherAudience.js'
-
-export interface WatcherEntry {
-  userId: string
-  name: string
-  /** Plays for a movie; episode plays for a series. */
-  playCount: number
-  /** Episodes of this series the user has played. Absent for a movie. */
-  episodesWatched?: number
-  lastWatched: string | null
-  favorite: boolean
-}
+export {
+  audienceLabel,
+  resolveWatcherAudience,
+  type WatcherAudience,
+  type WatcherEntry,
+} from './watcherAudience.js'
 
 /**
  * The audience for this viewer. An admin's is decided without a query (it is
@@ -81,10 +80,18 @@ function audienceClause(
   return ` AND wh.user_id = ANY($${params.length}::uuid[])`
 }
 
-export async function fetchMovieWatchers(
+/**
+ * The people named behind a movie's Watched and Favorited counters, read once:
+ * every row that was played or favorited, split by `splitMovieAudienceRows`.
+ * Favoriters are their own list rather than the watchers filtered by their
+ * flag, because a favorite is often a bookmark on a film not played yet; those
+ * people belong behind the favorites counter without ever appearing among the
+ * people who watched it. Undefined when nobody may be named.
+ */
+export async function fetchMovieAudience(
   movieId: string,
   audience: WatcherAudience
-): Promise<WatcherEntry[] | undefined> {
+): Promise<{ watchers: WatcherEntry[]; favoriters: WatcherEntry[] } | undefined> {
   const params: unknown[] = [movieId]
   const clause = audienceClause(audience, params)
   if (clause === null) return undefined
@@ -92,30 +99,35 @@ export async function fetchMovieWatchers(
   const result = await query<{
     user_id: string
     name: string
-    play_count: number
-    last_played_at: Date | null
+    played: boolean
     is_favorite: boolean
+    play_count: number | null
+    last_played_at: Date | null
   }>(
     `SELECT wh.user_id,
             ${NAME_SQL} AS name,
+            (${WATCH_HISTORY_PLAYED_SQL}) AS played,
+            wh.is_favorite,
             wh.play_count,
-            wh.last_played_at,
-            wh.is_favorite
+            wh.last_played_at
      FROM watch_history wh
      JOIN users u ON u.id = wh.user_id
      WHERE wh.movie_id = $1 AND wh.media_type = 'movie'
-       AND ${WATCH_HISTORY_PLAYED_SQL}${clause}
+       AND (${WATCH_HISTORY_PLAYED_SQL} OR wh.is_favorite = true)${clause}
      ORDER BY wh.last_played_at DESC NULLS LAST, name ASC`,
     params
   )
 
-  return result.rows.map((r) => ({
-    userId: r.user_id,
-    name: r.name,
-    playCount: r.play_count ?? 0,
-    lastWatched: r.last_played_at ? r.last_played_at.toISOString() : null,
-    favorite: r.is_favorite === true,
-  }))
+  return splitMovieAudienceRows(
+    result.rows.map((r) => ({
+      userId: r.user_id,
+      name: r.name,
+      played: r.played === true,
+      isFavorite: r.is_favorite === true,
+      playCount: r.play_count,
+      lastPlayedAt: r.last_played_at,
+    }))
+  )
 }
 
 /**
