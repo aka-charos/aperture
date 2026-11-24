@@ -114,6 +114,8 @@ export interface PipelineConfig {
 export const FALLBACK_CONFIG: PipelineConfig = {
   maxCandidates: 50000,
   selectedCount: 20,
+  // The four blend weights are overlaid per media type from the admin defaults
+  // (config.ts fallbackFor): movie novelty is 0 there (F-205), series keep it.
   similarityWeight: 0.4,
   noveltyWeight: 0.2,
   ratingWeight: 0.2,

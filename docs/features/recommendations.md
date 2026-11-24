@@ -51,7 +51,7 @@ A few picks aren't driven by the scores at all: some come from **someone here wi
 
 Click any pick to open its detail page, where the insights panel breaks the match down:
 
-- **How We Calculated Your Match** — **Taste Match** (similarity to your history), **Discovery** (novelty against what you usually watch), and **Quality** (community and critic ratings), with each factor's weight share, blended, then adjusted by your franchise and genre preferences
+- **How We Calculated Your Match** — **Taste Match** (similarity to your history), **Discovery** (novelty against what you usually watch), and **Quality** (community and critic ratings), with each factor's weight share, blended, then adjusted by your franchise and genre preferences. Discovery is left out when it had no weight in that run, as for movies by default
 - **Evidence** — "Based on your history with similar movies:" the specific titles that pulled it in
 - **Variety In Your List** — how much this pick differs from the others chosen with it; it shapes the order of your list, not the match
 - **AI explanation** — "Why *Aperture* picked this for you", if your admin enabled it
@@ -77,7 +77,7 @@ Each candidate is scored with configurable weights:
 | Factor | Default | Description |
 |--------|---------|-------------|
 | **Similarity** | 40% | Match to your taste profile |
-| **Novelty** | 20% | How much it expands your horizons |
+| **Novelty** | Off for movies, 20% for series | How much it expands your horizons |
 | **Rating** | 20% | Community and critic scores |
 | **Diversity** | 20% | Variety across your final list |
 

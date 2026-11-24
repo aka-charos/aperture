@@ -51,6 +51,7 @@ import {
   PICK_PLOT_CHARS,
   buildAnalysisRules,
   clip,
+  noveltyPromptEntry,
 } from '../shared/explanationPrompt.js'
 import {
   formatAnalysisGrounding,
@@ -94,7 +95,8 @@ export interface SeriesForExplanation {
    * reads. Mirrors MovieForExplanation.normalizedSimilarity.
    */
   normalizedSimilarity: number
-  novelty: number
+  /** Null when the run gave novelty no weight (noveltyForExplanation). */
+  novelty: number | null
   ratingScore: number
   /**
    * Set when this pick came from a reserved custom-interest slot rather than
@@ -519,7 +521,7 @@ function renderSeriesBlock(
 
   return `"${s.title}" (${s.year || 'N/A'})
    Genres: ${s.genres.join(', ')}${s.network ? `\n   Network: ${s.network}` : ''}${s.status ? `\n   Status: ${s.status}` : ''}${themes}${author}
-   Novelty: ${s.novelty > 0.5 ? 'expands taste' : 'familiar'} | Rating: ${s.ratingScore > 0.7 ? 'critically acclaimed' : s.ratingScore > 0.5 ? 'well received' : 'mixed'}${slotLines}
+   ${noveltyPromptEntry(s.novelty)}Rating: ${s.ratingScore > 0.7 ? 'critically acclaimed' : s.ratingScore > 0.5 ? 'well received' : 'mixed'}${slotLines}
    Plot: ${clip(s.overview, PICK_PLOT_CHARS) ?? 'No overview available'}${analysisLines}
 ${evidenceHeading(s, SERIES_NOUNS, evidenceSupportsCause(s.evidence))}
 ${evidenceStr}`
@@ -657,7 +659,7 @@ function generateFallbackSeriesExplanation(series: SeriesWithEvidence): string {
     reasons.push('aligns with your taste')
   }
 
-  if (series.novelty > 0.5) {
+  if (series.novelty != null && series.novelty > 0.5) {
     reasons.push('introduces some fresh genres you might enjoy exploring')
   }
 

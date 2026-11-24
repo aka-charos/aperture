@@ -1,9 +1,24 @@
 import { createChildLogger } from '../lib/logger.js'
-import { getRecommendationConfig } from '../lib/recommendationConfig.js'
+import { defaultMediaTypeConfig, getRecommendationConfig } from '../lib/recommendationConfig.js'
 import { getEffectiveAlgorithmConfig } from '../lib/userAlgorithmSettings.js'
 import { FALLBACK_CONFIG, type PipelineConfig } from './types.js'
 
 const logger = createChildLogger('recommender-config')
+
+/**
+ * FALLBACK_CONFIG with one media type's admin blend defaults, for a config
+ * read that threw. Movies and series differ there (movie novelty is 0, F-205).
+ */
+function fallbackFor(mediaType: 'movie' | 'series'): PipelineConfig {
+  const defaults = defaultMediaTypeConfig(mediaType)
+  return {
+    ...FALLBACK_CONFIG,
+    similarityWeight: defaults.similarityWeight,
+    noveltyWeight: defaults.noveltyWeight,
+    ratingWeight: defaults.ratingWeight,
+    diversityWeight: defaults.diversityWeight,
+  }
+}
 
 /**
  * Get movie configuration from database (with fallback)
@@ -33,7 +48,7 @@ export async function loadConfig(): Promise<PipelineConfig> {
     }
   } catch (err) {
     logger.warn({ err }, 'Failed to load movie recommendation config from DB, using fallback')
-    return FALLBACK_CONFIG
+    return fallbackFor('movie')
   }
 }
 
@@ -71,7 +86,7 @@ export async function loadSeriesConfig(): Promise<PipelineConfig> {
   } catch (err) {
     logger.warn({ err }, 'Failed to load series recommendation config from DB, using fallback')
     return {
-      ...FALLBACK_CONFIG,
+      ...fallbackFor('series'),
       selectedCount: 20, // Same fallback as movies; the configured value lives in recommendation_config
       recentWatchLimit: 100, // More episodes for taste profile
     }

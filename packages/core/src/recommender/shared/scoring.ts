@@ -680,7 +680,29 @@ export interface ScoreComponentReport {
     novelty: number
     rating: number
   }
+  /**
+   * The same question asked where the list is decided: among the
+   * INFLUENCE_TOP_COUNT best final scores, each term's p10-p90 spread (the
+   * measure `influence` uses) as a share of the four that make the final
+   * score. `adjustments` is what moved a title after the blend (the preference
+   * nudge and the author lift, `finalScore - baseScore`). The shares sum to 1;
+   * all 0 when nothing varies. `influence` above reads the whole pool, where
+   * normalizeSimilarity's tanh spreads the middle; at the top that same curve
+   * compresses similarity, so a term at 8% of the weight carried 18-33% of the
+   * separation between the contenders while the pool figure read as on target
+   * (F-205). This is the number to read.
+   */
+  influenceAtTop: {
+    count: number
+    similarity: number
+    novelty: number
+    rating: number
+    adjustments: number
+  }
 }
+
+/** How many of the best-scored candidates `influenceAtTop` reads. */
+export const INFLUENCE_TOP_COUNT = 200
 
 /** Nearest-rank percentile over an already-sorted ascending array. */
 function percentileOfSorted(sorted: number[], fraction: number): number {
@@ -690,9 +712,13 @@ function percentileOfSorted(sorted: number[], fraction: number): number {
 }
 
 function summarizeValues(values: number[]): ComponentSummary {
-  if (values.length === 0) return { min: 0, p10: 0, p50: 0, p90: 0, max: 0 }
+  return summarizeSorted([...values].sort((a, b) => a - b))
+}
 
-  const sorted = [...values].sort((a, b) => a - b)
+/** summarizeValues over values already sorted ascending. */
+function summarizeSorted(sorted: number[]): ComponentSummary {
+  if (sorted.length === 0) return { min: 0, p10: 0, p50: 0, p90: 0, max: 0 }
+
   return {
     min: sorted[0],
     p10: percentileOfSorted(sorted, 0.1),
@@ -719,20 +745,35 @@ export function summarizeScoreComponents(
   candidates: Array<
     Pick<
       BaseCandidate,
-      'similarity' | 'normalizedSimilarity' | 'novelty' | 'ratingScore' | 'finalScore'
+      'similarity' | 'normalizedSimilarity' | 'novelty' | 'ratingScore' | 'finalScore' | 'baseScore'
     >
   >,
   config: Pick<ScoringConfig, 'similarityWeight' | 'noveltyWeight' | 'ratingWeight'>
 ): ScoreComponentReport {
+  // Best first, sorted once: the top slice reads it, and the final-score
+  // summary is the same values ascending.
+  const ranked = [...candidates].sort((a, b) => b.finalScore - a.finalScore)
+
   const rawSimilarity = summarizeValues(candidates.map((c) => c.similarity))
   const similarity = summarizeValues(candidates.map((c) => Math.max(0, c.normalizedSimilarity)))
   const novelty = summarizeValues(candidates.map((c) => c.novelty))
   const rating = summarizeValues(candidates.map((c) => c.ratingScore))
-  const finalScore = summarizeValues(candidates.map((c) => c.finalScore))
+  const finalScore = summarizeSorted(ranked.map((c) => c.finalScore).reverse())
 
   const totalWeight = config.similarityWeight + config.noveltyWeight + config.ratingWeight
   // Mirrors calculateBaseScore's own fallback when every slider is at zero.
   const share = (weight: number) => (totalWeight > 0 ? weight / totalWeight : 1 / 3)
+
+  const top = ranked.slice(0, INFLUENCE_TOP_COUNT)
+  const topSpread = {
+    similarity: spreadOf(top.map((c) => share(config.similarityWeight) * Math.max(0, c.normalizedSimilarity))),
+    novelty: spreadOf(top.map((c) => share(config.noveltyWeight) * c.novelty)),
+    rating: spreadOf(top.map((c) => share(config.ratingWeight) * c.ratingScore)),
+    // A candidate never nudged has no baseScore: nothing moved it.
+    adjustments: spreadOf(top.map((c) => (c.baseScore == null ? 0 : c.finalScore - c.baseScore))),
+  }
+  const topTotal = topSpread.similarity + topSpread.novelty + topSpread.rating + topSpread.adjustments
+  const topShare = (spread: number) => (topTotal > 0 ? spread / topTotal : 0)
 
   return {
     count: candidates.length,
@@ -745,6 +786,13 @@ export function summarizeScoreComponents(
       similarity: share(config.similarityWeight) * (similarity.p90 - similarity.p10),
       novelty: share(config.noveltyWeight) * (novelty.p90 - novelty.p10),
       rating: share(config.ratingWeight) * (rating.p90 - rating.p10),
+    },
+    influenceAtTop: {
+      count: top.length,
+      similarity: topShare(topSpread.similarity),
+      novelty: topShare(topSpread.novelty),
+      rating: topShare(topSpread.rating),
+      adjustments: topShare(topSpread.adjustments),
     },
   }
 }

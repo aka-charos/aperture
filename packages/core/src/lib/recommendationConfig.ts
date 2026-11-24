@@ -155,7 +155,9 @@ const MOVIE_DEFAULTS: MediaTypeConfig = {
   // cheap now that the embeddings are fetched in one query.
   recentWatchLimit: 200,
   similarityWeight: 0.4,
-  noveltyWeight: 0.2,
+  // Off since F-205: among the contenders it outweighed its slider several
+  // times over and lost on held-out watches. The slider still works.
+  noveltyWeight: 0,
   ratingWeight: 0.2,
   diversityWeight: 0.2,
   newCandidateThreshold: 12,
@@ -176,6 +178,7 @@ const SERIES_DEFAULTS: MediaTypeConfig = {
   selectedCount: 20,
   recentWatchLimit: 200,
   similarityWeight: 0.4,
+  // Kept for series: without it held-out watches ranked worse (F-205).
   noveltyWeight: 0.2,
   ratingWeight: 0.2,
   diversityWeight: 0.2,
@@ -251,6 +254,16 @@ const SCORING_FIELDS = new Set<keyof MediaTypeConfig>([
   // Lifts every title by a proven director or creator, so it reorders lists.
   'authorWeight',
 ])
+
+/**
+ * One media type's admin defaults (the values Reset writes), as a copy. The
+ * fallbacks used when the config read throws take their blend weights from
+ * here, so they cannot drift from the defaults the way a hand copy did when
+ * movie novelty went to 0 (F-205).
+ */
+export function defaultMediaTypeConfig(mediaType: 'movie' | 'series'): MediaTypeConfig {
+  return { ...(mediaType === 'movie' ? MOVIE_DEFAULTS : SERIES_DEFAULTS) }
+}
 
 /**
  * Get the full recommendation configuration (movies and series)

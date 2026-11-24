@@ -180,7 +180,8 @@ function MatchNotes({
   diversity: number | null
   enjoyedCount: number
   newCount: number
-  weightPct: { similarity: number; novelty: number; rating: number } | null
+  /** `novelty` null: the run gave it no weight, so it is not part of the blend. */
+  weightPct: { similarity: number; novelty: number | null; rating: number } | null
 }) {
   const { t, i18n } = useTranslation()
   // One line per person, titles joined the way the reader's language joins a
@@ -218,11 +219,16 @@ function MatchNotes({
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 0.75 }}>
           <Typography variant="caption" color="text.secondary">
             {weightPct
-              ? t('mediaDetail.insights.blendedScoreWeighted', {
-                  similarity: weightPct.similarity,
-                  novelty: weightPct.novelty,
-                  rating: weightPct.rating,
-                })
+              ? weightPct.novelty == null
+                ? t('mediaDetail.insights.blendedScoreWeightedNoNovelty', {
+                    similarity: weightPct.similarity,
+                    rating: weightPct.rating,
+                  })
+                : t('mediaDetail.insights.blendedScoreWeighted', {
+                    similarity: weightPct.similarity,
+                    novelty: weightPct.novelty,
+                    rating: weightPct.rating,
+                  })
               : t('mediaDetail.insights.blendedScore')}
           </Typography>
           <Typography variant="caption" fontWeight={700}>
@@ -421,10 +427,16 @@ export function MovieInsights({ insights, mediaType = 'movie', onOpenMedia, onRe
   // than "of the blend" for exactly that reason -- it is a property of this
   // calculation, not a setting, and naming it as one invited a comparison that
   // can never balance.
+  //
+  // A run that gave novelty no weight (movies since F-205) scored nothing on
+  // it, so Discovery is left out of the meters and the blend line: a bar beside
+  // "0% of this match" reads as part of why the title is here. Tested on the
+  // weight itself, not the rounded share; absent weights keep the old panel.
+  const noveltyCounted = insights.scoreWeights?.novelty !== 0
   const weightPct = insights.scoreWeights
     ? {
         similarity: Math.round(insights.scoreWeights.similarity * 100),
-        novelty: Math.round(insights.scoreWeights.novelty * 100),
+        novelty: noveltyCounted ? Math.round(insights.scoreWeights.novelty * 100) : null,
         rating: Math.round(insights.scoreWeights.rating * 100),
       }
     : null
@@ -615,7 +627,7 @@ export function MovieInsights({ insights, mediaType = 'movie', onOpenMedia, onRe
   // one-line summary in the header, and as meters in the body. Three `h4`
   // percentages in three padded cards used to cost 154px of page to say what
   // fits in the header of a collapsed panel.
-  const scoreMeters: ScoreMeter[] = [
+  const allScoreMeters: ScoreMeter[] = [
     {
       id: 'taste',
       icon: <TrendingUpIcon sx={{ fontSize: 16 }} />,
@@ -642,7 +654,9 @@ export function MovieInsights({ insights, mediaType = 'movie', onOpenMedia, onRe
       // worth saying when there is one.
       caption:
         [
-          weightPct ? t('mediaDetail.insights.weightShare', { pct: weightPct.novelty }) : null,
+          weightPct?.novelty != null
+            ? t('mediaDetail.insights.weightShare', { pct: weightPct.novelty })
+            : null,
           noveltyBand
             ? t('mediaDetail.insights.scaleRange', {
                 min: Math.round(noveltyBand.min * 100),
@@ -668,6 +682,7 @@ export function MovieInsights({ insights, mediaType = 'movie', onOpenMedia, onRe
       note: qualityNote,
     },
   ]
+  const scoreMeters = allScoreMeters.filter((meter) => meter.id !== 'discovery' || noveltyCounted)
 
   const formatScore = (value: number | null) =>
     value != null ? `${Math.round(value * 100)}%` : t('mediaDetail.insights.na')

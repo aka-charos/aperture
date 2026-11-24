@@ -4,6 +4,7 @@ import {
   buildGenreFamiliarity,
   calculateGenreNoveltyScore,
   summarizeScoreComponents,
+  INFLUENCE_TOP_COUNT,
   NOVELTY_SWEET_SPOT,
   NOVELTY_PEAK,
   NOVELTY_FAMILIAR_FLOOR,
@@ -563,4 +564,74 @@ test('correcting weights cannot push the blended score out of [0,1]', () => {
     const score = calculateBaseScore(value, value, value, corrected)
     assert.ok(score >= -1e-12 && score <= 1 + 1e-12, `${value} produced ${score}`)
   }
+})
+
+test('influenceAtTop reads only the best final scores, as shares of the terms', () => {
+  // 300 contenders: similarity varies across the whole pool but is flat among
+  // the 200 best, where only rating separates them. The pool figure credits
+  // similarity; the top figure must credit rating alone.
+  const candidates = Array.from({ length: 300 }, (_, i) => {
+    const top = i < INFLUENCE_TOP_COUNT
+    return scored(top ? 0.9 : i / 1000, 0.5, top ? (i % 10) / 10 : 0.5, top ? 1 - i / 1000 : 0)
+  })
+  const report = summarizeScoreComponents(candidates, {
+    similarityWeight: 0.6,
+    noveltyWeight: 0.2,
+    ratingWeight: 0.2,
+  })
+
+  assert.equal(report.influenceAtTop.count, INFLUENCE_TOP_COUNT)
+  assert.ok(report.influence.similarity > 0, 'the pool sees similarity vary')
+  assert.equal(report.influenceAtTop.similarity, 0)
+  assert.equal(report.influenceAtTop.novelty, 0)
+  assert.equal(report.influenceAtTop.adjustments, 0)
+  assert.ok(Math.abs(report.influenceAtTop.rating - 1) < 1e-12)
+})
+
+test('influenceAtTop weights each term by its share and sums to one', () => {
+  // Equal spread in all three, novelty at zero weight: it carries nothing,
+  // and similarity at three times rating's weight carries three times its share.
+  const candidates = Array.from({ length: 50 }, (_, i) => scored(i / 50, i / 50, i / 50, 1 - i / 50))
+  const report = summarizeScoreComponents(candidates, {
+    similarityWeight: 0.6,
+    noveltyWeight: 0,
+    ratingWeight: 0.2,
+  })
+  const { similarity, novelty, rating, adjustments, count } = report.influenceAtTop
+  assert.equal(count, 50)
+  assert.equal(novelty, 0)
+  assert.equal(adjustments, 0)
+  assert.ok(Math.abs(similarity + novelty + rating + adjustments - 1) < 1e-12)
+  assert.ok(Math.abs(similarity - 0.75) < 1e-12)
+
+  // Nothing varies: no share is invented.
+  const flat = summarizeScoreComponents([scored(0.5, 0.5, 0.5, 0.5)], {
+    similarityWeight: 0.6,
+    noveltyWeight: 0.2,
+    ratingWeight: 0.2,
+  })
+  assert.deepEqual(flat.influenceAtTop, {
+    count: 1,
+    similarity: 0,
+    novelty: 0,
+    rating: 0,
+    adjustments: 0,
+  })
+})
+
+test('influenceAtTop counts what moved a title after the blend', () => {
+  // The blend is flat; only the preference nudge and author lift separate the
+  // contenders, so they carry all of it. Leaving them out would hand their
+  // share to the three blend terms.
+  const candidates = Array.from({ length: 40 }, (_, i) => ({
+    ...scored(0.5, 0.5, 0.5, 0.5 + i / 100),
+    baseScore: 0.5,
+  }))
+  const report = summarizeScoreComponents(candidates, {
+    similarityWeight: 0.6,
+    noveltyWeight: 0.2,
+    ratingWeight: 0.2,
+  })
+  assert.equal(report.influenceAtTop.similarity, 0)
+  assert.ok(Math.abs(report.influenceAtTop.adjustments - 1) < 1e-12)
 })

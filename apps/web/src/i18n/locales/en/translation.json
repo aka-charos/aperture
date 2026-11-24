@@ -1726,6 +1726,7 @@
       "na": "N/A",
       "blendedScore": "These blend to",
       "blendedScoreWeighted": "At {{similarity}}% / {{novelty}}% / {{rating}}%, these blend to",
+      "blendedScoreWeightedNoNovelty": "At {{similarity}}% / {{rating}}%, these blend to",
       "preferenceLift": "and your franchise and genre preferences add",
       "preferenceDrop": "and your franchise and genre preferences take off",
       "authorLiftMovie": "and a director whose films you keep watching adds",

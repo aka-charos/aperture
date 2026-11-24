@@ -82,6 +82,27 @@ export function clip(text: string | null | undefined, limit: number): string | n
   return `${body.replace(/[\s,;:]+$/, '')}…`
 }
 
+/**
+ * A pick's novelty as the explanation may describe it: null when the run gave
+ * novelty no weight, because then the score never read it and telling the
+ * writer "expands taste" invites a reason the ranking did not use (movies run
+ * with novelty off since F-205). A run that recorded no weight (older than
+ * `0147`) keeps the old behaviour: absent is not zero.
+ */
+export function noveltyForExplanation(
+  novelty: number,
+  noveltyWeight: number | null | undefined
+): number | null {
+  if (noveltyWeight == null) return novelty
+  return noveltyWeight > 0 ? novelty : null
+}
+
+/** The prompt's "Novelty: …" entry, or nothing when novelty did not count. */
+export function noveltyPromptEntry(novelty: number | null): string {
+  if (novelty == null) return ''
+  return `Novelty: ${novelty > 0.5 ? 'expands taste' : 'familiar'} | `
+}
+
 // ============================================================================
 // Reserved-slot picks: saying why the pick is there, and not saying why it isn't
 // ============================================================================

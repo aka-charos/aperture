@@ -117,7 +117,7 @@ import type { User, Candidate, PipelineConfig } from '../types.js'
 import { eraAffinityFor, loadEraAffinities, summarizeEraAffinities } from '../eraAffinity.js'
 import { judgeRunEvidence } from '../judgeEvidence.js'
 import { findNearestSharedTitles, storedSharedFields } from '../twinNearShared.js'
-import { ownStandingAt } from '../shared/explanationPrompt.js'
+import { noveltyForExplanation, ownStandingAt } from '../shared/explanationPrompt.js'
 
 const logger = createChildLogger('recommender')
 
@@ -732,7 +732,9 @@ export async function generateRecommendationsForUser(
     // controls influence if the terms it weighs have comparable spread, and
     // nothing verified that -- which is how a novelty term whose entire range
     // was three discrete values came to outweigh similarity while carrying half
-    // its configured weight. `influence` is the number to read.
+    // its configured weight. `influenceAtTop` is the number to read: it asks
+    // among the contenders, where `influence` (the whole pool) reads on target
+    // while the top is decided differently (F-205).
     logger.info(
       {
         userId: user.id,
@@ -1059,7 +1061,9 @@ export async function generateRecommendationsForUser(
           overview: movieOverviews.get(s.movieId) || null,
           similarity: s.similarity,
           normalizedSimilarity: s.normalizedSimilarity,
-          novelty: s.novelty,
+          // Null when this run gave novelty no weight: the writer must not
+          // credit a term the score never read.
+          novelty: noveltyForExplanation(s.novelty, blendWeights.noveltyWeight),
           ratingScore: s.ratingScore,
           // Non-null only for reserved interest slots, so the explanation
           // credits what actually put the film here instead of inventing a

@@ -7,7 +7,7 @@
 
 import { createChildLogger } from './logger.js'
 import { query, queryOne } from './db.js'
-import { getRecommendationConfig } from './recommendationConfig.js'
+import { defaultMediaTypeConfig, getRecommendationConfig } from './recommendationConfig.js'
 import type { PipelineConfig } from '../recommender/types.js'
 import { DEFAULT_AUTHOR_WEIGHT } from '../recommender/shared/authorAffinity.js'
 // Pure leaf module, safe to import statically -- these are the same cut points
@@ -41,7 +41,10 @@ export interface UserAlgorithmSettings {
 }
 
 /**
- * Default weights (matches admin defaults)
+ * normalizeWeights' last resort, for a weight missing from both the viewer and
+ * the admin config, or all four at zero. Not the admin defaults: those differ
+ * per media type (defaultMediaTypeConfig; movie novelty is 0, F-205), and the
+ * admin-config fallback below reads them from there.
  */
 const DEFAULT_WEIGHTS: UserAlgorithmWeights = {
   similarityWeight: 0.4,
@@ -49,6 +52,17 @@ const DEFAULT_WEIGHTS: UserAlgorithmWeights = {
   ratingWeight: 0.2,
   diversityWeight: 0.2,
   recentWatchLimit: 50,
+}
+
+/** One media type's admin blend defaults, for a config read that threw. */
+function defaultBlendWeights(mediaType: 'movie' | 'series') {
+  const defaults = defaultMediaTypeConfig(mediaType)
+  return {
+    similarityWeight: defaults.similarityWeight,
+    noveltyWeight: defaults.noveltyWeight,
+    ratingWeight: defaults.ratingWeight,
+    diversityWeight: defaults.diversityWeight,
+  }
 }
 
 /**
@@ -204,6 +218,7 @@ export async function getEffectiveAlgorithmConfig(
       eraWeight: 0,
       authorWeight: DEFAULT_AUTHOR_WEIGHT,
       ...DEFAULT_WEIGHTS,
+      ...defaultBlendWeights(mediaType),
     }
   }
 
@@ -294,7 +309,7 @@ export async function getAdminDefaultConfig(mediaType: 'movie' | 'series'): Prom
       recentWatchLimit: config.recentWatchLimit,
     }
   } catch {
-    return DEFAULT_WEIGHTS
+    return { ...DEFAULT_WEIGHTS, ...defaultBlendWeights(mediaType) }
   }
 }
 

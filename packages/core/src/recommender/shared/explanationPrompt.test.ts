@@ -12,6 +12,8 @@ import assert from 'node:assert/strict'
 
 import {
   clip,
+  noveltyForExplanation,
+  noveltyPromptEntry,
   PICK_PLOT_CHARS,
   EVIDENCE_PLOT_CHARS,
   buildEvidenceRules,
@@ -126,5 +128,26 @@ describe('the author line', () => {
   test('is absent without a tie or without a title that resolves', () => {
     assert.equal(formatAuthorLine(undefined, titles, MOVIE_NOUNS, 'director'), null)
     assert.equal(formatAuthorLine([{ name: 'X', titleIds: ['zz'], liked: 1 }], titles, MOVIE_NOUNS, 'director'), null)
+  })
+})
+
+describe('novelty in the explanation', () => {
+  test('a run that gave novelty no weight hands the writer none', () => {
+    // Movies run with novelty off (F-205): "expands taste" would be a reason
+    // the score never read.
+    assert.equal(noveltyForExplanation(0.9, 0), null)
+    assert.equal(noveltyPromptEntry(noveltyForExplanation(0.9, 0)), '')
+  })
+
+  test('a weighted run keeps the score and the entry', () => {
+    assert.equal(noveltyForExplanation(0.9, 0.12), 0.9)
+    assert.equal(noveltyPromptEntry(0.9), 'Novelty: expands taste | ')
+    assert.equal(noveltyPromptEntry(0.2), 'Novelty: familiar | ')
+  })
+
+  test('a run that recorded no weight keeps the old behaviour', () => {
+    // Absent is not zero: runs older than 0147 stored no weights.
+    assert.equal(noveltyForExplanation(0.4, null), 0.4)
+    assert.equal(noveltyForExplanation(0.4, undefined), 0.4)
   })
 })

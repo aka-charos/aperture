@@ -152,7 +152,7 @@ export const updateRecommendationConfigSchema = {
       selectedCount: { type: 'integer' as const, minimum: 1, maximum: 100, description: 'Number of recommendations to select', example: 20 },
       recentWatchLimit: { type: 'integer' as const, minimum: 1, description: 'Number of recent watches to consider for similarity', example: 50 },
       similarityWeight: { type: 'number' as const, minimum: 0, maximum: 1, description: 'Weight for semantic similarity to watched content (0-1)', example: 0.4 },
-      noveltyWeight: { type: 'number' as const, minimum: 0, maximum: 1, description: 'Weight for content novelty/freshness (0-1)', example: 0.2 },
+      noveltyWeight: { type: 'number' as const, minimum: 0, maximum: 1, description: 'Weight for genre novelty: titles in genres the viewer watches less often (0-1). 0 disables it, the movie default', example: 0 },
       ratingWeight: { type: 'number' as const, minimum: 0, maximum: 1, description: 'Weight for critic/community ratings (0-1)', example: 0.2 },
       diversityWeight: { type: 'number' as const, minimum: 0, maximum: 1, description: 'Weight for genre diversity in results (0-1)', example: 0.2 },
       newCandidateThreshold: { type: 'integer' as const, minimum: 1, description: 'Newly-available titles required before the activity gate treats the catalogue as changed', example: 12 },

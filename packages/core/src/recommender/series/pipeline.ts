@@ -61,7 +61,7 @@ import { storeSeriesEvidence, getSeriesOverviews } from './storage.js'
 import { judgeRunEvidence } from '../judgeEvidence.js'
 import { loadInterestMatchIndex } from '../interestMatches.js'
 import { findNearestSharedTitles, storedSharedFields } from '../twinNearShared.js'
-import { ownStandingAt } from '../shared/explanationPrompt.js'
+import { noveltyForExplanation, ownStandingAt } from '../shared/explanationPrompt.js'
 import { twinMatchExtras, type StoredTwinPick } from '../storage.js'
 import { getSeriesEmbeddings } from './embeddings.js'
 import {
@@ -1432,7 +1432,8 @@ export async function generateSeriesRecommendationsForUser(
     )
 
     // What each scoring term actually contributed to the ordering -- see the
-    // matching block in movies/pipeline.ts. `influence` is the number to read.
+    // matching block in movies/pipeline.ts. `influenceAtTop` is the number to
+    // read.
     logger.info(
       {
         userId: user.id,
@@ -1729,7 +1730,9 @@ export async function generateSeriesRecommendationsForUser(
           status: s.status,
           similarity: s.similarity,
           normalizedSimilarity: s.normalizedSimilarity,
-          novelty: s.novelty,
+          // Null when this run gave novelty no weight: the writer must not
+          // credit a term the score never read.
+          novelty: noveltyForExplanation(s.novelty, blendWeights.noveltyWeight),
           ratingScore: s.ratingScore,
           // Non-null only for reserved interest slots, so the explanation
           // credits what actually put the show here instead of inventing a

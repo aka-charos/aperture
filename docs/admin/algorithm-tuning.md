@@ -8,12 +8,12 @@ Admin console → **Recommendations** → **Algorithm & weights** (`/admin/recom
 
 ## Weights
 
-Four factors, defaults **40 / 20 / 20 / 20** for both media types:
+Four factors, defaults **40 / 0 / 20 / 20** for movies and **40 / 20 / 20 / 20** for series:
 
 | Weight | What it scales |
 |--------|----------------|
 | **Similarity** | Closeness to the user's taste profile |
-| **Genre Discovery** (novelty) | Reward for less-watched genres around a familiar anchor |
+| **Genre Discovery** (novelty) | Reward for less-watched genres around a familiar anchor. **Off by default for movies (0)**: among the films competing for the list it carried far more weight than its slider showed, and movie lists predicted what viewers watched next better without it. Series keep it: in the same test their lists did slightly worse without it, though on too few viewers to settle the question |
 | **Rating** | The unified quality rating: the refreshed IMDb rating, plus Metacritic and Rotten Tomatoes for movies (audience 60 / critics 40); series use IMDb alone |
 | **Diversity** | Variety across the final selection (applied at selection, via MMR, never to the score) |
 

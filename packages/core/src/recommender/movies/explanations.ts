@@ -47,6 +47,7 @@ import {
   PICK_PLOT_CHARS,
   buildAnalysisRules,
   clip,
+  noveltyPromptEntry,
 } from '../shared/explanationPrompt.js'
 import {
   formatAnalysisGrounding,
@@ -91,7 +92,8 @@ export interface MovieForExplanation {
    * printed for the entire list.
    */
   normalizedSimilarity: number
-  novelty: number
+  /** Null when the run gave novelty no weight (noveltyForExplanation). */
+  novelty: number | null
   ratingScore: number
   /**
    * Set when this pick came from a reserved custom-interest slot rather than
@@ -571,7 +573,7 @@ function renderMovieBlock(m: MovieWithEvidence, titleContext: Map<string, TitleC
 
   return `"${m.title}" (${m.year || 'N/A'})
    Genres: ${m.genres.join(', ')}${directors}${keywords}${author}
-   Novelty: ${m.novelty > 0.5 ? 'expands taste' : 'familiar'} | Rating: ${m.ratingScore > 0.7 ? 'highly acclaimed' : m.ratingScore > 0.5 ? 'well received' : 'mixed'}${slotLines}
+   ${noveltyPromptEntry(m.novelty)}Rating: ${m.ratingScore > 0.7 ? 'highly acclaimed' : m.ratingScore > 0.5 ? 'well received' : 'mixed'}${slotLines}
    Plot: ${clip(m.overview, PICK_PLOT_CHARS) ?? 'No overview available'}${analysisLines}
 ${evidenceHeading(m, MOVIE_NOUNS, evidenceSupportsCause(m.evidence))}
 ${evidenceStr}`
@@ -718,7 +720,7 @@ function generateFallbackExplanation(movie: MovieWithEvidence): string {
     reasons.push('aligns with your taste')
   }
 
-  if (movie.novelty > 0.5) {
+  if (movie.novelty != null && movie.novelty > 0.5) {
     reasons.push('introduces some fresh genres you might enjoy exploring')
   }
 
