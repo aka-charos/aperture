@@ -99,11 +99,11 @@ The small **ⓘ** between the title and your star rating opens the title's files
 
 | Field | Notes |
 |-------|-------|
-| **Folder** | Admins only: the folder the file sits in (for a series, the show's folder), with a button that copies it. The file name isn't copied |
+| **Folder** | Admins only: the folder the file sits in (for a series, the show's folder), with a button that copies it; a film's file name is shown under it but isn't copied. Shown even when the media server can't be reached, from the last library sync |
 | **Size** | The file's size; for a series, all its episode files added up, with how many there are |
 | **Container** | MKV, MP4 and so on; for a series, how many episode files use each |
-| **Versions** | A film with more than one file lists each one |
-| **Subtitles** | Every subtitle language, marked when it is forced or a separate file; for a series, how many episodes carry it when not all do |
+| **Versions** | A film with more than one file lists each one, each with its own folder when they're kept in different folders |
+| **Subtitles** | Every subtitle language, marked when it is forced or a separate file (or in how many files it is a separate one); for a series, how many episodes carry it when not all do |
 
 ---
 

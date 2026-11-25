@@ -2,8 +2,9 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { formatFileSize, subtitleLanguageName } from './fileInfo'
 
-test('sizes step by 1024, one decimal from gigabytes up', () => {
-  assert.equal(formatFileSize(500, 'en'), '500 byte')
+test('sizes step by 1024, one decimal from gigabytes up, never in bytes', () => {
+  assert.equal(formatFileSize(500, 'en'), '0.5 kB')
+  assert.equal(formatFileSize(20 * 1024, 'en'), '20 kB')
   assert.equal(formatFileSize(1536 * 1024, 'en'), '2 MB')
   assert.equal(formatFileSize(4.25 * 1024 ** 3, 'en'), '4.3 GB')
   assert.equal(formatFileSize(2 * 1024 ** 4, 'en'), '2 TB')

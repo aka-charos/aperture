@@ -48,7 +48,7 @@ test('a source without streams reads the item’s; no sources is no file; zero s
 })
 
 test('one language is one code however a file tags it; a free-text tag is only a label', () => {
-  const tags = ['en', 'ENG', 'English', 'gre', 'ell', 'Greek', 'el']
+  const tags = ['en', 'ENG', 'English', 'en-US', 'gre', 'ell', 'Greek', 'el', 'el_GR']
   const [file] = mediaFilesOf({
     MediaSources: [
       {
@@ -63,7 +63,7 @@ test('one language is one code however a file tags it; a free-text tag is only a
   })
   assert.deepEqual(
     file.subtitles.map((s) => s.language ?? `label:${s.label ?? ''}`),
-    ['en', 'en', 'en', 'el', 'el', 'el', 'el', 'label:Director commentary', 'label:', 'tlh']
+    ['en', 'en', 'en', 'en', 'el', 'el', 'el', 'el', 'el', 'label:Director commentary', 'label:', 'tlh']
   )
   const summary = summarizeMediaFiles([file])
   assert.deepEqual(
@@ -76,6 +76,15 @@ test('one language is one code however a file tags it; a free-text tag is only a
       [null, 1],
     ]
   )
+})
+
+test('a language is separate in a file only by a separate track; a mix is counted, not called external', () => {
+  const summary = summarizeMediaFiles([
+    { subtitles: [{ language: 'en', external: true, forced: false }, { language: 'en', external: true, forced: false }] },
+    { subtitles: [{ language: 'en', external: false, forced: false }] },
+    { subtitles: [{ language: 'en', external: false, forced: false }, { language: 'en', external: true, forced: false }] },
+  ])
+  assert.deepEqual(summary.subtitles, [{ language: 'en', forced: false, files: 3, externalFiles: 2 }])
 })
 
 test('folder and file name split on either separator', () => {
@@ -117,9 +126,9 @@ test('a summary counts a language once per file, keeps forced apart, and the tot
       { name: 'mp4', files: 1 },
     ],
     subtitles: [
-      { language: 'eng', forced: false, external: false, files: 2 },
-      { language: 'eng', forced: true, external: false, files: 1 },
-      { language: 'gre', forced: false, external: true, files: 1 },
+      { language: 'eng', forced: false, files: 2, externalFiles: 0 },
+      { language: 'eng', forced: true, files: 1, externalFiles: 0 },
+      { language: 'gre', forced: false, files: 1, externalFiles: 1 },
     ],
   })
   assert.equal(summarizeMediaFiles([{ subtitles: [] }]).totalSize, undefined)

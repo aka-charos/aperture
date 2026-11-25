@@ -59,8 +59,18 @@ export function registerFilesHandler(fastify: FastifyInstance) {
           })
         )
       } catch (err) {
+        // Still an answer: what the sync stored about where it lives, flagged
+        // so the popover says the server could not be read.
         request.log.warn({ err, seriesId: id }, 'Media server file read failed')
-        return reply.status(502).send({ error: 'The media server did not answer' })
+        return reply.send(
+          mediaFileInfoPayload({
+            mediaType: 'series',
+            files: [],
+            isAdmin: request.user!.isAdmin,
+            storedPath: row.path,
+            unreachable: true,
+          })
+        )
       }
     }
   )

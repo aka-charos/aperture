@@ -76,11 +76,15 @@ const CANONICAL = new Map<string, string>(
  * The one code a tag stands for, or null when it names no language this can
  * vouch for: a known code or English name → its two-letter code; any other
  * two- or three-letter code as sent; anything else (a free-text tag) → null,
- * left to the track's label.
+ * left to the track's label. A region or script (`en-US`, `pt_BR`,
+ * `zh-Hans`) is dropped: the list names languages, and `en-US` beside `en`
+ * would list English twice.
  */
 export function canonicalLanguage(tag: string): string | null {
   const key = tag.trim().toLowerCase()
   const known = CANONICAL.get(key)
   if (known) return known
-  return /^[a-z]{2,3}$/.test(key) ? key : null
+  const primary = /^([a-z]{2,3})(?:[-_][a-z0-9]{2,8})*$/.exec(key)?.[1]
+  if (!primary) return null
+  return CANONICAL.get(primary) ?? primary
 }

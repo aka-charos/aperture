@@ -4,6 +4,7 @@
  */
 import type { JellyfinProviderBase } from './base.js'
 import { readJellyfinItem } from './itemUpdates.js'
+import { MediaServerHttpError } from '../httpError.js'
 import { mediaFilesOf, type MediaFile, type RawMediaItem } from '../mediaFiles.js'
 import { readSeriesMediaFiles } from '../mediaFilesRead.js'
 
@@ -15,8 +16,15 @@ export async function getItemMediaFiles(
   itemId: string
 ): Promise<MediaFile[]> {
   // A by-id read needs a user on Jellyfin; the single item carries every field.
-  const item = await readJellyfinItem<RawMediaItem>(provider, apiKey, itemId)
-  return mediaFilesOf(item)
+  try {
+    const item = await readJellyfinItem<RawMediaItem>(provider, apiKey, itemId)
+    return mediaFilesOf(item)
+  } catch (err) {
+    // The server answered that it has no such item: no file, as Emby's empty
+    // `Ids` listing says. Anything else is a failed read.
+    if (err instanceof MediaServerHttpError && (err.status === 404 || err.status === 400)) return []
+    throw err
+  }
 }
 
 export async function getSeriesMediaFiles(

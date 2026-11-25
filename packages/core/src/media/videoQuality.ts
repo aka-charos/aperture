@@ -5,15 +5,10 @@
  * item request includes Fields=MediaSources, with the same Type/Codec/Width/Height shape.
  */
 
-export interface VideoQualitySource {
-  Container?: string
-  MediaStreams?: Array<{
-    Type: string // Video, Audio, Subtitle
-    Codec?: string
-    Width?: number
-    Height?: number
-  }>
-}
+import type { RawMediaSource } from './mediaFiles.js'
+
+/** The part of a source this reads; the shape is `mediaFiles.ts`'s, shared with the file popover. */
+export type VideoQualitySource = Pick<RawMediaSource, 'Container' | 'MediaStreams'>
 
 export function mapVideoQuality(primarySource: VideoQualitySource | undefined) {
   const videoStream = primarySource?.MediaStreams?.find((s) => s.Type === 'Video')

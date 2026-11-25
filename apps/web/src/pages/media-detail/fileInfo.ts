@@ -10,12 +10,15 @@ export interface SubtitleLanguage {
   language?: string
   label?: string
   forced: boolean
-  external: boolean
   files: number
+  /** How many of those carry it as a separate file. */
+  externalFiles: number
 }
 
 export interface MediaFileInfo {
   folder?: string
+  fileName?: string
+  unreachable?: true
   summary: {
     files: number
     totalSize?: number
@@ -23,18 +26,19 @@ export interface MediaFileInfo {
     containers: Array<{ name: string; files: number }>
     subtitles: SubtitleLanguage[]
   }
-  versions?: Array<{ name?: string; container?: string; size?: number }>
+  versions?: Array<{ name?: string; folder?: string; container?: string; size?: number }>
 }
 
-const UNITS = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const
+const UNITS = ['kilobyte', 'megabyte', 'gigabyte', 'terabyte'] as const
 
 /**
  * A size the way a file manager shows it: steps of 1024, one decimal from
  * gigabytes up (a 4.2 GB file and a 4.7 GB one are different discs), whole
- * numbers below.
+ * numbers below. Never in bytes: Intl spells that unit as a word ("500
+ * byte"), so anything under a kilobyte is a fraction of one.
  */
 export function formatFileSize(bytes: number, locale: string): string {
-  let value = bytes
+  let value = bytes / 1024
   let unit = 0
   while (value >= 1024 && unit < UNITS.length - 1) {
     value /= 1024
@@ -44,7 +48,7 @@ export function formatFileSize(bytes: number, locale: string): string {
     style: 'unit',
     unit: UNITS[unit],
     unitDisplay: 'short',
-    maximumFractionDigits: unit >= 3 ? 1 : 0,
+    maximumFractionDigits: unit >= 2 || value < 1 ? 1 : 0,
   }
   try {
     return new Intl.NumberFormat(locale, options).format(value)

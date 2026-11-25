@@ -14,8 +14,10 @@ import { canonicalLanguage } from './languageCodes.js'
 
 /** One stream as both servers send it inside `MediaSources[].MediaStreams`. */
 export interface RawMediaStream {
-  Type?: string
+  Type?: string // Video, Audio, Subtitle
   Codec?: string
+  Width?: number
+  Height?: number
   Language?: string
   /** Emby only: the language spelled out ("English"). */
   DisplayLanguage?: string
@@ -136,10 +138,10 @@ export interface SubtitleLanguage {
   language?: string
   label?: string
   forced: boolean
-  /** Any copy of it is a separate file beside the video. */
-  external: boolean
   /** How many of the files carry it. */
   files: number
+  /** How many of those carry it as a separate file beside the video. */
+  externalFiles: number
 }
 
 export interface MediaFilesSummary {
@@ -171,20 +173,25 @@ export function summarizeMediaFiles(files: MediaFile[]): MediaFilesSummary {
     if (file.container) containers.set(file.container, (containers.get(file.container) ?? 0) + 1)
 
     const seenHere = new Set<string>()
+    const externalHere = new Set<string>()
     for (const track of file.subtitles) {
       const key = `${track.language ?? `?${track.label ?? ''}`}|${track.forced ? 'forced' : ''}`
       const entry = subtitles.get(key) ?? {
         ...(track.language ? { language: track.language } : {}),
         ...(track.label ? { label: track.label } : {}),
         forced: track.forced,
-        external: false,
         files: 0,
+        externalFiles: 0,
       }
-      if (track.external) entry.external = true
       if (!entry.label && track.label) entry.label = track.label
       if (!seenHere.has(key)) {
         entry.files++
         seenHere.add(key)
+      }
+      // A file counts as separate once, by any separate track of the language.
+      if (track.external && !externalHere.has(key)) {
+        entry.externalFiles++
+        externalHere.add(key)
       }
       subtitles.set(key, entry)
     }

@@ -1833,6 +1833,8 @@
       "unknownLanguage": "Unknown language",
       "forced": "forced",
       "external": "separate file",
+      "externalIn_one": "separate file in {{count}}",
+      "externalIn_other": "separate file in {{count}}",
       "inFiles": "in {{count}} of {{total}}",
       "loading": "Reading the media server…",
       "failed": "The media server did not answer.",
