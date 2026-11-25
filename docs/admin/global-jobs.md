@@ -34,7 +34,7 @@ The ratings job runs deliberately ahead of the recommendation run, so a regenera
 
 | Job | Default schedule | What it does |
 |-----|------------------|--------------|
-| `rebuild-taste-profiles` | manual | Rebuild every user's profile, clusters, and detected preferences — deliberately manual: each profile carries its own refresh interval, this exists for the one-off sweep after an algorithm or embedding-model change |
+| `rebuild-taste-profiles` | manual | Rebuild every user's profile and detected preferences — deliberately manual: each profile carries its own refresh interval, this exists for the one-off sweep after an algorithm or embedding-model change |
 | `refresh-embedding-centering` | manual | Recompute the library mean and re-centre every vector — normally automatic at the end of each embedding job; reach for it to repair a populated-but-wrong column, and run `rebuild-taste-profiles` after |
 | `refresh-recommendation-explanations` | manual | Rewrite explanations for the newest completed run **without re-scoring** — use after changing the Text Generation model, to apply [decision model](decision-model.md) verdicts, or to repair generic fallbacks; cancellable |
 | `check-recommendation-explanations` | manual | Ask the decision model four questions about each current explanation (context title claimed as the reason, unsupported link, invented fact, spoiler). Stores the answers for the Decision model card and changes nothing viewers see |

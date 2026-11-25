@@ -21,6 +21,7 @@ import { getEpisodeEmbeddingsEnabled } from '../../settings/systemSettings.js'
 // One version for both media types: a builder change invalidates whichever
 // texts it touched, and two counters would drift.
 import { CANONICAL_TEXT_VERSION, PLOT_CHARS } from '../movies/embeddings.js'
+import { parseVectorText } from '../../lib/vectorText.js'
 
 const logger = createChildLogger('embeddings-series')
 
@@ -875,9 +876,13 @@ export async function getSeriesEmbeddings(seriesIds: string[]): Promise<Map<stri
     [seriesIds, modelName]
   )
 
+  let unreadable = 0
   for (const row of result.rows) {
-    byId.set(row.series_id, row.embedding.replace(/[[\]]/g, '').split(',').map(Number))
+    const vector = parseVectorText(row.embedding)
+    if (vector) byId.set(row.series_id, vector)
+    else unreadable++
   }
+  if (unreadable > 0) logger.warn({ unreadable }, 'Skipped series embeddings whose stored text is not a usable vector')
 
   return byId
 }
@@ -896,8 +901,7 @@ export async function getSeriesEmbedding(seriesId: string): Promise<number[] | n
     return null
   }
 
-  const vectorStr = result.embedding.replace(/[[\]]/g, '')
-  return vectorStr.split(',').map(Number)
+  return parseVectorText(result.embedding)
 }
 
 /**
@@ -917,8 +921,7 @@ export async function getEpisodeEmbedding(episodeId: string): Promise<number[] |
     return null
   }
 
-  const vectorStr = result.embedding.replace(/[[\]]/g, '')
-  return vectorStr.split(',').map(Number)
+  return parseVectorText(result.embedding)
 }
 
 /**
@@ -939,8 +942,16 @@ export async function getSeriesEpisodeEmbeddings(
     [seriesId, modelName]
   )
 
-  return result.rows.map((row) => ({
-    episodeId: row.episode_id,
-    embedding: row.embedding.replace(/[[\]]/g, '').split(',').map(Number),
-  }))
+  const episodes: Array<{ episodeId: string; embedding: number[] }> = []
+  for (const row of result.rows) {
+    const embedding = parseVectorText(row.embedding)
+    if (embedding) episodes.push({ episodeId: row.episode_id, embedding })
+  }
+  if (episodes.length < result.rows.length) {
+    logger.warn(
+      { seriesId, unreadable: result.rows.length - episodes.length },
+      'Skipped episode embeddings whose stored text is not a usable vector'
+    )
+  }
+  return episodes
 }

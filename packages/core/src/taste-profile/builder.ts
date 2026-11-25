@@ -30,15 +30,11 @@ import {
   titlesPlayedAfter,
 } from './favoriteStanding.js'
 import {
-  chooseK,
-  clusterTasteEmbeddings,
-  l2Normalize,
-  MAX_CLUSTERING_INPUT_ITEMS,
-  MIN_MARGINAL_DISPERSION_REDUCTION,
+  measureTasteDispersion,
+  weightedMeanEmbedding,
   type WeightedEmbeddingItem,
-  type ClusterCentroid,
-  type ClusterAttempt,
-} from './clustering.js'
+} from './tasteCentroid.js'
+import { parseVectorText } from '../lib/vectorText.js'
 
 const logger = createChildLogger('taste-profile-builder')
 
@@ -46,20 +42,34 @@ const logger = createChildLogger('taste-profile-builder')
 // Main Build Function
 // ============================================================================
 
+/** One taste build: the profile vector and what is stored beside it. */
+export interface TasteProfileBuild {
+  /** The taste centroid (tasteCentroid.ts weightedMeanEmbedding). */
+  profile: number[]
+  /** Titles that reached the centroid: weight above 0 and an embedding. */
+  itemCount: number
+  /** Stored dispersion score in [0,1] (measureTasteDispersion). */
+  dispersion: number
+  rawDispersion: number
+}
+
 /**
- * Build a taste profile embedding from watch history
+ * Build a viewer's taste from watch history: one engagement-weighted centroid,
+ * plus the dispersion score measured over the same items. The profile and the
+ * `user_taste_clusters` row are both written from one build (taste-profile/
+ * index.ts), so the history and embeddings are read once.
  */
 export async function buildTasteProfile(
   userId: string,
   mediaType: MediaType,
   /**
    * Which embedding space to build in. Passed in rather than decided here so
-   * one decision covers the profile and its clusters -- they are compared
-   * against each other downstream, and a build that mixed them would be the
-   * mixed-space bug inside a single user's profile.
+   * one decision covers the profile and the row stored beside it -- they are
+   * compared against the same column downstream, and a build that mixed them
+   * would be the mixed-space bug inside a single user's profile.
    */
   space: EmbeddingSpace = 'raw'
-): Promise<number[] | null> {
+): Promise<TasteProfileBuild | null> {
   logger.info({ userId, mediaType }, 'Building taste profile')
 
   // Get watch history with engagement data
@@ -80,7 +90,7 @@ export async function buildTasteProfile(
 
   // Calculate engagement weights. Zero-weight items are dropped outright -- a
   // disliked title must not reach the average, and the total-weight-of-zero
-  // guard in buildWeightedAverageEmbedding is a guard, not a filter.
+  // guard in weightedMeanEmbedding is a guard, not a filter.
   const weightedItems = watchedItems
     .map((item) => ({
       ...item,
@@ -88,7 +98,9 @@ export async function buildTasteProfile(
     }))
     .filter((item) => item.weight > 0)
 
-  // Sort by weight to prioritize most engaging content
+  // Heaviest first: the dispersion sample is a prefix, and float addition is
+  // not associative, so this order fixes the centroid's last bits.
+  // (Array.prototype.sort is stable, so ties keep the query's order.)
   weightedItems.sort((a, b) => b.weight - a.weight)
 
   // Log top weighted items for debugging
@@ -105,172 +117,36 @@ export async function buildTasteProfile(
     space
   )
 
-  if (embeddings.size === 0) {
+  const items: WeightedEmbeddingItem[] = weightedItems
+    .filter((item) => embeddings.has(item.id))
+    .map((item) => ({ id: item.id, weight: item.weight, embedding: embeddings.get(item.id)! }))
+
+  if (items.length === 0) {
     logger.warn({ userId, mediaType }, 'No embeddings found for watched items')
     return null
   }
 
-  // Build weighted average embedding
-  const profile = buildWeightedAverageEmbedding(weightedItems, embeddings)
-
+  const profile = weightedMeanEmbedding(items)
   if (!profile) {
     logger.warn({ userId, mediaType }, 'Failed to build profile embedding')
     return null
   }
 
+  const { dispersion, rawDispersion } = measureTasteDispersion(items)
+
   logger.info(
-    { userId, mediaType, embeddingDim: profile.length },
+    {
+      userId,
+      mediaType,
+      embeddingDim: profile.length,
+      itemCount: items.length,
+      rawDispersion: Number(rawDispersion.toFixed(4)),
+      dispersion: Number(dispersion.toFixed(4)),
+    },
     'Successfully built taste profile'
   )
 
-  return profile
-}
-
-export interface TasteClusterBuildResult {
-  clusters: ClusterCentroid[]
-  dispersion: number
-}
-
-/**
- * Build 1-3 per-user taste clusters from watch history, in place of the
- * single averaged centroid buildTasteProfile() produces. Independently
- * re-fetches watch history + embeddings via the same private helpers
- * buildTasteProfile() uses (no new SQL) -- deliberately decoupled from
- * buildTasteProfile() rather than threading shared data through both, so
- * clustering has its own isolated failure domain (see the try/catch around
- * its caller in taste-profile/index.ts) and buildTasteProfile()'s existing
- * behavior stays completely untouched.
- */
-export async function buildTasteClusters(
-  userId: string,
-  mediaType: MediaType,
-  // Same space as the profile, from the same decision in index.ts. Clusters
-  // and the single centroid are compared against the same column downstream,
-  // so a mismatch here is the mixed-space bug inside one user.
-  space: EmbeddingSpace = 'raw'
-): Promise<TasteClusterBuildResult | null> {
-  logger.info({ userId, mediaType }, 'Building taste clusters')
-
-  const watchedItems =
-    mediaType === 'movie'
-      ? await getMovieWatchHistory(userId)
-      : await getSeriesWatchHistory(userId)
-
-  if (watchedItems.length === 0) {
-    return null
-  }
-
-  const weightedItems = watchedItems.map((item) => ({
-    ...item,
-    weight: calculateEngagementWeight(item, mediaType),
-  }))
-    // Same reason as buildTasteProfile: a disliked title must not become a
-    // point the clustering can place a centroid on.
-    .filter((item) => item.weight > 0)
-
-  // Sorted by descending weight exactly as buildTasteProfile does above, and
-  // for a second reason here: floating-point addition is not associative, so
-  // summing the weighted embeddings in a different order would change the
-  // result in its last bits. Matching the order is what makes the K=1 result
-  // *bit-identical* to buildTasteProfile's, rather than merely very close.
-  // (Array.prototype.sort is stable, and both paths sort the same rows from
-  // the same query with the same comparator, so ties order identically too.)
-  weightedItems.sort((a, b) => b.weight - a.weight)
-
-  const embeddings = await getItemEmbeddings(
-    weightedItems.map((i) => i.id),
-    mediaType,
-    space
-  )
-
-  if (embeddings.size === 0) {
-    return null
-  }
-
-  const allItems: WeightedEmbeddingItem[] = weightedItems
-    .filter((item) => embeddings.has(item.id))
-    .map((item) => ({ id: item.id, weight: item.weight, embedding: embeddings.get(item.id)! }))
-
-  if (allItems.length === 0) {
-    return null
-  }
-
-  // K-selection and k>1 clustering run on a capped, highest-engagement-weight
-  // subset to bound k-means cost for large watch histories (the queries above
-  // have no LIMIT). allItems is already in descending-weight order, so this is
-  // a plain prefix; the full allItems is what the K=1 path below uses.
-  const cappedItems = allItems.slice(0, MAX_CLUSTERING_INPUT_ITEMS)
-
-  const { k, dispersion, rawDispersion } = chooseK(cappedItems)
-
-  // Collects what each attempted K decided and why, so the constants gating
-  // those decisions can be calibrated from real watch histories instead of the
-  // synthetic fixtures they were set against. See the diagnostics log below.
-  const attempts: ClusterAttempt[] = []
-
-  let clusters =
-    k <= 1
-      ? clusterTasteEmbeddings(allItems, 1, attempts)
-      : clusterTasteEmbeddings(cappedItems, k, attempts)
-
-  // Whenever exactly one cluster survives -- whether chooseK decided K=1 up
-  // front, or a hard-floor step-down collapsed a larger K back down -- the
-  // stored result must be the true full-history mean, not a capped-subset
-  // approximation, so "K=1 == today's single-centroid behavior" is provable
-  // rather than approximate.
-  if (clusters.length === 1 && k > 1) {
-    clusters = clusterTasteEmbeddings(allItems, 1)
-  }
-
-  if (clusters.length === 0) {
-    logger.warn({ userId, mediaType }, 'Failed to build taste clusters')
-    return null
-  }
-
-  logger.info(
-    {
-      userId,
-      mediaType,
-      clusterCount: clusters.length,
-      dispersion: dispersion.toFixed(3),
-      itemCounts: clusters.map((c) => c.itemCount),
-    },
-    'Successfully built taste clusters'
-  )
-
-  // One line per profile carrying every number behind the K decision. Emitted
-  // separately from the line above so it can be grepped on its own, and at info
-  // rather than debug because it exists to be collected from a live instance:
-  // both MIN_MARGINAL_DISPERSION_REDUCTION and the 0.3-0.8 window
-  // calculateWeightedDispersion rescales from were set against synthetic data,
-  // and the first real instance produced K=1 and a normalized dispersion of
-  // exactly 0.000 for every profile. rawDispersion is the unscaled measurement;
-  // attempts[].reduction is what each K actually achieved against the 0.4 bar.
-  logger.info(
-    {
-      userId,
-      mediaType,
-      itemsTotal: allItems.length,
-      itemsClustered: cappedItems.length,
-      desiredK: k,
-      finalClusterCount: clusters.length,
-      rawDispersion: Number(rawDispersion.toFixed(4)),
-      normalizedDispersion: Number(dispersion.toFixed(4)),
-      minReductionRequired: MIN_MARGINAL_DISPERSION_REDUCTION,
-      attempts: attempts.map((a) => ({
-        k: a.k,
-        prev: Number(a.previousDistance.toFixed(4)),
-        split: Number(a.splitDistance.toFixed(4)),
-        reduction: Number(a.reduction.toFixed(4)),
-        smallest: a.smallestCluster,
-        kept: a.kept,
-        rejectedFor: a.rejectedFor ?? null,
-      })),
-    },
-    'CLUSTER-DIAG'
-  )
-
-  return { clusters, dispersion }
+  return { profile, itemCount: items.length, dispersion, rawDispersion }
 }
 
 // ============================================================================
@@ -725,95 +601,15 @@ async function getItemEmbeddings(
   )
 
   const embeddings = new Map<string, number[]>()
+  let unreadable = 0
   for (const row of result.rows) {
-    embeddings.set(row.item_id, parseEmbedding(row.embedding))
+    const vector = parseVectorText(row.embedding)
+    if (vector) embeddings.set(row.item_id, vector)
+    else unreadable++
   }
+  if (unreadable > 0) logger.warn({ unreadable }, 'Skipped item embeddings whose stored text is not a usable vector')
 
   return embeddings
 }
 
-/**
- * Build weighted average embedding from items and their weights
- */
-function buildWeightedAverageEmbedding(
-  items: Array<{ id: string; weight: number }>,
-  embeddings: Map<string, number[]>
-): number[] | null {
-  // Get dimension from first embedding
-  const firstEmbedding = embeddings.values().next().value
-  if (!firstEmbedding) return null
-
-  const dimension = firstEmbedding.length
-  const result = new Array(dimension).fill(0)
-  let totalWeight = 0
-
-  // Unit-normalize each item before weighting it.
-  //
-  // A centroid is a SUM, not a comparison, and that distinction is the whole
-  // point. The 31 places that compare vectors all use pgvector's <=>, which is
-  // cosine and therefore magnitude-invariant, so an unnormalized vector costs
-  // them nothing. Summing is different: it makes a title's influence
-  // `weight * ||v||` instead of `weight`, quietly multiplying every tuned
-  // number that feeds `item.weight` -- log10(episode count), the completion
-  // bands, favourite x1.5, the 180-day recency half-life -- by an
-  // uncontrolled per-title factor. The trailing L2 normalize below does NOT
-  // fix that: it rescales the finished mean, long after the relative
-  // contributions have been decided.
-  //
-  // On an instance embedding at a model's NATIVE dimension this is inert,
-  // because the vectors already arrive unit-length -- gemini-embedding-001 at
-  // 3072 is the case in front of us, so this fixes nothing that is currently
-  // broken here. It stops being inert the moment the dimension is not native:
-  // Google's own documentation says "you must manually normalize non-3072
-  // dimensions", so every MRL-truncated setting (1536, 768, ...) returns
-  // vectors whose norm depends on how much of that text's energy happened to
-  // land in the kept dimensions. For any given model at most one entry in
-  // VALID_EMBEDDING_DIMENSIONS is native and the rest are truncations -- and a
-  // native width is not itself a promise, since pplx-embed-v1-4b at its own
-  // 2560 is served int8-quantised and documented as unnormalised. The
-  // correctness of the taste vector should not rest on which one an operator
-  // picked.
-  //
-  // It also makes the two centroid paths agree by construction. The K>=2 path
-  // has always fed l2Normalize'd vectors to spherical k-means (see the
-  // UnitItem construction in clustering.ts), so at a truncated dimension the
-  // same viewer's taste was computed under one rule at K=1 and a different one
-  // at K>=2 -- and chooseK compared a raw-mean fallback against unit-based
-  // clusters to decide between them.
-  for (const item of items) {
-    const embedding = embeddings.get(item.id)
-    if (!embedding) continue
-
-    const unit = l2Normalize(embedding)
-    for (let i = 0; i < dimension; i++) {
-      result[i] += unit[i] * item.weight
-    }
-    totalWeight += item.weight
-  }
-
-  if (totalWeight === 0) return null
-
-  // Normalize
-  for (let i = 0; i < dimension; i++) {
-    result[i] /= totalWeight
-  }
-
-  // L2 normalize for cosine similarity
-  const norm = Math.sqrt(result.reduce((sum, val) => sum + val * val, 0))
-  if (norm > 0) {
-    for (let i = 0; i < dimension; i++) {
-      result[i] /= norm
-    }
-  }
-
-  return result
-}
-
-/**
- * Parse embedding string from database
- */
-function parseEmbedding(embeddingStr: string): number[] {
-  const cleaned = embeddingStr.replace(/[[\]]/g, '')
-  return cleaned.split(',').map((n) => parseFloat(n.trim()))
-}
 

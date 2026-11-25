@@ -1574,11 +1574,10 @@ export {
   updateProfileSettings,
   invalidateProfile,
   isProfileStale,
-  // Taste clusters (multi-centroid)
-  getUserTasteClusters,
-  storeTasteClusters,
-  getTasteDispersion,
-  type TasteCluster,
+  // The stored taste centroid Discovery scores against (one row, F-206)
+  getStoredTasteCentroid,
+  storeTasteCentroid,
+  type StoredTasteCentroid,
   // Franchise preferences
   getUserFranchisePreferences,
   setFranchisePreference,
@@ -1633,9 +1632,7 @@ export {
   // Profile building
   buildTasteProfile,
   calculateEngagementWeight,
-  // Taste cluster building
-  buildTasteClusters,
-  type TasteClusterBuildResult,
+  type TasteProfileBuild,
 } from './taste-profile/builder.js'
 
 export {
@@ -1721,14 +1718,11 @@ export {
   WATCH_HISTORY_EXCLUDABLE_SQL,
 } from './recommender/watchedExclusion.js'
 
-// Taste cluster type only -- the clustering algorithm itself (chooseK,
-// clusterTasteEmbeddings) is an internal primitive consumed solely within
-// packages/core (by builder.ts), matching the existing precedent of
-// recommender/shared/scoring.ts's calculateBaseScore/applyPreferenceAdjustment
-// not being barrel-exported either.
-export { type ClusterCentroid } from './taste-profile/clustering.js'
+// The centroid math (taste-profile/tasteCentroid.ts) is not barrel-exported:
+// it is consumed solely within packages/core, matching the precedent of
+// recommender/shared/scoring.ts's calculateBaseScore/applyPreferenceAdjustment.
 
-// Custom-interest match types only, same reasoning as ClusterCentroid above --
+// Custom-interest match types only, same reasoning as the centroid math above --
 // the slot math itself (computeReservedInterestSlots, pickInterestSlotFillers)
 // is consumed solely by the two recommendation pipelines inside core.
 export {

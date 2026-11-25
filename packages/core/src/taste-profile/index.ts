@@ -17,7 +17,7 @@ import type {
   ProfileBuildOptions,
 } from './types.js'
 import { DEFAULT_MIN_FRANCHISE_ITEMS, DEFAULT_MIN_FRANCHISE_SIZE } from './types.js'
-import type { ClusterCentroid } from './clustering.js'
+import type { TasteProfileBuild } from './builder.js'
 import type { EmbeddingSpace } from '../recommender/centering.js'
 import { buildSpaceFor, isCenteringReady } from '../recommender/centering.js'
 // Imported from the leaf module rather than recommender/shared/index.js: that
@@ -34,6 +34,7 @@ export {
   type DetectionResult,
   type DetectionOptions,
 } from './franchise.js'
+import { parseVectorText } from '../lib/vectorText.js'
 // One completion policy, shared with the series pipeline's own weighting so the
 // two cannot drift into disagreeing about what "finished it" is worth.
 export { completionMultiplier, calculateEngagementWeight } from './builder.js'
@@ -87,19 +88,17 @@ export async function getUserTasteProfile(
     }
 
     if (!needsRebuild) {
-      // Clusters are written only by the rebuild branch below, which a fresh
-      // profile skips entirely -- so a user whose profile was last rebuilt
-      // before multi-centroid retrieval shipped stays on the single-centroid
-      // path until their profile next goes stale, up to refresh_interval_days
-      // later (30 by default). That is exactly what happened on first deploy:
-      // every profile had been rebuilt by the immediately-preceding release,
-      // so none of them were stale, and user_taste_clusters stayed empty while
-      // the feature looked deployed. This closes the gap on the next
-      // recommendation run at the cost of one indexed COUNT.
+      // The user_taste_clusters row (Discovery's taste vector, F-106) is
+      // written only by the rebuild branch below, which a fresh profile skips
+      // entirely -- so a viewer whose profile predates the table would have no
+      // row until their profile next goes stale, up to refresh_interval_days
+      // later (30 by default). That is exactly what happened on first deploy.
+      // This closes the gap on the next recommendation run at the cost of one
+      // indexed COUNT.
       //
       // Deliberately not done in the locked branch below: a lock means "leave
-      // my profile alone", and clusters are part of the profile.
-      await backfillTasteClustersIfMissing(userId, mediaType)
+      // my profile alone", and the stored centroid row is part of the profile.
+      await backfillTasteCentroidIfMissing(userId, mediaType)
       return existing
     }
 
@@ -114,7 +113,7 @@ export async function getUserTasteProfile(
   logger.info({ userId, mediaType, forceRebuild }, 'Building taste profile')
 
   // Which embedding space this build happens in, decided ONCE here and
-  // threaded into the centroid, the clusters and the stored row. Deciding it
+  // threaded into the centroid and both rows stored from it. Deciding it
   // separately in each of those would let one user's profile end up half
   // centred, which no downstream reader could detect.
   //
@@ -126,24 +125,24 @@ export async function getUserTasteProfile(
 
   // Import builder dynamically to avoid circular dependencies
   const { buildTasteProfile } = await import('./builder.js')
-  const newProfile = await buildTasteProfile(userId, mediaType, space)
+  const build = await buildTasteProfile(userId, mediaType, space)
 
-  if (newProfile) {
+  if (build) {
     // Get current embedding model to store with profile
     const { getActiveEmbeddingModelId } = await import('../lib/ai-provider.js')
     const currentModelId = await getActiveEmbeddingModelId()
 
-    await storeTasteProfile(userId, mediaType, newProfile, currentModelId || undefined, space)
+    await storeTasteProfile(userId, mediaType, build.profile, currentModelId || undefined, space)
 
     if (refreshPreferences) {
       await refreshDetectedPreferences(userId, mediaType, existing)
     }
 
     // Unconditional (not gated on refreshPreferences -- that flag is about
-    // franchise/genre detection specifically, see its own doc comment).
-    // Clusters have no independent refresh schedule of their own; they
-    // rebuild in lockstep with the overall profile.
-    await refreshTasteClusters(userId, mediaType, currentModelId || undefined, space)
+    // franchise/genre detection specifically, see its own doc comment). The
+    // stored centroid row comes from this same build, so it always matches
+    // the profile just written.
+    await storeTasteCentroidSafely(userId, mediaType, build, currentModelId || undefined)
 
     // Custom interests are not media-typed, so this runs on whichever profile
     // rebuilds first and the staleness filter makes the second call a no-op.
@@ -202,48 +201,43 @@ async function refreshDetectedPreferences(
 }
 
 /**
- * Rebuild a user's taste clusters (see clustering.ts) alongside the overall
- * profile rebuild. Best-effort and isolated from the rest of the rebuild: a
- * clustering failure must never block the centroid rebuild that
- * recommendations actually depend on, so any error here is logged and
- * swallowed — the next successful cluster read just falls back to whatever
- * cluster rows existed from the last successful build, or none (which
- * recommender pipelines already treat as "use the single-centroid path").
+ * Write the `user_taste_clusters` row for a build -- the centroid plus the
+ * dispersion score -- beside the profile. Best-effort and isolated from the
+ * rest of the rebuild: a failure here must never block the profile the
+ * recommender depends on, so any error is logged and swallowed; readers keep
+ * whatever row the last successful write left, or none (Discovery then scores
+ * without a taste term).
  */
-async function refreshTasteClusters(
+async function storeTasteCentroidSafely(
   userId: string,
   mediaType: MediaType,
-  embeddingModel?: string,
-  space: EmbeddingSpace = 'raw'
+  build: TasteProfileBuild,
+  embeddingModel?: string
 ): Promise<void> {
   try {
-    const { buildTasteClusters } = await import('./builder.js')
-    const result = await buildTasteClusters(userId, mediaType, space)
-    if (result) {
-      await storeTasteClusters(userId, mediaType, result.clusters, result.dispersion, embeddingModel)
-    }
+    await storeTasteCentroid(userId, mediaType, build, embeddingModel)
   } catch (err) {
     logger.warn(
       { err, userId, mediaType },
-      'Failed to build taste clusters, continuing with single-centroid profile only'
+      'Failed to store the taste centroid row, continuing with the profile only'
     )
   }
 }
 
 /**
- * Build taste clusters for a profile that is fresh but has none.
+ * Write the stored centroid row for a profile that is fresh but has none.
  *
- * Only getUserTasteProfile's rebuild branch writes clusters, so any release
- * that adds or resets them cannot reach a user whose profile is not due for a
- * refresh. Cheap when clusters already exist -- one COUNT on
+ * Only getUserTasteProfile's rebuild branch writes the row, so any release
+ * that adds or resets it cannot reach a user whose profile is not due for a
+ * refresh. Cheap when the row already exists -- one COUNT on
  * idx_user_taste_clusters_user_id -- and otherwise does exactly what the
  * rebuild branch would have done.
  *
- * Best-effort like refreshTasteClusters itself: a failure here must never stop
+ * Best-effort like storeTasteCentroidSafely itself: a failure here must never stop
  * getUserTasteProfile returning the profile recommendations actually depend
  * on, and a user whose items have no embeddings simply retries next run.
  */
-async function backfillTasteClustersIfMissing(
+async function backfillTasteCentroidIfMissing(
   userId: string,
   mediaType: MediaType
 ): Promise<void> {
@@ -258,19 +252,22 @@ async function backfillTasteClustersIfMissing(
     const currentModelId = await getActiveEmbeddingModelId()
 
     // Inherit the space the PROFILE was built in rather than deciding afresh.
-    // These clusters sit beside an existing centroid and are read against the
-    // same column; a fresh decision here could centre them while the centroid
-    // beside them stays raw.
+    // The row sits beside an existing profile and is read against the same
+    // column; a fresh decision here could centre it while the profile beside
+    // it stays raw.
     const profileSpace = await queryOne<{ embedding_space: string }>(
       `SELECT embedding_space FROM user_taste_profiles WHERE user_id = $1 AND media_type = $2`,
       [userId, mediaType]
     )
     const space: EmbeddingSpace = profileSpace?.embedding_space === 'centered' ? 'centered' : 'raw'
 
-    logger.info({ userId, mediaType, space }, 'Profile is fresh but has no taste clusters, backfilling')
-    await refreshTasteClusters(userId, mediaType, currentModelId || undefined, space)
+    logger.info({ userId, mediaType, space }, 'Profile is fresh but has no stored taste centroid, backfilling')
+    // Only the row is written: a fresh profile is left as it is.
+    const { buildTasteProfile } = await import('./builder.js')
+    const build = await buildTasteProfile(userId, mediaType, space)
+    if (build) await storeTasteCentroidSafely(userId, mediaType, build, currentModelId || undefined)
   } catch (err) {
-    logger.warn({ err, userId, mediaType }, 'Failed to backfill missing taste clusters')
+    logger.warn({ err, userId, mediaType }, 'Failed to backfill the missing taste centroid row')
   }
 }
 
@@ -287,7 +284,7 @@ async function backfillTasteClustersIfMissing(
  * path.
  *
  * Runs alongside the taste-profile rebuild rather than on a schedule of its
- * own, matching how taste clusters are handled. Best-effort throughout: an
+ * own, matching how the stored centroid row is handled. Best-effort throughout: an
  * embedding failure must never block profile building.
  */
 async function refreshCustomInterestEmbeddings(userId: string): Promise<void> {
@@ -363,7 +360,7 @@ export async function getStoredProfile(
     id: result.id,
     userId: result.user_id,
     mediaType: result.media_type as MediaType,
-    embedding: result.embedding ? parseEmbedding(result.embedding) : null,
+    embedding: result.embedding ? parseVectorText(result.embedding) : null,
     embeddingModel: result.embedding_model,
     // Anything unrecognised reads as 'raw', which is both the column default
     // and the truthful answer for every row written before 0154.
@@ -440,142 +437,95 @@ export async function storeTasteProfile(
 }
 
 // ============================================================================
-// Taste Clusters
+// Stored taste centroid (`user_taste_clusters`)
 // ============================================================================
 
-export interface TasteCluster {
-  id: string
-  userId: string
-  mediaType: MediaType
-  clusterIndex: number
+/** The row Discovery scores against; see tasteCentroid.ts. */
+export interface StoredTasteCentroid {
   embedding: number[]
   embeddingModel: string | null
-  weight: number
   itemCount: number
   dispersion: number | null
-  createdAt: Date
   updatedAt: Date
 }
 
 /**
- * Get a user's taste clusters (1-3 per media type, ordered by descending
- * weight / ascending cluster_index -- index 0 is the dominant taste facet).
+ * A user's stored taste centroid for one media type, or null.
  *
- * Fails open to `[]` on any error, and also returns `[]` if the stored
- * clusters were built under a since-replaced embedding model (defensive:
- * avoids mixing dimensions into downstream pgvector queries; the next
- * profile rebuild repopulates them under the new model, same as
- * `getUserTasteProfile`'s own model-mismatch handling above). Every caller
- * treats an empty array as "use the single-centroid fallback", never as a
- * hard failure — see `recommender/movies/pipeline.ts` and
- * `recommender/series/pipeline.ts`.
+ * One row per viewer and media type since the multi-cluster split was removed
+ * (F-206). A set written before that can still hold up to three rows until the
+ * viewer's next rebuild; this reads index 0, the dominant one, which is what a
+ * single centroid would have been closest to.
+ *
+ * Fails open to null on any error, and also returns null if the row was built
+ * under a since-replaced embedding model (avoids comparing across spaces; the
+ * next profile rebuild rewrites it under the new model, same as
+ * `getUserTasteProfile`'s own model-mismatch handling above). The caller
+ * (discover/scorer.ts) treats null as "no taste term", never as a hard
+ * failure; the recommender pipelines read the profile, not this.
  */
-export async function getUserTasteClusters(userId: string, mediaType: MediaType): Promise<TasteCluster[]> {
+export async function getStoredTasteCentroid(
+  userId: string,
+  mediaType: MediaType
+): Promise<StoredTasteCentroid | null> {
   try {
-    const result = await query<{
-      id: string
-      user_id: string
-      media_type: string
-      cluster_index: number
+    const row = await queryOne<{
       embedding: string
       embedding_model: string | null
-      weight: string
       item_count: number
       dispersion: string | null
-      created_at: Date
       updated_at: Date
     }>(
-      `SELECT id, user_id, media_type, cluster_index, embedding::text as embedding,
-              embedding_model, weight, item_count, dispersion, created_at, updated_at
+      `SELECT embedding::text as embedding, embedding_model, item_count, dispersion, updated_at
        FROM user_taste_clusters
        WHERE user_id = $1 AND media_type = $2
-       ORDER BY cluster_index`,
+       ORDER BY cluster_index
+       LIMIT 1`,
       [userId, mediaType]
     )
 
-    if (result.rows.length === 0) return []
+    if (!row) return null
 
     const { getActiveEmbeddingModelId } = await import('../lib/ai-provider.js')
     const currentModelId = await getActiveEmbeddingModelId()
-    const storedModelId = result.rows[0].embedding_model
-    if (currentModelId && storedModelId !== currentModelId) {
+    if (currentModelId && row.embedding_model !== currentModelId) {
       logger.debug(
-        { userId, mediaType, storedModelId, currentModelId },
-        'Stored taste clusters built under a different embedding model, ignoring until next rebuild'
+        { userId, mediaType, storedModelId: row.embedding_model, currentModelId },
+        'Stored taste centroid built under a different embedding model, ignoring until next rebuild'
       )
-      return []
+      return null
     }
 
-    return result.rows.map((row) => ({
-      id: row.id,
-      userId: row.user_id,
-      mediaType: row.media_type as MediaType,
-      clusterIndex: row.cluster_index,
-      embedding: parseEmbedding(row.embedding),
+    const embedding = parseVectorText(row.embedding)
+    if (!embedding) {
+      logger.warn({ userId, mediaType }, 'Stored taste centroid is not a usable vector, ignoring until next rebuild')
+      return null
+    }
+
+    return {
+      embedding,
       embeddingModel: row.embedding_model,
-      weight: parseFloat(row.weight),
       itemCount: row.item_count,
       dispersion: row.dispersion !== null ? parseFloat(row.dispersion) : null,
-      createdAt: row.created_at,
       updatedAt: row.updated_at,
-    }))
+    }
   } catch (err) {
-    logger.warn(
-      { err, userId, mediaType },
-      'Failed to load taste clusters, falling back to single-centroid profile'
-    )
-    return []
-  }
-}
-
-/**
- * The user's stored taste-dispersion score in [0,1], or null if they have no
- * clusters yet.
- *
- * This is the number clustering already computed to decide K (clustering.ts
- * chooseK), persisted by storeTasteClusters -- one value per build, replicated
- * onto every cluster row, so any row answers. Reading it here is what lets
- * lib/tasteAnalyzer.ts and getSmartDiversityWeight stop recomputing the same
- * quantity from scratch: they were running a 100-row embedding scan per call
- * to derive a number already sitting in a column, with the same normalization
- * and the same 0.3/0.6 cut points written out twice.
- *
- * Deliberately a plain read with no fallback -- callers decide what to do with
- * null, since the only sensible fallback (recomputing) is exactly what each of
- * them already has.
- */
-export async function getTasteDispersion(
-  userId: string,
-  mediaType: MediaType
-): Promise<number | null> {
-  try {
-    const row = await queryOne<{ dispersion: string | null }>(
-      `SELECT dispersion FROM user_taste_clusters
-        WHERE user_id = $1 AND media_type = $2 AND dispersion IS NOT NULL
-        LIMIT 1`,
-      [userId, mediaType]
-    )
-    if (!row?.dispersion) return null
-
-    const dispersion = parseFloat(row.dispersion)
-    return Number.isFinite(dispersion) ? dispersion : null
-  } catch (err) {
-    logger.warn({ err, userId, mediaType }, 'Failed to read stored taste dispersion')
+    logger.warn({ err, userId, mediaType }, 'Failed to load the stored taste centroid')
     return null
   }
 }
 
 /**
- * Atomically replace a user's taste clusters (delete+insert in one
- * transaction, mirroring the "full replace" semantics `storeTasteProfile`
- * already uses for the single centroid) so a concurrent read never observes
- * a partial cluster set mid-rebuild.
+ * Replace a user's stored taste centroid with this build's, atomically
+ * (delete + insert in one transaction, mirroring `storeTasteProfile`'s full
+ * replace), so a reader never sees an empty set mid-rebuild. The delete also
+ * clears any older multi-row set. Always one row: index 0, weight 1 (the
+ * table's CHECKs require a weight in (0, 1]).
  */
-export async function storeTasteClusters(
+export async function storeTasteCentroid(
   userId: string,
   mediaType: MediaType,
-  clusters: ClusterCentroid[],
-  dispersion: number,
+  build: Pick<TasteProfileBuild, 'profile' | 'itemCount' | 'dispersion' | 'rawDispersion'>,
   embeddingModel?: string
 ): Promise<void> {
   await transaction(async (client) => {
@@ -583,28 +533,24 @@ export async function storeTasteClusters(
       userId,
       mediaType,
     ])
-
-    for (const cluster of clusters) {
-      const vectorStr = `[${cluster.embedding.join(',')}]`
-      await client.query(
-        `INSERT INTO user_taste_clusters
-           (user_id, media_type, cluster_index, embedding, embedding_model, weight, item_count, dispersion)
-         VALUES ($1, $2, $3, $4::halfvec, $5, $6, $7, $8)`,
-        [
-          userId,
-          mediaType,
-          cluster.clusterIndex,
-          vectorStr,
-          embeddingModel || null,
-          cluster.weight,
-          cluster.itemCount,
-          dispersion,
-        ]
-      )
-    }
+    await client.query(
+      `INSERT INTO user_taste_clusters
+         (user_id, media_type, cluster_index, embedding, embedding_model, weight, item_count, dispersion, raw_dispersion)
+       VALUES ($1, $2, 0, $3::halfvec, $4, 1, $5, $6, $7)`,
+      [
+        userId,
+        mediaType,
+        `[${build.profile.join(',')}]`,
+        embeddingModel || null,
+        build.itemCount,
+        build.dispersion,
+        // Kept unclamped: the rescaled score saturates at 1 for long histories (0230, F-208).
+        build.rawDispersion,
+      ]
+    )
   })
 
-  logger.info({ userId, mediaType, clusterCount: clusters.length }, 'Stored taste clusters')
+  logger.info({ userId, mediaType }, 'Stored taste centroid')
 }
 
 /**
@@ -1039,7 +985,7 @@ export async function getUserCustomInterests(userId: string): Promise<CustomInte
     id: row.id,
     userId: row.user_id,
     interestText: row.interest_text,
-    embedding: row.embedding ? parseEmbedding(row.embedding) : null,
+    embedding: row.embedding ? parseVectorText(row.embedding) : null,
     embeddingModel: row.embedding_model,
     weight: parseFloat(row.weight),
     createdAt: row.created_at,
@@ -1103,14 +1049,6 @@ export async function updateCustomInterestEmbedding(
 // Utility Functions
 // ============================================================================
 
-/**
- * Parse embedding string from database
- */
-function parseEmbedding(embeddingStr: string): number[] {
-  // Remove brackets and split by comma
-  const cleaned = embeddingStr.replace(/[[\]]/g, '')
-  return cleaned.split(',').map((n) => parseFloat(n.trim()))
-}
 
 /**
  * Get the franchise affinity for a given item: 0 (avoid) - 0.5 (neutral, or

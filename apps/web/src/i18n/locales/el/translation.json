@@ -1886,8 +1886,8 @@
       },
       "diversityWeight": {
         "title": "Ποικιλομορφία Αποτελεσμάτων",
-        "description": "Applied when the final list is picked, not when candidates are scored. Each slot trades a little match quality for a genre — and for series, a network — not already in the list. Automatically eased for users with focused taste and raised for eclectic ones.",
-        "increase": "Spreads the list across genres and networks.",
+        "description": "Εφαρμόζεται όταν επιλέγεται η τελική λίστα, όχι όταν βαθμολογούνται οι υποψήφιοι. Κάθε επιλογή ανταλλάσσει λίγη ταύτιση με έναν τίτλο λιγότερο όμοιο με όσους είναι ήδη στη λίστα.",
+        "increase": "Απλώνει τη λίστα σε τίτλους λιγότερο όμοιους μεταξύ τους.",
         "decrease": "Lets the list cluster on whatever scores highest.",
         "example": "10-20%. Set it near zero and one franchise or genre can take over the whole list."
       },
@@ -2690,7 +2690,7 @@
     "scoreQuality": "Quality",
     "scoreQualityD": "How well regarded a title is, from its rating and how many people rated it. A quarter by default.",
     "scoreVariety": "Variety — not part of the score",
-    "scoreVarietyD": "Applied after scoring, when the final list is chosen: it spreads picks across genres, franchises and eras so you do not get twelve of the same thing. It changes which titles make the list, never what they scored.",
+    "scoreVarietyD": "Εφαρμόζεται μετά τη βαθμολόγηση, όταν διαλέγεται η τελική λίστα: κάθε επιλογή ανταλλάσσει λίγη ταύτιση με έναν τίτλο λιγότερο όμοιο με όσους έχουν ήδη επιλεγεί, ώστε να μη λάβετε δώδεκα φορές το ίδιο πράγμα. Αλλάζει ποιοι τίτλοι μπαίνουν στη λίστα, ποτέ τη βαθμολογία τους.",
     "scoreP2": "A preference nudge then moves the result up or down for franchises you return to, genres you watch most, and interests you have written down. It can only adjust a score the three measurements already produced — it cannot invent a match.",
     "slotsP1": "A few places are <0>deliberately reserved</0> for titles the ranking would never reach on score alone.",
     "slotsP2": "Left to itself a recommender narrows, offering more of what it already knows works. These are the exceptions it makes on purpose, and the ones it refuses to make:",
@@ -4210,7 +4210,7 @@
     "weightRating": "Βαθμολογία",
     "weightRatingDesc": "Πόσο να ευνοούνται οι τίτλοι με υψηλή βαθμολογία. Η βαθμολογία δεν αλλάζει ποτέ, οπότε μια μεγάλη τιμή κάνει τη λίστα σας να επαναλαμβάνεται",
     "weightDiversity": "Ποικιλία",
-    "weightDiversityDesc": "Πόσο να πιέζει για ποικιλία ειδών όταν διαλέγεται η τελική σας λίστα",
+    "weightDiversityDesc": "Πόσο να πιέζει για τίτλους λιγότερο όμοιους μεταξύ τους όταν διαλέγεται η τελική σας λίστα",
     "errFetchSettings": "Οι ρυθμίσεις δεν φορτώθηκαν",
     "errUpdateRating": "Η βαθμολογία δεν ενημερώθηκε",
     "errClearRating": "Η βαθμολογία δεν αφαιρέθηκε",

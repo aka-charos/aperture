@@ -72,7 +72,7 @@ Off, your recommendations use the scoring weights your admin set. On, you set yo
 | **Rating** | How much to favour highly rated titles (IMDb, plus Metacritic and Rotten Tomatoes critic scores for movies). This score rarely changes, so a high value makes your list repeat itself |
 | **Diversity** | How hard to push for variety when your final list is picked |
 
-Only the ratio between them matters, so they don't need to add up to 100%. Each slider shows the default when you've moved away from it, and **Reset to Defaults** puts them all back. A slider you never move keeps following your admin's default, even when they change it.
+For the first three only the ratio between them matters, so they don't need to add up to 100%. **Diversity** is used as you set it: at 0 your list follows the scores exactly, and higher trades a little match for titles less like the ones already picked. Each slider shows the default when you've moved away from it, and **Reset to Defaults** puts them all back. A slider you never move keeps following your admin's default, even when they change it.
 
 **Recent watch history limit** (10–200) only matters when your taste can't be built the usual way: a stand-in is then made from this many of your recent titles.
 

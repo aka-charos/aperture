@@ -27,7 +27,7 @@ import { loadConfigForUser } from '../config.js'
 import { getRecommendationConfig } from '../../lib/recommendationConfig.js'
 import { refreshTasteSynopsis } from '../../lib/tasteSynopsisRefresh.js'
 import { getWatchHistory, getEvidencePool, getPlayedFilms, buildTasteProfile as buildLegacyTasteProfile, storeTasteProfile as storeLegacyTasteProfile, getUserMovieRatings, getDislikedMovieIds } from './taste.js'
-import { getCandidates, getMultiClusterCandidates } from './candidates.js'
+import { getCandidates } from './candidates.js'
 import { withoutExcludedIds } from '../watchedExclusion.js'
 import { loadInterestMatchIndex } from '../interestMatches.js'
 import { getLibraryScopeForUser } from '../../lib/libraryScope.js'
@@ -57,7 +57,6 @@ import {
 import {
   getUserTasteProfile,
   storeTasteProfile as storeNewTasteProfile,
-  getUserTasteClusters,
   getFranchiseAffinityMap,
   getUserGenreWeights,
   buildGenreWeightMap,
@@ -449,15 +448,6 @@ export async function generateRecommendationsForUser(
       return { runId, recommendations: [] }
     }
 
-    // Multi-centroid retrieval: if the user's taste clustered into more than
-    // one facet (taste-profile/clustering.ts), query each cluster's centroid
-    // independently and merge by max similarity, so a candidate matching any
-    // one of the user's taste facets surfaces instead of being diluted by a
-    // single averaged vector. Falls open to the existing single-centroid
-    // path whenever there's only one cluster, no clusters yet (pre-rebuild),
-    // or the multi-cluster query itself fails for any reason.
-    const tasteClusters = await getUserTasteClusters(user.id, 'movie')
-
     // The candidates carry the stored unified rating (F-167); compute it for
     // any film not computed yet -- a title synced since the last refresh, or
     // the whole library on the first run after the column arrived -- so this
@@ -465,42 +455,15 @@ export async function generateRecommendationsForUser(
     // nothing is pending; never throws.
     await ensureQualityRatings('movie')
 
-    let candidates: Candidate[]
-    if (tasteClusters.length > 1) {
-      try {
-        candidates = await getMultiClusterCandidates(
-          tasteClusters.map((c) => ({ embedding: c.embedding, weight: c.weight })),
-          excludeIds,
-          cfg.maxCandidates,
-          scope,
-          retrievalSpace
-        )
-        logger.info(
-          { userId: user.id, clusterCount: tasteClusters.length },
-          `🧩 Using ${tasteClusters.length} taste clusters for candidate retrieval`
-        )
-      } catch (err) {
-        logger.warn(
-          { err, userId: user.id },
-          'Multi-cluster candidate retrieval failed, falling back to single-centroid'
-        )
-        candidates = await getCandidates(
-          tasteProfile,
-          excludeIds,
-          cfg.maxCandidates,
-          scope,
-          retrievalSpace
-        )
-      }
-    } else {
-      candidates = await getCandidates(
-        tasteProfile,
-        excludeIds,
-        cfg.maxCandidates,
-        scope,
-        retrievalSpace
-      )
-    }
+    // One taste centroid. Retrieval by several taste clusters was measured
+    // and removed (F-206, taste-profile/tasteCentroid.ts).
+    const candidates: Candidate[] = await getCandidates(
+      tasteProfile,
+      excludeIds,
+      cfg.maxCandidates,
+      scope,
+      retrievalSpace
+    )
 
     logger.info(
       { userId: user.id, candidateCount: candidates.length },
@@ -779,10 +742,9 @@ export async function generateRecommendationsForUser(
     }
 
     // 5. Apply diversity boost and select final recommendations
-    // Use smart diversity adjustment if user hasn't set custom weights
-    const { getSmartDiversityWeight } = await import('../../lib/userAlgorithmSettings.js')
-    const effectiveDiversityWeight = await getSmartDiversityWeight(user.id, 'movie', cfg.diversityWeight)
-    
+    // The viewer's own diversity setting, else the admin's (loadConfigForUser).
+    const effectiveDiversityWeight = cfg.diversityWeight
+
     logger.info(
       { userId: user.id, targetCount: cfg.selectedCount, diversityWeight: effectiveDiversityWeight },
       '🎲 Applying diversity and selecting final recommendations...'

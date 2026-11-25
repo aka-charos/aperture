@@ -17,6 +17,7 @@ import {
 import { embeddingSetId } from '../../lib/embeddingIdentity.js'
 import { centreAfterGeneration } from '../centering.js'
 import { randomUUID } from 'crypto'
+import { parseVectorText } from '../../lib/vectorText.js'
 
 const logger = createChildLogger('embeddings')
 
@@ -792,9 +793,13 @@ export async function getMovieEmbeddings(movieIds: string[]): Promise<Map<string
     [movieIds, modelName]
   )
 
+  let unreadable = 0
   for (const row of result.rows) {
-    byId.set(row.movie_id, row.embedding.replace(/[[]]/g, '').split(',').map(Number))
+    const vector = parseVectorText(row.embedding)
+    if (vector) byId.set(row.movie_id, vector)
+    else unreadable++
   }
+  if (unreadable > 0) logger.warn({ unreadable }, 'Skipped movie embeddings whose stored text is not a usable vector')
   return byId
 }
 
@@ -812,7 +817,5 @@ export async function getMovieEmbedding(movieId: string): Promise<number[] | nul
     return null
   }
 
-  // Parse PostgreSQL vector format [x,y,z,...] to number array
-  const vectorStr = result.embedding.replace(/[[\]]/g, '')
-  return vectorStr.split(',').map(Number)
+  return parseVectorText(result.embedding)
 }

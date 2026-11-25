@@ -1,6 +1,5 @@
 /**
- * Reads what a Watcher Identity is written from, plus the taste dispersion
- * getSmartDiversityWeight falls back on when no clusters exist.
+ * Reads what a Watcher Identity is written from.
  *
  * This file used to BE the identity's analysis: genre-tag counts, a lookup table
  * of adjectives keyed on which genres appeared in the top ten, and threshold
@@ -17,14 +16,11 @@
  */
 
 import { query, queryOne } from './db.js'
-import { getActiveEmbeddingTableName, getActiveEmbeddingModelId } from './ai-provider.js'
 import { getUserExcludedLibraries } from './libraryExclusions.js'
 import {
   WATCH_HISTORY_EXCLUDABLE_SQL,
   WATCH_HISTORY_PLAYED_SQL,
-  WATCH_HISTORY_TASTE_SQL,
 } from '../recommender/watchedExclusion.js'
-import { DISPERSION_FOCUSED_THRESHOLD } from '../taste-profile/clustering.js'
 import {
   EXAMPLE_CANDIDATES,
   FACET_RULES,
@@ -474,83 +470,4 @@ async function getSeriesProgress(
     airedByLastPlay: toNumber(r.aired_by_last_play),
     unfinishedSeason: toNumber(r.unfinished_season),
   }))
-}
-
-// ============================================================================
-// Taste dispersion (recommender only -- not part of the identity)
-// ============================================================================
-
-/**
- * Average cosine distance from the viewer's taste titles to their centroid,
- * rescaled to [0,1] with clustering.ts's cut points. Only getSmartDiversityWeight
- * reads this, and only when no clusters have stored a dispersion yet.
- *
- * It is deliberately not in the identity's evidence: the rescaling maps a raw
- * distance that measured below its 0.3 floor on every live profile, so it reads
- * 0 ("focused") for everyone -- the old identity prompt carried it anyway.
- * `played OR is_favorite` stays here because this is recommender input, where a
- * favourite is deliberate evidence (F-033), not a claim made to anyone.
- */
-export async function calculateTasteDispersion(
-  userId: string,
-  mediaType: TasteMediaType
-): Promise<number> {
-  const modelId = await getActiveEmbeddingModelId()
-  if (!modelId) return 0.5
-
-  const excludedLibraryIds = await getUserExcludedLibraries(userId)
-  let avgDistance: number
-
-  if (mediaType === 'movie') {
-    const tableName = await getActiveEmbeddingTableName('embeddings')
-    const result = await query<{ avg_distance: string }>(
-      `
-      WITH user_embeddings AS (
-        SELECT e.embedding
-        FROM watch_history wh
-        JOIN movies m ON m.id = wh.movie_id
-        JOIN ${tableName} e ON e.movie_id = m.id AND e.model = $2
-        WHERE wh.user_id = $1 AND wh.media_type = 'movie'
-          AND ${WATCH_HISTORY_TASTE_SQL}
-          AND (CARDINALITY($3::text[]) = 0 OR m.provider_library_id::text != ALL($3::text[]))
-        LIMIT 100
-      ),
-      centroid AS (
-        SELECT AVG(embedding) as center FROM user_embeddings
-      )
-      SELECT AVG(embedding <=> center)::numeric(10,4) as avg_distance
-      FROM user_embeddings, centroid
-    `,
-      [userId, modelId, excludedLibraryIds]
-    )
-    avgDistance = parseFloat(result.rows[0]?.avg_distance || '0.5')
-  } else {
-    const tableName = await getActiveEmbeddingTableName('series_embeddings')
-    const result = await query<{ avg_distance: string }>(
-      `
-      WITH user_embeddings AS (
-        SELECT DISTINCT se.embedding
-        FROM watch_history wh
-        JOIN episodes ep ON ep.id = wh.episode_id
-        JOIN series s ON s.id = ep.series_id
-        JOIN ${tableName} se ON se.series_id = s.id AND se.model = $2
-        WHERE wh.user_id = $1 AND wh.media_type = 'episode'
-          AND ${WATCH_HISTORY_TASTE_SQL}
-          AND (CARDINALITY($3::text[]) = 0 OR s.provider_library_id::text != ALL($3::text[]))
-        LIMIT 100
-      ),
-      centroid AS (
-        SELECT AVG(embedding) as center FROM user_embeddings
-      )
-      SELECT AVG(embedding <=> center)::numeric(10,4) as avg_distance
-      FROM user_embeddings, centroid
-    `,
-      [userId, modelId, excludedLibraryIds]
-    )
-    avgDistance = parseFloat(result.rows[0]?.avg_distance || '0.5')
-  }
-
-  // Same formula clustering.ts applies to its own dispersion, so this fallback
-  // and the stored value are on one scale.
-  return Math.min(1, Math.max(0, (avgDistance - DISPERSION_FOCUSED_THRESHOLD) / 0.5))
 }

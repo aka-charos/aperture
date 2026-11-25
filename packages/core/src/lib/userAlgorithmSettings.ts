@@ -10,13 +10,6 @@ import { query, queryOne } from './db.js'
 import { defaultMediaTypeConfig, getRecommendationConfig } from './recommendationConfig.js'
 import type { PipelineConfig } from '../recommender/types.js'
 import { DEFAULT_AUTHOR_WEIGHT } from '../recommender/shared/authorAffinity.js'
-// Pure leaf module, safe to import statically -- these are the same cut points
-// tasteAnalyzer labels dispersion with, so "focused"/"eclectic" in a prompt and
-// the diversity nudge here can't disagree about where the bands are.
-import {
-  DISPERSION_FOCUSED_THRESHOLD,
-  DISPERSION_ECLECTIC_THRESHOLD,
-} from '../taste-profile/clustering.js'
 
 const logger = createChildLogger('user-algorithm-settings')
 
@@ -266,6 +259,12 @@ export async function getEffectiveAlgorithmConfig(
     eraWeight: adminConfig.eraWeight, // Admin-only, like the slot ceilings
     authorWeight: adminConfig.authorWeight, // Admin-only too
     ...normalizedWeights,
+    // Diversity is not a blend weight: selection takes it as the viewer saved
+    // it (MMR's own [0,1] dial, shared/mmr.ts), never its share of the four.
+    // Only the three blend weights are normalised, and calculateBaseScore
+    // divides by their sum anyway. Nothing adjusts it by taste dispersion
+    // either; that nudge was removed (F-208).
+    diversityWeight: rawWeights.diversityWeight,
   }
 
   logger.debug(
@@ -324,100 +323,3 @@ export async function getAdminDefaultConfig(mediaType: 'movie' | 'series'): Prom
     return { ...DEFAULT_WEIGHTS, ...defaultBlendWeights(mediaType) }
   }
 }
-
-/**
- * Calculate smart diversity adjustment based on user's taste profile
- * 
- * - Focused taste (score < 0.3): Reduce diversity weight by 30%
- * - Balanced taste (0.3-0.6): Use default
- * - Eclectic taste (score > 0.6): Increase diversity weight by 20%
- * 
- * Only applies if user hasn't set a custom diversity weight.
- */
-/**
- * Nudge a configured diversity weight by how spread out the user's taste is:
- * down for focused viewers, up for eclectic ones, unchanged when the dispersion
- * score carries no information.
- *
- * That last case is the reason this is a separate, testable function. A score
- * pinned to either end of the scale is a *clamp*, not a measurement -- the raw
- * cosine distance fell outside the [0.3, 0.8] window the score is rescaled
- * from, and clamping discards how far outside it was. Measured across 14 real
- * profiles the raw value sat between 0.238 and 0.254, entirely below that
- * floor, so every user scored exactly 0.000 and every user was handed the
- * "focused" x0.7 reduction on the strength of a number that said nothing about
- * them. The eclectic branch was unreachable for anybody.
- *
- * Declining to adjust is the honest response to an uninformative input; the
- * previous behavior was a confident judgement with nothing behind it. Until the
- * underlying measurement can discriminate between users, this is a no-op in
- * practice -- which is the point.
- */
-export function adjustDiversityWeightForDispersion(
-  baseWeight: number,
-  dispersion: number
-): number {
-  const clamp = (w: number) => Math.max(0, Math.min(1, w))
-
-  if (!Number.isFinite(dispersion) || dispersion <= 0 || dispersion >= 1) {
-    return clamp(baseWeight)
-  }
-
-  if (dispersion < DISPERSION_FOCUSED_THRESHOLD) {
-    // Focused taste - reduce diversity (they know what they like)
-    return clamp(baseWeight * 0.7)
-  }
-
-  if (dispersion > DISPERSION_ECLECTIC_THRESHOLD) {
-    // Eclectic taste - increase diversity (they enjoy variety). selectWithMmr
-    // blends this as `(1-w)*relevance - w*gain*redundancy`, so w outside [0,1]
-    // would either invert the penalty or overshoot it; the 1.2x bump is
-    // clamped rather than trusted.
-    return clamp(baseWeight * 1.2)
-  }
-
-  return clamp(baseWeight)
-}
-
-export async function getSmartDiversityWeight(
-  userId: string,
-  mediaType: 'movie' | 'series',
-  baseDiversityWeight: number
-): Promise<number> {
-  try {
-    // Check if user has custom settings
-    const userSettings = await getUserAlgorithmSettings(userId)
-    if (userSettings?.enabled) {
-      const userOverrides = mediaType === 'movie' ? userSettings.movie : userSettings.series
-      if (userOverrides?.diversityWeight !== undefined) {
-        // User has explicitly set diversity weight, don't auto-adjust
-        return userOverrides.diversityWeight
-      }
-    }
-
-    // Get the user's taste dispersion. The stored cluster dispersion is the
-    // same [0,1] score calculateTasteDispersion computes, so read it directly
-    // and pay for the embedding scan only when no clusters exist yet.
-    const { getTasteDispersion } = await import('../taste-profile/index.js')
-    let diversityScore = await getTasteDispersion(userId, mediaType)
-
-    if (diversityScore === null) {
-      // No clusters yet -- fall back to computing it from the embeddings.
-      const { calculateTasteDispersion } = await import('./tasteAnalyzer.js')
-      diversityScore = await calculateTasteDispersion(userId, mediaType)
-    }
-
-    const adjusted = adjustDiversityWeightForDispersion(baseDiversityWeight, diversityScore)
-    if (adjusted !== baseDiversityWeight) {
-      logger.debug(
-        { userId, mediaType, diversityScore, baseDiversityWeight, adjusted },
-        'Applied taste-dispersion diversity adjustment'
-      )
-    }
-    return adjusted
-  } catch (err) {
-    logger.warn({ err, userId, mediaType }, 'Failed to calculate smart diversity, using default')
-    return baseDiversityWeight
-  }
-}
-

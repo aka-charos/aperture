@@ -43,7 +43,7 @@ export const recommendationComponentSchemas = {
       similarity_score: { type: 'number' as const, nullable: true, description: 'Semantic similarity to user preferences (0-1)' },
       novelty_score: { type: 'number' as const, nullable: true, description: 'How different from recently watched (0-1)' },
       rating_score: { type: 'number' as const, nullable: true, description: 'Community/critic rating score (0-1)' },
-      diversity_score: { type: 'number' as const, nullable: true, description: 'Genre diversity contribution (0-1)' },
+      diversity_score: { type: 'number' as const, nullable: true, description: 'How unlike the rest of the finished list this pick is, measured by selection (0-1); null when selection never measured it' },
       score_breakdown: { type: 'object' as const, additionalProperties: true, description: 'Detailed score breakdown' },
       run_id: { type: 'string' as const, format: 'uuid', description: 'Run ID' },
       movie: MediaItemSchema,

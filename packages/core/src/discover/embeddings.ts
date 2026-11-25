@@ -25,6 +25,7 @@ import { query } from '../lib/db.js'
 import { getEmbeddingInvocation, getActiveEmbeddingTableName } from '../lib/ai-provider.js'
 import { isCenteringReady } from '../recommender/centering.js'
 import type { MediaType, RawCandidate } from './types.js'
+import { parseVectorText } from '../lib/vectorText.js'
 
 const logger = createChildLogger('discover:embeddings')
 
@@ -89,14 +90,6 @@ export function buildCandidateCanonicalText(
 /** Stable identity for a document, so a richer one supersedes a thinner one. */
 function hashText(text: string): string {
   return createHash('sha256').update(text).digest('hex').slice(0, 32)
-}
-
-/** Parse pgvector's text form. */
-function parseVector(raw: string): number[] {
-  return raw
-    .replace(/^\[|\]$/g, '')
-    .split(',')
-    .map((v) => parseFloat(v))
 }
 
 /**
@@ -181,7 +174,7 @@ export async function getLibraryEmbeddingMean(
   )
 
   const raw = result.rows[0]?.mean
-  const mean = raw ? parseVector(raw) : null
+  const mean = raw ? parseVectorText(raw) : null
   libraryMeanCache.set(cacheKey, mean)
   return mean
 }
@@ -247,7 +240,13 @@ export async function getCandidateEmbeddings(
 
   const cachedHash = new Map<number, string>()
   for (const row of cached.rows) {
-    vectors.set(row.tmdb_id, parseVector(row.embedding))
+    // An unreadable cached vector is treated as missing, so it is embedded again.
+    const vector = parseVectorText(row.embedding)
+    if (!vector) {
+      logger.warn({ mediaType, tmdbId: row.tmdb_id }, 'Cached candidate embedding is not a usable vector; embedding it again')
+      continue
+    }
+    vectors.set(row.tmdb_id, vector)
     cachedHash.set(row.tmdb_id, row.text_hash)
   }
 

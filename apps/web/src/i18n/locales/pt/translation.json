@@ -2539,7 +2539,7 @@
     "weightRating": "Classificação da comunidade",
     "weightRatingDesc": "How much to favour highly-rated titles. This score never changes, so a high value makes your list repeat itself",
     "weightDiversity": "Diversidade",
-    "weightDiversityDesc": "How hard to push for variety across genres when your final list is picked",
+    "weightDiversityDesc": "How hard to push for titles less alike when your final list is picked",
     "errFetchSettings": "Falha ao buscar configurações",
     "errUpdateRating": "Falha ao atualizar a classificação",
     "errClearRating": "Falha ao limpar a classificação",
@@ -3151,8 +3151,8 @@
       },
       "diversityWeight": {
         "title": "Diversidade de Resultados",
-        "description": "Applied when the final list is picked, not when candidates are scored. Each slot trades a little match quality for a genre — and for series, a network — not already in the list. Automatically eased for users with focused taste and raised for eclectic ones.",
-        "increase": "Spreads the list across genres and networks.",
+        "description": "Applied when the final list is picked, not when candidates are scored. Each pick trades a little match quality for a title less like the ones already in the list.",
+        "increase": "Spreads the list across titles less alike.",
         "decrease": "Lets the list cluster on whatever scores highest.",
         "example": "10-20%. Set it near zero and one franchise or genre can take over the whole list."
       },
@@ -3578,7 +3578,7 @@
     "scoreQuality": "Quality",
     "scoreQualityD": "How well regarded a title is, from its rating and how many people rated it. A quarter by default.",
     "scoreVariety": "Variety — not part of the score",
-    "scoreVarietyD": "Applied after scoring, when the final list is chosen: it spreads picks across genres, franchises and eras so you do not get twelve of the same thing. It changes which titles make the list, never what they scored.",
+    "scoreVarietyD": "Applied after scoring, when the final list is chosen: each pick trades a little match for a title less like the ones already chosen, so you do not get twelve of the same thing. It changes which titles make the list, never what they scored.",
     "scoreP2": "A preference nudge then moves the result up or down for franchises you return to, genres you watch most, and interests you have written down. It can only adjust a score the three measurements already produced — it cannot invent a match.",
     "slotsP1": "A few places are <0>deliberately reserved</0> for titles the ranking would never reach on score alone.",
     "slotsP2": "Left to itself a recommender narrows, offering more of what it already knows works. These are the exceptions it makes on purpose, and the ones it refuses to make:",

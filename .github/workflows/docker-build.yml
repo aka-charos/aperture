@@ -80,6 +80,15 @@ jobs:
       - name: Issues
         run: pnpm --filter @aperture/api test:issues
 
+      # Recommender guards: one vector-text parser everywhere (a hand-written
+      # one silently disabled movie diversity for three months, F-207), MMR
+      # selection, and a taste that stays one centroid (F-206). Pure; needs no
+      # database.
+      - name: Recommender guards
+        run: |
+          pnpm --filter @aperture/core test:selection
+          pnpm --filter @aperture/core test:taste-centroid
+
   docker-amd64:
     name: Build Docker Image (amd64)
     needs: [detect-changes, validate]

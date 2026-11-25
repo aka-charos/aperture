@@ -86,7 +86,6 @@ import {
 import {
   getUserTasteProfile,
   storeTasteProfile as storeNewTasteProfile,
-  getUserTasteClusters,
   getFranchiseAffinityMap,
   getUserGenreWeights,
   buildGenreWeightMap,
@@ -119,6 +118,7 @@ import {
   resolveLibraryScope,
   type LibraryScope,
 } from '../../lib/libraryScope.js'
+import { parseVectorText } from '../../lib/vectorText.js'
 import { loadRecommendationRecipients } from '../recipients.js'
 import { inputCountsSql, outputCountsSql } from '../gateCounts.js'
 import { withRunCounts } from '../runCountsFallback.js'
@@ -357,8 +357,9 @@ async function buildSeriesTasteProfile(
   // Map embeddings by series ID
   const embeddingsMap = new Map<string, number[]>()
   for (const row of result.rows) {
-    const embedding = row.embedding.replace(/[[\]]/g, '').split(',').map(Number)
-    embeddingsMap.set(row.series_id, embedding)
+    const embedding = parseVectorText(row.embedding)
+    if (embedding) embeddingsMap.set(row.series_id, embedding)
+    else logger.warn({ seriesId: row.series_id }, 'Skipped a series embedding whose stored text is not a usable vector')
   }
 
   // Compute weighted average
@@ -380,63 +381,45 @@ async function buildSeriesTasteProfile(
   return averageEmbeddings(embeddings, weights)
 }
 
-interface SeriesCandidateQueryContext {
-  model: string
-  tableName: string
-  /**
-   * Which column this query compares against, resolved from the space the
-   * viewer's stored profile was built in. See recommender/centering.ts -- the
-   * movie mirror of this carries the same field for the same reason.
-   */
-  embeddingColumn: string
-  /**
-   * What a caller that passed no viewer scope is limited to: the libraries the
-   * operator enabled, no parental ceiling.
-   */
-  defaultScope: LibraryScope
-}
-
 /**
- * Resolves the model/table context shared by every series candidate query.
- * Hoisted out of the per-vector query path so multi-cluster retrieval
- * (getMultiClusterSeriesCandidates) resolves it once, not once per cluster.
+ * What a caller that passed no viewer scope is limited to: the libraries the
+ * operator enabled, no parental ceiling.
  */
-async function resolveSeriesCandidateQueryContext(
-  space: EmbeddingSpace
-): Promise<SeriesCandidateQueryContext | null> {
-  const model = await getActiveEmbeddingModelId()
-  if (!model) {
-    logger.warn('No embedding model configured for series candidate generation')
-    return null
-  }
-  const tableName = await getActiveEmbeddingTableName('series_embeddings')
-  const defaultScope = resolveLibraryScope({
+async function operatorSeriesScope(): Promise<LibraryScope> {
+  return resolveLibraryScope({
     libraries: await loadConfiguredLibraries(),
     userLibraryIds: null,
     maxParentalRating: null,
   })
-  return { model, tableName, embeddingColumn: embeddingColumnFor(space), defaultScope }
 }
 
 /**
- * Runs the actual pgvector ANN query for a single query vector, drops the
- * excluded ids, and maps to SeriesCandidate[]. This exact `ORDER BY <=> LIMIT`
- * shape is what lets Postgres use the HNSW index on the embedding table -- a
- * query comparing against multiple vectors at once would not use it (see
- * getMultiClusterSeriesCandidates), so multi-centroid retrieval calls this
- * once per cluster instead of trying to fold multiple vectors into one query.
+ * The pgvector ANN query for the viewer's taste profile, minus the excluded
+ * ids. This exact `ORDER BY <=> LIMIT` shape is what lets Postgres use the
+ * HNSW index on the embedding table. Mirrors movies/candidates.ts.
  *
  * `excludeIds` always applies. See the movie mirror: include_watched changes
  * what the pipeline puts in the set, never whether it is enforced.
  */
-async function querySeriesCandidatesForVector(
-  vectorStr: string,
-  limit: number,
+async function getSeriesCandidates(
+  tasteProfile: number[],
   excludeIds: Set<string>,
+  maxCandidates: number,
   scope: LibraryScope | null,
-  ctx: SeriesCandidateQueryContext
+  space: EmbeddingSpace = 'raw'
 ): Promise<SeriesCandidate[]> {
-  const queryLimit = limit + excludeIds.size
+  const model = await getActiveEmbeddingModelId()
+  if (!model) {
+    logger.warn('No embedding model configured for series candidate generation')
+    return []
+  }
+  const tableName = await getActiveEmbeddingTableName('series_embeddings')
+  // Resolved from the space the viewer's stored profile was built in; see
+  // recommender/centering.ts and the movie mirror.
+  const embeddingColumn = embeddingColumnFor(space)
+  const vectorStr = `[${tasteProfile.join(',')}]`
+
+  const queryLimit = maxCandidates + excludeIds.size
 
   // The viewer's scope: the libraries the media server lets them see and the
   // operator enabled, and their parental rating. This used to be a rating
@@ -444,8 +427,8 @@ async function querySeriesCandidatesForVector(
   // rating VALUES (TV-MA is 10 there), so a viewer allowed TV-MA was shown TV-PG
   // and below; it now shares the movie side's table. The operator's library
   // switch was not applied here at all.
-  const params: unknown[] = [vectorStr, ctx.model, queryLimit]
-  const inScope = libraryScopeSql(scope ?? ctx.defaultScope, 's', binderFor(params))
+  const params: unknown[] = [vectorStr, model, queryLimit]
+  const inScope = libraryScopeSql(scope ?? (await operatorSeriesScope()), 's', binderFor(params))
 
   const result = await query<{
     series_id: string
@@ -465,11 +448,11 @@ async function querySeriesCandidatesForVector(
        s.network,
        s.status,
        s.community_rating,
-       1 - (se.${ctx.embeddingColumn} <=> $1::halfvec) as similarity
+       1 - (se.${embeddingColumn} <=> $1::halfvec) as similarity
      FROM series s
-     JOIN ${ctx.tableName} se ON se.series_id = s.id AND se.model = $2
+     JOIN ${tableName} se ON se.series_id = s.id AND se.model = $2
      WHERE ${inScope}
-     ORDER BY se.${ctx.embeddingColumn} <=> $1::halfvec
+     ORDER BY se.${embeddingColumn} <=> $1::halfvec
      LIMIT $3`,
     params
   )
@@ -491,101 +474,8 @@ async function querySeriesCandidatesForVector(
     finalScore: 0,
   }))
 
-  return withoutExcludedIds(candidates, excludeIds).slice(0, limit)
+  return withoutExcludedIds(candidates, excludeIds).slice(0, maxCandidates)
 }
-
-/**
- * Get candidate series based on taste profile
- */
-async function getSeriesCandidates(
-  tasteProfile: number[],
-  excludeIds: Set<string>,
-  maxCandidates: number,
-  scope: LibraryScope | null,
-  space: EmbeddingSpace = 'raw'
-): Promise<SeriesCandidate[]> {
-  const ctx = await resolveSeriesCandidateQueryContext(space)
-  if (!ctx) return []
-
-  const vectorStr = `[${tasteProfile.join(',')}]`
-  return querySeriesCandidatesForVector(vectorStr, maxCandidates, excludeIds, scope, ctx)
-}
-
-export interface SeriesClusterQueryInput {
-  embedding: number[]
-  weight: number
-}
-
-/**
- * Merge per-cluster candidate result sets, keeping the MAX similarity for any
- * candidate id that appears in more than one cluster's results. Pure -- no DB
- * access -- independently unit-testable. Same MAX-not-average rationale as
- * the movies-side mergeClusterCandidatesByMaxSimilarity
- * (recommender/movies/candidates.ts): a candidate that's a strong match for
- * ANY one of the user's taste facets should score as a strong match.
- */
-export function mergeSeriesClusterCandidatesByMaxSimilarity(
-  perClusterResults: SeriesCandidate[][]
-): SeriesCandidate[] {
-  const merged = new Map<string, SeriesCandidate>()
-
-  for (const candidates of perClusterResults) {
-    for (const candidate of candidates) {
-      const existing = merged.get(candidate.id)
-      if (!existing || candidate.similarity > existing.similarity) {
-        merged.set(candidate.id, candidate)
-      }
-    }
-  }
-
-  return Array.from(merged.values()).sort((a, b) => b.similarity - a.similarity)
-}
-
-/**
- * Multi-centroid candidate retrieval, mirroring
- * recommender/movies/candidates.ts's getMultiClusterCandidates: one indexed
- * ANN query per taste cluster, merged by max similarity. Falls back to the
- * single-vector getSeriesCandidates() when there's only one cluster.
- */
-export async function getMultiClusterSeriesCandidates(
-  clusters: SeriesClusterQueryInput[],
-  excludeIds: Set<string>,
-  totalLimit: number,
-  scope: LibraryScope | null,
-  space: EmbeddingSpace = 'raw'
-): Promise<SeriesCandidate[]> {
-  if (clusters.length === 0) return []
-  if (clusters.length === 1) {
-    // `space` passed on, as the movie mirror always did: dropped here, a single
-    // centred cluster would be compared against the raw column.
-    return getSeriesCandidates(clusters[0].embedding, excludeIds, totalLimit, scope, space)
-  }
-
-  const ctx = await resolveSeriesCandidateQueryContext(space)
-  if (!ctx) return []
-
-  const { allocateClusterCandidateLimits } = await import('../shared/index.js')
-  const perClusterLimits = allocateClusterCandidateLimits(
-    clusters.map((c) => c.weight),
-    totalLimit
-  )
-
-  const perClusterResults = await Promise.all(
-    clusters.map((cluster, i) => {
-      const vectorStr = `[${cluster.embedding.join(',')}]`
-      return querySeriesCandidatesForVector(
-        vectorStr,
-        perClusterLimits[i],
-        excludeIds,
-        scope,
-        ctx
-      )
-    })
-  )
-
-  return mergeSeriesClusterCandidatesByMaxSimilarity(perClusterResults)
-}
-
 
 /**
  * Score candidates using multiple factors
@@ -1188,51 +1078,18 @@ export async function generateSeriesRecommendationsForUser(
       return { runId, recommendations: [] }
     }
 
-    // Multi-centroid retrieval: mirrors movies/pipeline.ts. Falls open to the
-    // single-centroid path whenever there's only one cluster, no clusters yet
-    // (pre-rebuild), or the multi-cluster query itself fails for any reason.
-    const tasteClusters = await getUserTasteClusters(user.id, 'series')
-
     // Mirrors movies/pipeline.ts: compute the stored unified rating for any
     // show not computed yet before this run scores on it. Never throws.
     await ensureQualityRatings('series')
 
-    let candidates: SeriesCandidate[]
-    if (tasteClusters.length > 1) {
-      try {
-        candidates = await getMultiClusterSeriesCandidates(
-          tasteClusters.map((c) => ({ embedding: c.embedding, weight: c.weight })),
-          excludeIds,
-          cfg.maxCandidates,
-          scope,
-          retrievalSpace
-        )
-        logger.info(
-          { userId: user.id, clusterCount: tasteClusters.length },
-          `🧩 Using ${tasteClusters.length} taste clusters for candidate retrieval`
-        )
-      } catch (err) {
-        logger.warn(
-          { err, userId: user.id },
-          'Multi-cluster candidate retrieval failed, falling back to single-centroid'
-        )
-        candidates = await getSeriesCandidates(
-          tasteProfile,
-          excludeIds,
-          cfg.maxCandidates,
-          scope,
-          retrievalSpace
-        )
-      }
-    } else {
-      candidates = await getSeriesCandidates(
-        tasteProfile,
-        excludeIds,
-        cfg.maxCandidates,
-        scope,
-        retrievalSpace
-      )
-    }
+    // One taste centroid, as movies/pipeline.ts (F-206).
+    const candidates: SeriesCandidate[] = await getSeriesCandidates(
+      tasteProfile,
+      excludeIds,
+      cfg.maxCandidates,
+      scope,
+      retrievalSpace
+    )
 
     logger.info(
       { userId: user.id, candidateCount: candidates.length },
@@ -1460,10 +1317,9 @@ export async function generateSeriesRecommendationsForUser(
     )
 
     // 6. Apply diversity and select
-    // Use smart diversity adjustment if user hasn't set custom weights
-    const { getSmartDiversityWeight } = await import('../../lib/userAlgorithmSettings.js')
-    const effectiveDiversityWeight = await getSmartDiversityWeight(user.id, 'series', cfg.diversityWeight)
-    
+    // The viewer's own diversity setting, else the admin's (loadConfigForUser).
+    const effectiveDiversityWeight = cfg.diversityWeight
+
     logger.info(
       { userId: user.id, targetCount: cfg.selectedCount, diversityWeight: effectiveDiversityWeight },
       '🎲 Applying diversity and selecting...'

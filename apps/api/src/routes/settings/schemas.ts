@@ -154,7 +154,7 @@ export const updateRecommendationConfigSchema = {
       similarityWeight: { type: 'number' as const, minimum: 0, maximum: 1, description: 'Weight for semantic similarity to watched content (0-1)', example: 0.4 },
       noveltyWeight: { type: 'number' as const, minimum: 0, maximum: 1, description: 'Weight for genre novelty: titles in genres the viewer watches less often (0-1). 0 disables it, the movie default', example: 0 },
       ratingWeight: { type: 'number' as const, minimum: 0, maximum: 1, description: 'Weight for critic/community ratings (0-1)', example: 0.2 },
-      diversityWeight: { type: 'number' as const, minimum: 0, maximum: 1, description: 'Weight for genre diversity in results (0-1)', example: 0.2 },
+      diversityWeight: { type: 'number' as const, minimum: 0, maximum: 1, description: 'How hard selection pushes for titles less like the picks already chosen (MMR, 0-1). 0 picks in score order. Used as set, not normalised with the three blend weights', example: 0.2 },
       newCandidateThreshold: { type: 'integer' as const, minimum: 1, description: 'Newly-available titles required before the activity gate treats the catalogue as changed', example: 12 },
       maxRunAgeDays: { type: 'integer' as const, minimum: 1, description: 'Regenerate regardless once the last run is this many days old', example: 35 },
       twinThresholdK: { type: 'number' as const, minimum: 1, maximum: 4, description: 'How closely another viewer must match before their picks are borrowed, as a multiple of the median absolute deviation of all pairs. Higher is stricter', example: 2 },

@@ -292,8 +292,8 @@ export function centeringNeeded(input: {
  * requirement, and it fires on a configuration an operator can already select
  * today.
  *
- * This is the same argument `buildWeightedAverageEmbedding` makes for
- * unit-normalising each item before it sums them. That was the first place
+ * This is the same argument `weightedMeanEmbedding` (taste-profile/
+ * tasteCentroid.ts) makes for unit-normalising each item before it sums them. That was the first place
  * vectors are added rather than compared; this is the second, and it was
  * missed.
  *

@@ -117,7 +117,7 @@ export async function rebuildAllTasteProfiles(
     // flags.
     //
     // Discovery scores a viewer's taste exactly as the recommender does -- it
-    // reads the same clusters through getUserTasteClusters -- but it has its own
+    // reads the stored centroid through getStoredTasteCentroid -- but it has its own
     // enablement flag, which this WHERE clause never consulted. So a viewer with
     // discover_enabled = true and both recommendation flags false was SCORED by
     // Discover on a profile that no job would ever refresh: measured on a live

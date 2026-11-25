@@ -8,7 +8,7 @@ import { createChildLogger } from '../lib/logger.js'
 import { queryOne } from '../lib/db.js'
 import { getEmbeddingInvocation } from '../lib/ai-provider.js'
 import type { MediaType, RawCandidate, ScoredCandidate, DiscoveryConfig } from './types.js'
-import { getUserFranchisePreferences, getUserTasteClusters } from '../taste-profile/index.js'
+import { getUserFranchisePreferences, getStoredTasteCentroid } from '../taste-profile/index.js'
 import { detectFranchiseFromTitle } from '../taste-profile/franchise.js'
 import { applyPreferenceAdjustment } from '../recommender/shared/index.js'
 import { resolveEmbeddingSpace } from '../recommender/centering.js'
@@ -65,19 +65,19 @@ async function buildGenreNameLookup(mediaType: MediaType): Promise<(id: number) 
 const logger = createChildLogger('discover:scorer')
 
 /**
- * The vectors a discovery candidate gets scored against: the viewer's taste
- * clusters, or nothing.
+ * The vector a discovery candidate gets scored against: the viewer's stored
+ * taste centroid (`user_taste_clusters`, one row since F-206), or nothing.
  *
  * There is no fallback, and the deletion of the one that was here is the point.
  * It read `user_preferences.taste_embedding` -- a different table from
  * `user_taste_profiles`, written only by the two RECOMMENDER pipelines -- and
- * three things are true of that column and not of the clusters:
+ * three things are true of that column and not of the stored centroid:
  *
  * 1. `rebuild-taste-profiles` never writes it. Nothing in `taste-profile/`
  *    mentions the column. So for the discover-only viewers F-104's gate fix
  *    just admitted, it is STILL unmaintained -- the same fault, one artefact
  *    over.
- * 2. It carries no `embedding_model`. `getUserTasteClusters` discards a stale
+ * 2. It carries no `embedding_model`. `getStoredTasteCentroid` discards a stale
  *    model explicitly; this read had no way to.
  * 3. It carries no `embedding_space`. That column exists on
  *    `user_taste_profiles` alone (migration 0154), so `getProfileEmbeddingSpace`
@@ -87,13 +87,13 @@ const logger = createChildLogger('discover:scorer')
  * Together those let the fallback hand back a vector from a superseded model,
  * in an unknown space, labelled `centered` by a row describing something else
  * -- and then the candidates were centred to match. The width guard in
- * `maxTasteSimilarity` catches a dimension change, but a same-width model
+ * `tasteSimilarity` catches a dimension change, but a same-width model
  * change (gemini-embedding-001 to -2, both 3072) passes it and produces a
  * confident cosine between two unrelated spaces. That is precisely what
  * `resolveEmbeddingSpace` exists to refuse, reached by a path that went around
  * it.
  *
- * No clusters therefore means no taste term and a neutral 0.5 for every
+ * No stored centroid therefore means no taste term and a neutral 0.5 for every
  * candidate -- the state the whole feature was in before F-104, and strictly
  * safer than a confident wrong number. The remedy is `rebuild-taste-profiles`,
  * which is also the remedy the job console now names.
@@ -102,53 +102,35 @@ const logger = createChildLogger('discover:scorer')
  * writes the vector itself, in the same run, so the model and space are its
  * own.
  */
-async function getUserTasteVectors(userId: string, mediaType: MediaType): Promise<number[][]> {
+async function getUserTasteVector(userId: string, mediaType: MediaType): Promise<number[] | null> {
   try {
-    const clusters = await getUserTasteClusters(userId, mediaType)
-    if (clusters.length > 0) {
-      return clusters.map((cluster) => cluster.embedding)
-    }
+    const stored = await getStoredTasteCentroid(userId, mediaType)
+    if (stored) return stored.embedding
     logger.warn(
       { userId, mediaType },
-      'No taste clusters at the active embedding model; scoring without a taste term until rebuild-taste-profiles runs'
+      'No stored taste centroid at the active embedding model; scoring without a taste term until rebuild-taste-profiles runs'
     )
   } catch (err) {
-    logger.warn({ err, userId, mediaType }, 'Failed to load taste clusters')
+    logger.warn({ err, userId, mediaType }, 'Failed to load the stored taste centroid')
   }
 
-  return []
+  return null
 }
 
 /**
- * Best cosine similarity between a candidate and any of the user's taste
- * vectors, normalized from [-1,1] to [0,1]. Returns null when there is nothing
- * comparable to score against.
- *
- * MAX -- not average, and not weighted by cluster weight -- mirroring
- * mergeClusterCandidatesByMaxSimilarity: a
- * candidate that strongly matches any one facet of someone's taste is a strong
- * match, and averaging here would recreate the very dilution the clusters were
- * built to avoid. Cluster weight decides how many candidates each facet
- * contributes during retrieval; there is no allocation happening here.
+ * Cosine similarity between a candidate and the viewer's taste vector,
+ * normalized from [-1,1] to [0,1]. Returns null when there is nothing
+ * comparable to score against: no taste vector, no candidate vector, or two
+ * vectors of different widths (cosineSimilarity returns 0 for those, which
+ * would read as a genuine middling match).
  */
-export function maxTasteSimilarity(
-  tasteVectors: number[][],
+export function tasteSimilarity(
+  tasteVector: number[] | null,
   candidateEmbedding: number[]
 ): number | null {
-  if (tasteVectors.length === 0 || candidateEmbedding.length === 0) return null
-
-  let best: number | null = null
-  for (const vector of tasteVectors) {
-    // Skip rather than score a dimension mismatch: cosineSimilarity returns 0
-    // for one, which would read as a genuine "no match" and could beat a real
-    // negative similarity from a usable vector.
-    if (vector.length !== candidateEmbedding.length) continue
-
-    const similarity = cosineSimilarity(vector, candidateEmbedding)
-    if (best === null || similarity > best) best = similarity
-  }
-
-  return best === null ? null : (best + 1) / 2
+  if (!tasteVector || tasteVector.length === 0 || candidateEmbedding.length === 0) return null
+  if (tasteVector.length !== candidateEmbedding.length) return null
+  return (cosineSimilarity(tasteVector, candidateEmbedding) + 1) / 2
 }
 
 /**
@@ -465,8 +447,8 @@ export async function scoreCandidates(
 
   logger.info({ userId, mediaType, candidateCount: candidates.length }, 'Scoring candidates')
 
-  // Get the user's taste vectors (one per cluster, or the legacy average)
-  const tasteVectors = await getUserTasteVectors(userId, mediaType)
+  // The viewer's one stored taste vector, or null (no taste term).
+  const tasteVector = await getUserTasteVector(userId, mediaType)
 
   // ---------------------------------------------------------------------
   // Candidate vectors
@@ -484,7 +466,7 @@ export async function scoreCandidates(
   // ---------------------------------------------------------------------
   const embeddingMap = new Map<number, number[]>()
 
-  if (tasteVectors.length > 0) {
+  if (tasteVector) {
     try {
       const genreNameFor = await buildGenreNameLookup(mediaType)
       const raw = await getCandidateEmbeddings(mediaType, candidates, genreNameFor)
@@ -525,7 +507,6 @@ export async function scoreCandidates(
           mediaType,
           candidateCount: candidates.length,
           embeddingsUsable: embeddingMap.size,
-          tasteVectors: tasteVectors.length,
           space,
         },
         'Resolved candidate embeddings for taste scoring'
@@ -547,7 +528,7 @@ export async function scoreCandidates(
   for (const candidate of candidates) {
     const vector = embeddingMap.get(candidate.tmdbId)
     if (!vector) continue
-    const similarity = maxTasteSimilarity(tasteVectors, vector)
+    const similarity = tasteSimilarity(tasteVector, vector)
     if (similarity !== null) rawSimilarities.set(candidate.tmdbId, similarity)
   }
   // A loop rather than a spread into Math.min/Math.max. maxTotalCandidates is

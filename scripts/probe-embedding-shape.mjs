@@ -20,7 +20,7 @@
  *
  *   3. NORMALISATION. Every one of the 31 `<=>` comparisons in this repo is
  *      cosine and magnitude-invariant, so a non-unit vector costs them nothing.
- *      The two places vectors are SUMMED are not: `buildWeightedAverageEmbedding`
+ *      The two places vectors are SUMMED are not: `weightedMeanEmbedding`
  *      and the normalise-before-mean in `refreshCenteredEmbeddings`. Both
  *      already call `l2Normalize`, and this says whether that is live work or
  *      the identity for a given model. `pplx-embed-v1-4b`'s card says its

@@ -14,9 +14,10 @@
  * instance, those cosines span 0.898-0.993 -- the whole population inside a
  * tenth of the scale, with genuinely unrelated viewers sitting above 0.95. That
  * is not a defect in how profiles are built: a centroid is the L2-normalized
- * mean of up to MAX_CLUSTERING_INPUT_ITEMS item vectors that already occupy a
- * narrow cone (taste-profile/clustering.ts records item-to-own-centroid
- * distances of 0.238-0.254 for every single user), and averaging many vectors
+ * mean of every watched title's vector, and those vectors already occupy a
+ * narrow cone (the raw dispersion taste-profile/tasteCentroid.ts measures,
+ * item-to-own-centroid over the heaviest titles, was 0.238-0.254 for every
+ * single user), and averaging many vectors
  * from a cone pulls every mean toward the cone's axis. Compression is the
  * arithmetic working as specified. Subtracting the population centroid first
  * does open the range back up, but that is a separate signal and not this one.

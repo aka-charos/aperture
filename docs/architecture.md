@@ -39,7 +39,7 @@ aperture/
 │   ├── core/         # All domain logic (@aperture/core), compiled to dist/
 │   │   └── src/
 │   │       ├── recommender/      # movies/, series/ (parallel pipelines), shared/
-│   │       ├── taste-profile/    # Taste vectors, clusters, genre preference
+│   │       ├── taste-profile/    # Taste vectors, genre preference
 │   │       ├── media/            # Emby and Jellyfin providers behind one interface
 │   │       ├── enrichment/       # TMDb, OMDb, MDBList metadata and studio logos
 │   │       ├── ratings/          # Ratings refresh and the unified quality rating
@@ -90,7 +90,7 @@ The order matters, because each step reads what the step before wrote:
 2. **Sync the library** (movies, series, episodes) and **watch history** from the media server.
 3. **Enrich** titles with TMDb, OMDb and MDBList metadata; refresh IMDb ratings nightly; compute each title's **unified rating**.
 4. **Embed** each title's canonical text (genres, plot, keywords, credits, …) into a vector, then centre the vectors on the library mean.
-5. **Build a taste profile** per viewer: a weighted mean of the vectors of what they watched, rated and finished, split into clusters when their taste has distinct parts.
+5. **Build a taste profile** per viewer: a weighted mean of the vectors of what they watched, rated and finished.
 6. **Score candidates** for each viewer (similarity, novelty, quality), apply preference adjustments, fill reserved slots (interests, taste twins, acclaimed titles), and pick a varied list with MMR.
 7. **Explain** each pick with an AI-written note built from the pick's data and the viewer's history, reusing a note whose inputs have not changed.
 8. **Publish**: in the app, as rows on each viewer's Emby home screen, and (legacy, off by default) as STRM/symlink libraries.

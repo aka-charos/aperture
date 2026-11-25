@@ -33,9 +33,7 @@ const NEUTRAL_WEIGHT = 1
  *
  * A row can name several genres ("Action, Adventure"), and someone who loves
  * Action and is indifferent to Adventure should see that row high. Averaging
- * would dilute exactly the signal the row was configured to carry — the same
- * argument `maxTasteSimilarity` makes for taking a candidate's best-matching
- * facet rather than its average one.
+ * would dilute exactly the signal the row was configured to carry.
  *
  * An unrecognised genre contributes nothing rather than dragging the row down:
  * a name this instance has no weight for is unknown, not disliked.
