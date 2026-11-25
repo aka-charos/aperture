@@ -56,6 +56,7 @@ import { RatingBadges } from './RatingBadges'
 import { headlineRating } from '../qualityRating'
 import { CommunityStrip } from './CommunityStrip'
 import { ReportIssueButton } from './ReportIssueButton'
+import { FileInfoButton } from './FileInfoButton'
 import { StudioLogo } from '../../../components/StudioLogo'
 import {
   StarRating,
@@ -703,7 +704,10 @@ export function MediaHero({
             >
               {media.title}
             </Typography>
-            <Box sx={{ flex: '0 0 auto' }}>
+            {/* Between the title and the stars, and in the same no-shrink box so
+                the icon never wraps away from the stars it sits beside. */}
+            <Box sx={{ flex: '0 0 auto', display: 'flex', alignItems: 'center', gap: 1 }}>
+              <FileInfoButton mediaType={isSeries(media) ? 'series' : 'movies'} id={media.id} />
               <StarRating
                 value={userRating}
                 onChange={onRatingChange}

@@ -39,8 +39,6 @@ export interface SeriesDetailRow extends SeriesRow {
   date_added?: Date | null
   /** When the media server last added an episode (DateLastMediaAdded). */
   last_media_added_at?: Date | null
-  /** Series folder on the media server; sent to admins only. */
-  path?: string | null
   /** Average episode length in minutes (from library episodes with runtime), when available */
   average_episode_runtime_minutes: number | null
   tagline: string | null

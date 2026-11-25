@@ -62,6 +62,8 @@ import {
   isItemFavorite as fetchIsItemFavorite,
 } from './favorites.js'
 import { getPersonDetails } from './persons.js'
+import { getItemMediaFiles, getSeriesMediaFiles } from './mediaFiles.js'
+import type { MediaFile } from '../mediaFiles.js'
 import {
   createOrUpdatePlaylist,
   createPlaylistWithOverview,
@@ -208,6 +210,14 @@ export class JellyfinProvider extends JellyfinProviderBase implements MediaServe
 
   async getEpisodeById(apiKey: string, episodeId: string): Promise<Episode | null> {
     return getEpisodeById(this, apiKey, episodeId)
+  }
+
+  async getItemMediaFiles(apiKey: string, itemId: string): Promise<MediaFile[]> {
+    return getItemMediaFiles(this, apiKey, itemId)
+  }
+
+  async getSeriesMediaFiles(apiKey: string, seriesId: string): Promise<MediaFile[]> {
+    return getSeriesMediaFiles(this, apiKey, seriesId)
   }
 
   async getSeriesWatchHistory(apiKey: string, userId: string, sinceDate?: Date): Promise<WatchedEpisode[]> {

@@ -1534,7 +1534,6 @@
       "linkTvdb": "TVDb",
       "dateUpdated": "Updated",
       "dateAdded": "Added",
-      "path": "Path",
       "studios": "Studios",
       "languages": "Languages",
       "countries": "Countries",
@@ -1815,6 +1814,29 @@
       "failed": "Couldn't send the recommendation",
       "loadFailed": "Couldn't load your connections",
       "empty": "You're not connected to anyone yet"
+    },
+    "files": {
+      "title": "File details",
+      "folder": "Folder",
+      "copyFolder": "Copy folder path",
+      "copied": "Copied",
+      "copyFailed": "Could not copy",
+      "size": "Size",
+      "sizeMissing_one": "{{count}} file has no size",
+      "sizeMissing_other": "{{count}} files have no size",
+      "episodeFiles_one": "{{count}} episode file",
+      "episodeFiles_other": "{{count}} episode files",
+      "container": "Container",
+      "versions": "Versions",
+      "subtitles": "Subtitles",
+      "noSubtitles": "None",
+      "unknownLanguage": "Unknown language",
+      "forced": "forced",
+      "external": "separate file",
+      "inFiles": "in {{count}} of {{total}}",
+      "loading": "Reading the media server…",
+      "failed": "The media server did not answer.",
+      "noFiles": "The media server has no file for this title."
     }
   },
   "imageUpload": {

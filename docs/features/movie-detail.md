@@ -89,8 +89,21 @@ The lower-left card collects the rest, most of it clickable:
 | **External Links** | IMDb, TMDb, TVDb |
 | **Added** | When your media server added the title to its library (shown after the next library sync) |
 | **Updated** | Series only: when the server last added episodes (a new season, say), shown when that is later than **Added** |
-| **Path** | Admins only: where the file (or, for a series, its folder) sits on the media server |
 | **Part of Collection** | The franchise this belongs to; opens its [franchise page](franchises.md#a-franchise-page) |
+
+---
+
+## File Details
+
+The small **ⓘ** between the title and your star rating opens the title's files, read from your media server as they are right now:
+
+| Field | Notes |
+|-------|-------|
+| **Folder** | Admins only: the folder the file sits in (for a series, the show's folder), with a button that copies it. The file name isn't copied |
+| **Size** | The file's size; for a series, all its episode files added up, with how many there are |
+| **Container** | MKV, MP4 and so on; for a series, how many episode files use each |
+| **Versions** | A film with more than one file lists each one |
+| **Subtitles** | Every subtitle language, marked when it is forced or a separate file; for a series, how many episodes carry it when not all do |
 
 ---
 

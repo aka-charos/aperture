@@ -3362,7 +3362,6 @@
       "linkTvdb": "TVDb",
       "dateUpdated": "Ενημερώθηκε",
       "dateAdded": "Προστέθηκε",
-      "path": "Διαδρομή",
       "studios": "Εταιρείες παραγωγής",
       "languages": "Γλώσσες",
       "countries": "Χώρες",
@@ -3648,6 +3647,29 @@
       "loadFailed": "Δεν ήταν δυνατή η φόρτωση των συνδέσεών σας",
       "empty": "Δεν έχετε ακόμη συνδέσεις",
       "descriptionWatchThis": "Τα άτομα που θα επιλέξετε θα το βρουν στην ενότητα «Δείτε το»."
+    },
+    "files": {
+      "title": "Στοιχεία αρχείου",
+      "folder": "Φάκελος",
+      "copyFolder": "Αντιγραφή διαδρομής φακέλου",
+      "copied": "Αντιγράφηκε",
+      "copyFailed": "Η αντιγραφή απέτυχε",
+      "size": "Μέγεθος",
+      "sizeMissing_one": "{{count}} αρχείο χωρίς μέγεθος",
+      "sizeMissing_other": "{{count}} αρχεία χωρίς μέγεθος",
+      "episodeFiles_one": "{{count}} αρχείο επεισοδίου",
+      "episodeFiles_other": "{{count}} αρχεία επεισοδίων",
+      "container": "Μορφή αρχείου",
+      "versions": "Εκδόσεις",
+      "subtitles": "Υπότιτλοι",
+      "noSubtitles": "Κανένας",
+      "unknownLanguage": "Άγνωστη γλώσσα",
+      "forced": "αναγκαστικοί",
+      "external": "ξεχωριστό αρχείο",
+      "inFiles": "σε {{count}} από {{total}}",
+      "loading": "Ανάγνωση από τον διακομιστή πολυμέσων…",
+      "failed": "Ο διακομιστής πολυμέσων δεν απάντησε.",
+      "noFiles": "Ο διακομιστής πολυμέσων δεν έχει αρχείο για αυτόν τον τίτλο."
     }
   },
   "settingsCostEstimator": {

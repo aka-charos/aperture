@@ -25,7 +25,6 @@ import MusicNoteIcon from '@mui/icons-material/MusicNote'
 import ContentCutIcon from '@mui/icons-material/ContentCut'
 import EventIcon from '@mui/icons-material/Event'
 import UpdateIcon from '@mui/icons-material/Update'
-import FolderIcon from '@mui/icons-material/Folder'
 import { Link as RouterLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { getProxiedImageUrl } from '@aperture/ui'
@@ -568,18 +567,6 @@ export function MediaInfoCard({ media }: MediaInfoCardProps) {
         {dates.updated && (
           <FactRow icon={<UpdateIcon />} label={t('mediaDetail.infoCard.dateUpdated')}>
             <Typography variant="body2">{dates.updated}</Typography>
-          </FactRow>
-        )}
-
-        {/* The API sends `path` to admins only, so its presence is the gate. */}
-        {media.path && (
-          <FactRow icon={<FolderIcon />} label={t('mediaDetail.infoCard.path')}>
-            <Typography
-              variant="body2"
-              sx={{ fontFamily: 'monospace', fontSize: '0.8rem', wordBreak: 'break-all', userSelect: 'all' }}
-            >
-              {media.path}
-            </Typography>
           </FactRow>
         )}
 

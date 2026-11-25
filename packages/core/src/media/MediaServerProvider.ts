@@ -18,6 +18,7 @@ import type {
   ContentSection,
   MediaServerTag,
 } from './types.js'
+import type { MediaFile } from './mediaFiles.js'
 
 /**
  * Abstract interface for media server providers (Emby/Jellyfin)
@@ -197,6 +198,16 @@ export interface MediaServerProvider {
    * Get episode by ID
    */
   getEpisodeById(apiKey: string, episodeId: string): Promise<Episode | null>
+
+  /**
+   * A movie's (or episode's) files, read live: path, container, size and the
+   * subtitle tracks of each version (`mediaFiles.ts`). Throws when the server
+   * cannot be read; an item without files answers [].
+   */
+  getItemMediaFiles(apiKey: string, itemId: string): Promise<MediaFile[]>
+
+  /** Every episode file under a series, read live (`mediaFilesRead.ts`). */
+  getSeriesMediaFiles(apiKey: string, seriesId: string): Promise<MediaFile[]>
 
   /**
    * Get a user's watch history for TV series/episodes

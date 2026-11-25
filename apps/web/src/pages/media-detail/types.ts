@@ -34,8 +34,6 @@ export interface BaseMedia {
   backdrop_url: string | null
   /** When the media server added it (ISO); null until a library sync reads it. */
   date_added?: string | null
-  /** Where it lives on the media server. The API sends this key to admins only. */
-  path?: string | null
   // Crew
   directors?: string[]
   writers?: string[]

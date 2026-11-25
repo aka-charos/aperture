@@ -13,6 +13,7 @@ import {
   registerFranchisesHandler,
   registerFranchiseDetailHandler,
   registerTrailerHandler,
+  registerFilesHandler,
 } from './handlers/index.js'
 import { moviesComponentSchemas } from './schemas.js'
 
@@ -31,6 +32,7 @@ const moviesRoutes: FastifyPluginAsync = async (fastify) => {
   registerFranchisesHandler(fastify)
   registerFranchiseDetailHandler(fastify)
   registerTrailerHandler(fastify)
+  registerFilesHandler(fastify)
 }
 
 export default moviesRoutes
