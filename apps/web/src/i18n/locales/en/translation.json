@@ -4269,7 +4269,7 @@
     "sectionRegeneration": "WHEN TO REGENERATE",
     "sectionSlots": "RESERVED SLOTS",
     "slotBudget": "{{total}} recommendations per user",
-    "slotBudgetSplit": "{{ranked}} top-ranked · {{interests}} for stated interests · {{twins}} from a taste twin · {{acclaimed}} acclaimed",
+    "slotBudgetSplit": "At least {{ranked}} top-ranked · up to {{interests}} for stated interests · up to {{twins}} from a taste twin · up to {{acclaimed}} acclaimed",
     "interestMaxSlots": "Reserved for stated interests",
     "twinMaxSlots": "Borrowed from a taste twin",
     "twinThresholdK": "How close a match must be",
@@ -4359,8 +4359,8 @@
       },
       "twinMaxSlots": {
         "title": "Borrowed From A Taste Twin",
-        "description": "A taste twin is another viewer here whose watch history overlaps a user's far more than chance, measured by how rare the titles they share are. This many of that user's recommendations can be drawn from what their twin has watched and they haven't.",
-        "increase": "More of the list comes from a like-minded viewer, which surfaces titles the scoring alone never reaches.",
+        "description": "A taste twin is another viewer here whose watch history overlaps a user's far more than chance, measured by how rare the titles they share are. This many of that user's recommendations can be drawn from what their twin has watched and they haven't. A twin earns a slot only when its best such title is one the user's own scores would not reach (ranked below twice the list); otherwise the slot goes back to the scores.",
+        "increase": "More of the list can come from a like-minded viewer, and only titles the scoring alone would not reach.",
         "decrease": "More of the list is decided by the scores. Set to 0 to switch the feature off entirely.",
         "example": "A user with no qualifying twin reserves nothing regardless of this number, so raising it costs nothing for people it does not apply to."
       },

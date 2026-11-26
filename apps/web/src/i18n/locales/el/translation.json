@@ -1906,11 +1906,11 @@
         "example": "Keep this comfortably above your job interval, or the valve fires every time and nothing is ever skipped."
       },
       "twinMaxSlots": {
-        "title": "Picks Borrowed From A Taste Twin",
-        "description": "A taste twin is another viewer here whose watch history overlaps a user's far more than chance, measured by how rare the titles they share are. This many of that user's recommendations can be drawn from what their twin has watched and they haven't. Reserved picks come out of Recs Per User, so each one replaces a normally-ranked recommendation.",
-        "increase": "More of the list comes from a like-minded viewer, which surfaces titles the scoring alone never reaches.",
-        "decrease": "More of the list is decided by the scores. Set to 0 to switch the feature off entirely.",
-        "example": "Set to 0 if nobody here watches anything like anyone else — the feature simply stays quiet in that case anyway, since a user with no qualifying twin reserves nothing."
+        "title": "Δανεικές προτάσεις από δίδυμο στο γούστο",
+        "description": "Δίδυμος στο γούστο είναι ένας άλλος θεατής εδώ του οποίου το ιστορικό προβολών επικαλύπτεται με του χρήστη πολύ περισσότερο απ' ό,τι θα έφερνε η τύχη, με μέτρο το πόσο σπάνιοι είναι οι κοινοί τους τίτλοι. Τόσες από τις προτάσεις του χρήστη μπορούν να προέρχονται από όσα έχει δει ο δίδυμός του κι εκείνος όχι. Οι δεσμευμένες θέσεις βγαίνουν από τις Προτάσεις ανά χρήστη, οπότε καθεμία αντικαθιστά μια κανονικά κατατασσόμενη πρόταση. Ένας δίδυμος παίρνει θέση μόνο όταν ο καλύτερος τέτοιος τίτλος του είναι κάποιος που οι βαθμολογίες του ίδιου του χρήστη δεν θα έφταναν (κάτω από τη διπλάσια θέση της λίστας)· αλλιώς η θέση επιστρέφει στις βαθμολογίες.",
+        "increase": "Περισσότερη από τη λίστα μπορεί να προέρχεται από έναν θεατή με παρόμοιο γούστο, και μόνο τίτλοι που οι βαθμολογίες μόνες τους δεν θα έφταναν.",
+        "decrease": "Περισσότερη από τη λίστα αποφασίζεται από τις βαθμολογίες. Ορίστε 0 για να απενεργοποιήσετε εντελώς τη λειτουργία.",
+        "example": "Ορίστε 0 αν κανείς εδώ δεν βλέπει τίποτα παρόμοιο με κανέναν άλλο — η λειτουργία έτσι κι αλλιώς μένει ανενεργή σε αυτή την περίπτωση, αφού ένας χρήστης χωρίς κατάλληλο δίδυμο δεν δεσμεύει τίποτα."
       },
       "twinThresholdK": {
         "title": "How Close A Match Must Be",
@@ -1979,8 +1979,8 @@
     "twinLooser": "Looser",
     "twinStricter": "Stricter",
     "sectionSlots": "RESERVED SLOTS",
-    "slotBudget": "{{total}} recommendations per user",
-    "slotBudgetSplit": "{{ranked}} top-ranked · {{interests}} for stated interests · {{twins}} from a taste twin",
+    "slotBudget": "{{total}} προτάσεις ανά χρήστη",
+    "slotBudgetSplit": "Τουλάχιστον {{ranked}} από την κατάταξη · έως {{interests}} για δηλωμένα ενδιαφέροντα · έως {{twins}} από δίδυμο στο γούστο · έως {{acclaimed}} με μεγάλη αναγνώριση",
     "interestMaxSlots": "Reserved for stated interests",
     "maxCandidatesAll": "All {{total}}",
     "maxCandidatesAllShort": "All",

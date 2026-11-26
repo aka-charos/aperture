@@ -43,7 +43,7 @@ The **Regenerate** button re-runs recommendations for you, right now — no need
 - **Watch trailer / View on TMDb** — quick actions on each pick
 - **Watched badge** — anything you've already seen, so it can't surprise you (picked titles exclude it; anything showing here was watched after the run)
 
-A few picks aren't driven by the scores at all: some come from **someone here with taste like yours** (a taste twin — named only if they're one of your [connections](watch-this.md)), some from **interests you've stated** in your profile, and some are **critically acclaimed** titles the run reserves a slot for, when your admin has switched that on. The reason line says which. When your own taste had already placed a borrowed pick near the top of your list, its reason starts from your own viewing and mentions the other viewer second.
+A few picks aren't driven by the scores at all: some come from **someone here with taste like yours** (a taste twin — named only if they're one of your [connections](watch-this.md)), some from **interests you've stated** in your profile, and some are **critically acclaimed** titles the run reserves a slot for, when your admin has switched that on. The reason line says which. A borrowed pick is always one your own scores would not have reached: when the other viewer's titles are ones your own list would show you anyway, that slot goes back to your own picks.
 
 ---
 

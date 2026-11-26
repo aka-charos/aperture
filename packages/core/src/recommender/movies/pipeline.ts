@@ -81,6 +81,7 @@ import {
   pickAcclaimedSlotFillers,
   pickInterestSlotFillers,
   pickTwinSlotFillers,
+  twinsBeyondOwnRanking,
   summarizeScoreComponents,
   EVIDENCE_HISTORY_LIMIT,
   type InterestCandidateMatch,
@@ -570,6 +571,10 @@ export async function generateRecommendationsForUser(
           )
         }
       } catch (err) {
+        // No half-loaded twins: a twin whose watch list failed to load would
+        // otherwise be judged on an empty list and logged as adding nothing.
+        twins = []
+        donorWatched = new Map()
         logger.warn({ err, userId: user.id }, 'Taste twin lookup failed, continuing without it')
       }
     }
@@ -760,14 +765,6 @@ export async function generateRecommendationsForUser(
       cfg.interestMaxSlots
     )
 
-    // Measured against what interests left behind, so the two slot features can
-    // never over-reserve between them however they are configured.
-    const reservedTwinSlots = computeReservedTwinSlots(
-      cfg.selectedCount - reservedInterestSlots,
-      twins.length,
-      cfg.twinMaxSlots
-    )
-
     // Everything scored is stored; only this narrower list may be picked. A
     // favorite therefore keeps its candidate row -- and its insights panel --
     // while never spending one of the ~20 slots on a title already found.
@@ -775,6 +772,33 @@ export async function generateRecommendationsForUser(
       selectionExcludeIds.size > 0
         ? scoredCandidates.filter((candidate) => !selectionExcludeIds.has(candidate.movieId))
         : scoredCandidates
+
+    // A twin keeps its slot only when it adds a title the viewer's own ranking
+    // would not reach; otherwise the slot goes back to the ranked list (F-209).
+    const { kept: contributingTwins, dropped: relabellingTwins } = twinsBeyondOwnRanking(
+      selectableCandidates,
+      twins,
+      donorWatched,
+      cfg.selectedCount
+    )
+    if (relabellingTwins.length > 0) {
+      logger.info(
+        {
+          dropped: relabellingTwins.length,
+          kept: contributingTwins.length,
+          bestRanks: relabellingTwins.map((d) => d.bestRank),
+        },
+        "Twin slots handed back to the ranked list: these twins add nothing the viewer's own ranking does not reach"
+      )
+    }
+    // Measured against what interests left behind, so the two slot features can
+    // never over-reserve between them however they are configured.
+    const reservedTwinSlots = computeReservedTwinSlots(
+      cfg.selectedCount - reservedInterestSlots,
+      contributingTwins.length,
+      cfg.twinMaxSlots
+    )
+
     // Acclaimed titles: the third and last claim on the budget, so it can only
     // ever spend what the other two left. The gate is rating AND vote count --
     // see shared/acclaimedSlots.ts for why a vote count belongs here and
@@ -833,7 +857,7 @@ export async function generateRecommendationsForUser(
     const twinFillers = pickTwinSlotFillers(
       [...selected, ...interestFillers.map((f) => f.candidate)],
       selectableCandidates,
-      twins,
+      contributingTwins,
       donorWatched,
       reservedTwinSlots
     )

@@ -42,6 +42,7 @@ import {
   type StoredAcclaimedPick,
   pickInterestSlotFillers,
   pickTwinSlotFillers,
+  twinsBeyondOwnRanking,
   summarizeScoreComponents,
   EVIDENCE_HISTORY_LIMIT,
   type InterestCandidateMatch,
@@ -1173,6 +1174,10 @@ export async function generateSeriesRecommendationsForUser(
           )
         }
       } catch (err) {
+        // No half-loaded twins: a twin whose watch list failed to load would
+        // otherwise be judged on an empty list and logged as adding nothing.
+        twins = []
+        donorWatched = new Map()
         logger.warn({ err, userId: user.id }, 'Taste twin lookup failed, continuing without it')
       }
     }
@@ -1333,13 +1338,6 @@ export async function generateSeriesRecommendationsForUser(
       cfg.interestMaxSlots
     )
 
-    // Against what interests left behind, so the two can never over-reserve.
-    const reservedTwinSlots = computeReservedTwinSlots(
-      cfg.selectedCount - reservedInterestSlots,
-      twins.length,
-      cfg.twinMaxSlots
-    )
-
     // Everything scored is stored; only this narrower list may be picked, so a
     // favorited show keeps its candidate row and its insights panel without
     // spending a recommendation slot.
@@ -1347,6 +1345,31 @@ export async function generateSeriesRecommendationsForUser(
       selectionExcludeIds.size > 0
         ? scoredCandidates.filter((candidate) => !selectionExcludeIds.has(candidate.seriesId))
         : scoredCandidates
+
+    // A twin keeps its slot only when it adds a title the viewer's own ranking
+    // would not reach; otherwise the slot goes back to the ranked list (F-209).
+    const { kept: contributingTwins, dropped: relabellingTwins } = twinsBeyondOwnRanking(
+      selectableCandidates,
+      twins,
+      donorWatched,
+      cfg.selectedCount
+    )
+    if (relabellingTwins.length > 0) {
+      logger.info(
+        {
+          dropped: relabellingTwins.length,
+          kept: contributingTwins.length,
+          bestRanks: relabellingTwins.map((d) => d.bestRank),
+        },
+        "Twin slots handed back to the ranked list: these twins add nothing the viewer's own ranking does not reach"
+      )
+    }
+    // Against what interests left behind, so the two can never over-reserve.
+    const reservedTwinSlots = computeReservedTwinSlots(
+      cfg.selectedCount - reservedInterestSlots,
+      contributingTwins.length,
+      cfg.twinMaxSlots
+    )
 
     // Third and last claim on the budget, so it can only spend what the other
     // two left. Mirrors movies/pipeline.ts.
@@ -1397,7 +1420,7 @@ export async function generateSeriesRecommendationsForUser(
     const twinFillers = pickTwinSlotFillers(
       [...selected, ...interestFillers.map((f) => f.candidate)],
       selectableCandidates,
-      twins,
+      contributingTwins,
       donorWatched,
       reservedTwinSlots
     )

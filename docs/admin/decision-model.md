@@ -34,7 +34,7 @@ Both use the settings on the card whether or not they are saved.
 
 Verdicts are written as recommendations are generated. To apply them to the recommendations people already have without re-scoring anything, run **Refresh recommendation explanations** (`refresh-recommendation-explanations`, the **Open in Jobs** button). That job skips viewers with AI explanations switched off; they get verdicts at their next regular run.
 
-Picks from reserved slots (taste twin, interest, acclaimed) are not judged, because their heading never depends on the evidence. The exception is a taste-twin pick that the user's own scores had already placed inside or just outside the list: its explanation starts from the user's own viewing, so its evidence is judged like a ranked pick's. A pick uses the model's verdicts only when every one of its evidence titles has one; otherwise the threshold decides.
+Picks from reserved slots (taste twin, interest, acclaimed) are not judged, because their heading never depends on the evidence. The exception is a taste-twin pick that the user's own scores had already placed inside or just outside the list: its explanation starts from the user's own viewing, so its evidence is judged like a ranked pick's. Only recommendations made before taste twins were limited to titles the user's own scores would not reach can hold such a pick; newer twin picks always stand well outside the list. A pick uses the model's verdicts only when every one of its evidence titles has one; otherwise the threshold decides.
 
 If the model refuses the key or the model id (401, 402, 403 or 404), a run stops asking it at once; after three failures in a row it stops too. Either way the remaining picks fall back to the threshold, and nothing fails.
 

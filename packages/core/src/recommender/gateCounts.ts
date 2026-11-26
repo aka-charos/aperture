@@ -69,15 +69,18 @@ export const AUTHOR_RULE_VERSION = 1
 
 /**
  * The version of the reserved-slot rules: which titles pass the acclaimed gate
- * (shared/acclaimedSlots.ts) and how a twin pick is explained
+ * (shared/acclaimedSlots.ts), which twins earn a slot (shared/twinSlots.ts),
+ * and how a twin pick is explained
  * (shared/explanationPrompt.ts historyExplainsPick). Neither has a config value
  * or a history row the gate can see, so a fix to them reached only viewers who
  * regenerated for another reason. Bump it when a change to either alters what a
  * run picks or how its slot picks are explained; every viewer then regenerates
  * once. 1 = the gate reads ratings as numbers and a close twin pick leads with
- * the viewer's own taste (F-203).
+ * the viewer's own taste (F-203). 2 = a twin keeps its slot only when its best
+ * title stands beyond twice the list on the viewer's own score
+ * (shared/twinSlots.ts twinsBeyondOwnRanking, F-209).
  */
-export const RESERVED_SLOT_RULE_VERSION = 1
+export const RESERVED_SLOT_RULE_VERSION = 2
 
 /**
  * Keys that a run which predates them must read as 0 rather than be skipped.

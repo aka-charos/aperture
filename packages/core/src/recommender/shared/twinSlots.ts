@@ -17,6 +17,8 @@
  * slot allocation can be unit-tested without a database.
  */
 
+import { twinStandingBand } from './explanationPrompt.js'
+
 /** One candidate pair, before any acceptance threshold is applied. */
 export interface TwinPair {
   recipientId: string
@@ -150,6 +152,60 @@ export function computeReservedTwinSlots(
   if (remainingCount <= 0 || twinCount <= 0) return 0
 
   return Math.max(0, Math.min(twinCount, Math.floor(maxSlots), remainingCount))
+}
+
+/**
+ * The twins whose slot would add a title the viewer's own ranking would not
+ * reach: a twin keeps its slot only when the best title it could fill one with
+ * (the highest-scoring selectable title it has watched) stands past the
+ * near-miss band on the viewer's own score -- `twinStandingBand` reads it
+ * `strong` or `far`, never `inside` or `near` -- so the slot rule and the
+ * explanations share one boundary.
+ *
+ * On this instance the twins are broad watchers: they had already watched up to
+ * 87 of a viewer's own top 100, and every twin pick stood at rank 24 to 47
+ * against a list of 25. Such a slot only relabels the viewer's next titles as
+ * another viewer's, and its explanation names that viewer as the reason, so the
+ * twin is dropped and its slot goes back to the ranked list (F-209). A twin with
+ * no selectable title at all is dropped too: its slot could only stay empty. A
+ * list size that cannot be read keeps no twin.
+ *
+ * `ranked` must be the selectable pool in finalScore order (highest first), the
+ * order `ownStandingAt` counts in, and its `id`s the ids `donorWatched` holds.
+ * Pure; keeps the strongest-first order of `twins`. Walks the pool from the top
+ * only until every twin's best title is found, usually within the first ranks.
+ */
+export function twinsBeyondOwnRanking<T extends { id: string }>(
+  ranked: T[],
+  twins: TwinDonor[],
+  donorWatched: Map<string, Set<string>>,
+  listSize: number
+): { kept: TwinDonor[]; dropped: Array<{ twin: TwinDonor; bestRank: number | null }> } {
+  const kept: TwinDonor[] = []
+  const dropped: Array<{ twin: TwinDonor; bestRank: number | null }> = []
+  if (twins.length === 0) return { kept, dropped }
+
+  // Best rank per twin, found by one walk down the pool (the first hit is the best).
+  const bestRanks = new Map<TwinDonor, number>()
+  let pending = twins.filter((twin) => (donorWatched.get(twin.donorId)?.size ?? 0) > 0)
+  for (let index = 0; index < ranked.length && pending.length > 0; index++) {
+    const id = ranked[index].id
+    const stillPending: TwinDonor[] = []
+    for (const twin of pending) {
+      if (donorWatched.get(twin.donorId)!.has(id)) bestRanks.set(twin, index + 1)
+      else stillPending.push(twin)
+    }
+    pending = stillPending
+  }
+
+  for (const twin of twins) {
+    const bestRank = bestRanks.get(twin) ?? null
+    const band =
+      bestRank === null ? null : twinStandingBand({ rank: bestRank, scored: ranked.length, listSize })
+    if (band === 'strong' || band === 'far') kept.push(twin)
+    else dropped.push({ twin, bestRank })
+  }
+  return { kept, dropped }
 }
 
 /**

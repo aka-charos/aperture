@@ -82,6 +82,7 @@ export {
   deriveTwinThreshold,
   computeReservedTwinSlots,
   pickTwinSlotFillers,
+  twinsBeyondOwnRanking,
   DEFAULT_TWIN_MAX_SLOTS,
   type TwinPair,
   type TwinDonor,

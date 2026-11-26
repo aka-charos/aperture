@@ -5,10 +5,12 @@ import {
   computeReservedTwinSlots,
   deriveTwinThreshold,
   pickTwinSlotFillers,
+  twinsBeyondOwnRanking,
   type TwinDonor,
   type TwinPair,
 } from './twinSlots.js'
 import { computeReservedInterestSlots } from './interestSlots.js'
+import { TWIN_NEAR_MISS_FACTOR } from './explanationPrompt.js'
 
 const pair = (recipientId: string, donorId: string, affinity: number): TwinPair => ({
   recipientId,
@@ -306,5 +308,66 @@ describe('pickTwinSlotFillers', () => {
     assert.deepEqual(pickTwinSlotFillers([], scored, [donor('bob', 0.19)], watched, 0), [])
     assert.deepEqual(pickTwinSlotFillers([], scored, [], watched, 2), [])
     assert.deepEqual(pickTwinSlotFillers([], scored, [donor('bob', 0.19)], new Map(), 2), [])
+  })
+})
+
+describe('twinsBeyondOwnRanking (F-209)', () => {
+  // 100 titles in score order: t1 is the viewer's own best.
+  const ranked = Array.from({ length: 100 }, (_, i) => candidate(`t${i + 1}`, 1 - i / 100))
+  const listSize = 10
+
+  test('the cut-off is the near-miss band the explanations already use', () => {
+    assert.equal(TWIN_NEAR_MISS_FACTOR, 2)
+  })
+
+  test('a twin whose best title the viewer would reach anyway is dropped, with its rank', () => {
+    const watched = new Map([['broad', new Set(['t3', 't80'])]])
+    const { kept, dropped } = twinsBeyondOwnRanking(ranked, [donor('broad', 0.3)], watched, listSize)
+    assert.deepEqual(kept, [])
+    assert.deepEqual(dropped.map((d) => [d.twin.donorId, d.bestRank]), [['broad', 3]])
+  })
+
+  test('the boundary: rank 2 x list is still "near", one past it adds a title', () => {
+    const watched = new Map([
+      ['edge', new Set([`t${listSize * TWIN_NEAR_MISS_FACTOR}`])],
+      ['past', new Set([`t${listSize * TWIN_NEAR_MISS_FACTOR + 1}`])],
+    ])
+    const { kept, dropped } = twinsBeyondOwnRanking(
+      ranked,
+      [donor('edge', 0.4), donor('past', 0.3)],
+      watched,
+      listSize
+    )
+    assert.deepEqual(kept.map((t) => t.donorId), ['past'])
+    assert.deepEqual(dropped.map((d) => d.twin.donorId), ['edge'])
+  })
+
+  test('a twin with nothing selectable is dropped, its slot could only stay empty', () => {
+    const watched = new Map([['none', new Set(['not-in-pool'])]])
+    const { kept, dropped } = twinsBeyondOwnRanking(ranked, [donor('none', 0.3)], watched, listSize)
+    assert.deepEqual(kept, [])
+    assert.deepEqual(dropped.map((d) => d.bestRank), [null])
+  })
+
+  test('keeps the strongest-first order, and the fillers then all stand beyond the band', () => {
+    const twins = [donor('a', 0.5), donor('b', 0.4), donor('c', 0.3)]
+    const watched = new Map([
+      ['a', new Set(['t40', 't60'])],
+      ['b', new Set(['t5'])],
+      ['c', new Set(['t25', 't90'])],
+    ])
+    const { kept } = twinsBeyondOwnRanking(ranked, twins, watched, listSize)
+    assert.deepEqual(kept.map((t) => t.donorId), ['a', 'c'])
+    const fillers = pickTwinSlotFillers(ranked.slice(0, listSize), ranked, kept, watched, 2)
+    const rankOf = (id: string) => ranked.findIndex((c) => c.id === id) + 1
+    assert.deepEqual(fillers.map((f) => f.candidate.id), ['t40', 't25'])
+    assert.ok(fillers.every((f) => rankOf(f.candidate.id) > listSize * TWIN_NEAR_MISS_FACTOR))
+  })
+
+  test('an unreadable list size keeps no twin', () => {
+    const watched = new Map([['a', new Set(['t99'])]])
+    for (const size of [0, Number.NaN]) {
+      assert.deepEqual(twinsBeyondOwnRanking(ranked, [donor('a', 0.5)], watched, size).kept, [])
+    }
   })
 })
