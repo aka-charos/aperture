@@ -299,3 +299,11 @@ test('a stated-interest pick from before evidence is checked against what its wr
   // A refreshed or new unconfirmed pick has neither evidence nor a similarity.
   assert.equal(pickOrigin({ interestMatch: { interestText: 'x' } }).interestLegacy, undefined)
 })
+
+test('a ranked pick with context-only titles is checked against the reason its writer was given (F-210)', () => {
+  const hedged = buildExplanationCheckRequest(input({ origin: 'ranked', heading: 'contextOnly' }))
+  assert.match(String(hedged.state.pickedBecause), /close match to the viewer’s viewing as a whole/)
+  assert.match(String(hedged.state.pickedBecause), /no single watched title is the reason/)
+  const reasoned = buildExplanationCheckRequest(input({ origin: 'ranked', heading: 'reason' }))
+  assert.equal(reasoned.state.pickedBecause, 'it ranked highly against the viewer’s taste')
+})

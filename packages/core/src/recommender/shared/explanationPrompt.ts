@@ -97,6 +97,18 @@ export function noveltyForExplanation(
   return noveltyCounted(weights) ? novelty : null
 }
 
+/**
+ * The reception wording a pick block prints on its Rating line, per media type
+ * (the two prompts differ). One rule for the block, the context-only reason
+ * line and the explanation checker, which must all say the same thing.
+ */
+export function receptionLabel(mediaType: 'movie' | 'series', ratingScore: number | null): string {
+  const score = ratingScore ?? 0
+  if (score > 0.7) return mediaType === 'movie' ? 'highly acclaimed' : 'critically acclaimed'
+  if (score > 0.5) return 'well received'
+  return 'mixed'
+}
+
 /** The prompt's "Novelty: …" entry, or nothing when novelty did not count. */
 export function noveltyPromptEntry(novelty: number | null): string {
   if (novelty == null) return ''
@@ -484,7 +496,60 @@ export function buildAnalysisRules(nouns: ExplanationNouns): string {
 
 export function buildEvidenceRules(nouns: ExplanationNouns): string {
   return `- For a recommendation showing "${EVIDENCE_HEADING_RANKED}": reference those specific ${nouns.plural} and explain what qualities they share with the recommendation, drawing on the synopses, themes and crew you have been given
-- For a recommendation showing "${EVIDENCE_HEADING_RESERVED}": that list is context, not cause. It tells you what the viewer already has; it is NOT a reason and must never be presented as one. Lead with the marked reason instead, and mention those titles only if they genuinely illuminate the pick`
+- For a recommendation showing "${EVIDENCE_HEADING_RESERVED}": that list is context, not cause. It tells you what the viewer already has; it is NOT a reason and must never be presented as one. Lead with the marked reason instead (its "${CONTEXT_ONLY_REASON_LABEL}" line, or the slot marker), and mention those titles only if they genuinely illuminate the pick`
+}
+
+/**
+ * The marker over a ranked pick whose evidence is context only. Exported
+ * because the evidence rule names it.
+ */
+export const CONTEXT_ONLY_REASON_LABEL = 'WHY IT IS HERE'
+
+/**
+ * The true reason for a pick the viewer's history may explain but whose
+ * nearest watched titles are not a reason (evidenceSupportsCause said no):
+ * the score that placed it, which is the whole taste profile plus quality, not
+ * any one title (F-210).
+ *
+ * Without it the writer of such a pick had a "context only" heading, a rule to
+ * "lead with the marked reason", and no marked reason, so for 93 of 116 such
+ * movie picks it built one from the evidence anyway ("those two films suggest
+ * you have patience for exactly that"). The honest answer, which the model
+ * sometimes found on its own ("a well-received film you have not seen"), is
+ * now the instruction.
+ *
+ * '' for every other pick (a reserved slot keeps its own marker, a pick with
+ * close evidence has its reason), so those blocks and their reuse
+ * fingerprints stay byte-identical. That includes every twin pick, even one
+ * stamped to lead with the viewer's own taste: its kindred-viewer marker already
+ * says what leads, and a second lead instruction would compete with it.
+ * `reception` is the block's own Rating word (receptionLabel), repeated only
+ * when it is better than "mixed"; `authorRole` is set when the block carries a
+ * same-director/creator line, which is a reason of its own.
+ */
+export function contextOnlyReasonLine(
+  slot: SlotMarkers,
+  nouns: ExplanationNouns,
+  evidenceIsClose: boolean,
+  options: { reception: string; authorRole: 'director' | 'creator' | null }
+): string {
+  if (evidenceIsClose || isReservedSlotPick(slot)) return ''
+  const quality = options.reception !== 'mixed' ? `, and it is ${options.reception}` : ''
+  const author = options.authorRole
+    ? ` The "Same ${options.authorRole} as" line above is a real tie: give it as a reason.`
+    : ''
+  return `\n   🧭 ${CONTEXT_ONLY_REASON_LABEL}: it ranked high as a close match to their viewing as a whole${quality}; no single ${nouns.singular} in their history is the reason.${author} Say that plainly, then spend the explanation on what this ${nouns.singular} itself offers. Never present a title listed below as the reason`
+}
+
+/**
+ * The rule for statements about the viewer's taste, shared by both writers
+ * (F-210). Generalisations lifted from the Taste Profile with no link to the
+ * pick ("where so much of what you watch treats people as adversaries") read
+ * as insight and say nothing checkable; tied to a named quality of the pick
+ * they are a reason.
+ */
+export function buildTasteFactRule(nouns: ExplanationNouns): string {
+  return `- Any statement about the viewer's taste (a pattern in what they watch, what they keep choosing, anything drawn from their Taste Profile) must name the quality of this ${nouns.singular} it refers to, taken from what is listed for it: its genres, themes, plot, crew, network or analysis lines. If you cannot name that quality, leave the statement out`
 }
 
 /**

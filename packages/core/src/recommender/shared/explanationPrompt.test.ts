@@ -17,6 +17,10 @@ import {
   PICK_PLOT_CHARS,
   EVIDENCE_PLOT_CHARS,
   buildEvidenceRules,
+  buildTasteFactRule,
+  contextOnlyReasonLine,
+  receptionLabel,
+  CONTEXT_ONLY_REASON_LABEL,
   formatWatchlistLine,
   formatAuthorLine,
   authorTieTexts,
@@ -171,5 +175,53 @@ describe('whether novelty counted in a run', () => {
   test('the stored row, read back as numbers, decides the same', () => {
     assert.equal(noveltyCounted({ similarityWeight: 0.7, noveltyWeight: 0, ratingWeight: 0.3 }), false)
     assert.equal(noveltyCounted({ similarityWeight: 0.7, noveltyWeight: 0.0812, ratingWeight: 0.3 }), true)
+  })
+})
+
+describe('contextOnlyReasonLine (F-210)', () => {
+  const plain = { reception: 'mixed', authorRole: null }
+
+  test('a ranked pick whose evidence is not a reason gets the true one', () => {
+    const line = contextOnlyReasonLine({}, MOVIE_NOUNS, false, plain)
+    assert.match(line, new RegExp(CONTEXT_ONLY_REASON_LABEL))
+    assert.match(line, /close match to their viewing as a whole/)
+    assert.match(line, /no single movie in their history is the reason/)
+    assert.match(line, /Never present a title listed below as the reason/)
+    assert.doesNotMatch(line, /and it is/, 'reception only when the block says better than mixed')
+  })
+
+  test('repeats the block reception word, and names a maker tie', () => {
+    const line = contextOnlyReasonLine({}, SERIES_NOUNS, false, { reception: receptionLabel('series', 0.8), authorRole: 'creator' })
+    assert.match(line, /and it is critically acclaimed/)
+    assert.match(contextOnlyReasonLine({}, MOVIE_NOUNS, false, { reception: receptionLabel('movie', 0.6), authorRole: null }), /and it is well received/)
+    assert.match(line, /"Same creator as" line above is a real tie/)
+    assert.match(line, /no single show/)
+  })
+
+  test('nothing for a pick whose evidence is a reason, or a reserved slot with its own marker', () => {
+    // '' keeps those blocks, and their reuse fingerprints, byte-identical.
+    assert.equal(contextOnlyReasonLine({}, MOVIE_NOUNS, true, plain), '')
+    assert.equal(contextOnlyReasonLine({ fromAcclaimed: true }, MOVIE_NOUNS, false, plain), '')
+    assert.equal(contextOnlyReasonLine({ interestText: 'heists' }, MOVIE_NOUNS, false, plain), '')
+    assert.equal(contextOnlyReasonLine({ fromTasteTwin: true }, MOVIE_NOUNS, false, plain), '')
+  })
+
+  test("a twin pick led by the viewer's own taste keeps only its kindred-viewer marker", () => {
+    // That marker already says what leads; a second lead instruction would compete.
+    const slot = { fromTasteTwin: true, ownStanding: { rank: 30, scored: 4000, listSize: 25 } }
+    assert.equal(contextOnlyReasonLine(slot, MOVIE_NOUNS, false, plain), '')
+  })
+
+  test('the evidence rule points the writer at the line', () => {
+    assert.match(buildEvidenceRules(MOVIE_NOUNS), new RegExp(`"${CONTEXT_ONLY_REASON_LABEL}" line`))
+  })
+})
+
+describe('buildTasteFactRule (F-210)', () => {
+  test('a taste statement must name the quality of the pick it refers to, or go', () => {
+    const rule = buildTasteFactRule(SERIES_NOUNS)
+    assert.match(rule, /must name the quality of this show it refers to/)
+    assert.match(rule, /leave the statement out/)
+    assert.match(rule, /network/, 'the series prompt asks for the network a viewer enjoys')
   })
 })

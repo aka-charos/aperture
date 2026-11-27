@@ -147,13 +147,8 @@ export function explanationHash(explanation: string): string {
   return createHash('sha256').update(explanation.trim()).digest('hex').slice(0, 40)
 }
 
-/** The writer's reception wording, per media type (the two prompts differ). */
-export function receptionLabel(mediaType: 'movie' | 'series', ratingScore: number | null): string {
-  const score = ratingScore ?? 0
-  if (score > 0.7) return mediaType === 'movie' ? 'highly acclaimed' : 'critically acclaimed'
-  if (score > 0.5) return 'well received'
-  return 'mixed'
-}
+/** The writer's reception wording: one rule, kept with the prompt it prints in. */
+export { receptionLabel } from './shared/explanationPrompt.js'
 
 /** Which reserved slot, if any, the stored breakdown records — read as the refresh reads it. */
 export function pickOrigin(breakdown: unknown): {
@@ -239,6 +234,16 @@ const ORIGIN_TEXT: Record<PickOrigin, string> = {
 const KINDRED_OWN_TASTE_TEXT =
   'it ranked highly against the viewer’s own taste, and another viewer whose taste closely overlaps theirs also watched it, which tipped it into the list'
 
+/**
+ * A ranked pick whose watched titles are context only: what the writer's
+ * "WHY IT IS HERE" line says (shared/explanationPrompt.ts contextOnlyReasonLine,
+ * F-210). A fact about how the pick was chosen, true for text written before the
+ * line existed too, so an explanation giving the overall fit as the reason is
+ * judged against a state that says so.
+ */
+const RANKED_CONTEXT_ONLY_TEXT =
+  'it ranked highly as a close match to the viewer’s viewing as a whole; no single watched title is the reason'
+
 /** The viewer block, trimmed to what the prompt shows, or null when there is nothing in it. */
 function describeViewer(viewer: ViewerContext | null | undefined): Record<string, unknown> | null {
   if (!viewer) return null
@@ -290,7 +295,9 @@ export function buildExplanationCheckRequest(input: ExplanationCheckInput): Expl
           }`
         : input.origin === 'kindredViewer' && input.kindredViewerOwnTasteLeads === true
           ? KINDRED_OWN_TASTE_TEXT
-          : ORIGIN_TEXT[input.origin],
+          : input.origin === 'ranked' && input.heading === 'contextOnly'
+            ? RANKED_CONTEXT_ONLY_TEXT
+            : ORIGIN_TEXT[input.origin],
     watchedTitlesShownAs:
       input.heading === 'reason'
         ? 'the reason for this recommendation'

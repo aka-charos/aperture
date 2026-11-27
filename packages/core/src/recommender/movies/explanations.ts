@@ -27,6 +27,9 @@ import type { StoredAuthorMatch } from '../shared/authorAffinity.js'
 import { resolveAuthorTitles } from '../authorRecord.js'
 import {
   buildEvidenceRules,
+  buildTasteFactRule,
+  contextOnlyReasonLine,
+  receptionLabel,
   buildSlotLines,
   buildSlotRules,
   evidenceHeading,
@@ -564,6 +567,14 @@ function renderMovieBlock(m: MovieWithEvidence, titleContext: Map<string, TitleC
   // Beside the director line it explains; empty without a tie, so the block
   // is byte-identical to what it was for every other pick.
   const author = m.authorLine ? `\n${m.authorLine}` : ''
+  // One decision for the heading and the reason line, and one reception
+  // word for the Rating line and the reason line, so each pair agrees.
+  const reception = receptionLabel('movie', m.ratingScore)
+  const evidenceIsClose = evidenceSupportsCause(m.evidence)
+  const reasonLine = contextOnlyReasonLine(m, MOVIE_NOUNS, evidenceIsClose, {
+    reception,
+    authorRole: m.authorLine ? 'director' : null,
+  })
   // Sits directly under the plot, which is the other material about the
   // film itself. The evidence below is about the VIEWER, and keeping the
   // two visually apart is part of what stops the reason drifting into a
@@ -573,9 +584,9 @@ function renderMovieBlock(m: MovieWithEvidence, titleContext: Map<string, TitleC
 
   return `"${m.title}" (${m.year || 'N/A'})
    Genres: ${m.genres.join(', ')}${directors}${keywords}${author}
-   ${noveltyPromptEntry(m.novelty)}Rating: ${m.ratingScore > 0.7 ? 'highly acclaimed' : m.ratingScore > 0.5 ? 'well received' : 'mixed'}${slotLines}
+   ${noveltyPromptEntry(m.novelty)}Rating: ${reception}${slotLines}${reasonLine}
    Plot: ${clip(m.overview, PICK_PLOT_CHARS) ?? 'No overview available'}${analysisLines}
-${evidenceHeading(m, MOVIE_NOUNS, evidenceSupportsCause(m.evidence))}
+${evidenceHeading(m, MOVIE_NOUNS, evidenceIsClose)}
 ${evidenceStr}`
 }
 
@@ -590,6 +601,7 @@ Write compelling 3-4 sentence explanations for each recommendation. Your explana
 - Be warm and conversational, like a knowledgeable friend
 - Be specific rather than superlative. Naming what two films share is more persuasive than praising either one, and never spoil an ending
 ${buildEvidenceRules(MOVIE_NOUNS)}
+${buildTasteFactRule(MOVIE_NOUNS)}
 ${buildAnalysisRules(MOVIE_NOUNS)}
 
 ${buildSlotRules(MOVIE_NOUNS)}
@@ -628,7 +640,7 @@ For each movie below, I've included which of the user's watched films it's most 
 
 ${movieList}
 
-Generate personalized explanations referencing the specific similar movies shown for each recommendation.`,
+Generate personalized explanations, referencing the specific similar movies shown where a recommendation's heading gives them as the reason.`,
       temperature: 0.7,
       maxOutputTokens,
     })

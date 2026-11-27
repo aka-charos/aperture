@@ -35,7 +35,7 @@ To rewrite explanations anyway, run **`refresh-recommendation-explanations`**, o
 
 ## Checking What They Say
 
-An explanation is written from the pick's own data and the titles in the user's history closest to it. When a [decision model](decision-model.md) is configured, it decides whether those titles are presented as the reason or only as context, and the writer is told which. The same card can check the finished explanations for unsupported claims, invented facts and spoilers (`check-recommendation-explanations`); that check changes nothing viewers see.
+An explanation is written from the pick's own data and the titles in the user's history closest to it. When a [decision model](decision-model.md) is configured, it decides whether those titles are presented as the reason or only as context, and the writer is told which. When they are only context, the writer of a pick the scores chose is given the reason that is true instead: the pick is a close match to the user's viewing as a whole (with its reception, when better than mixed), plus a same-director or same-creator tie when there is one. Taste-twin, stated-interest and acclaimed picks keep their own reason. Without a decision model nearly every pick's closest titles count as the reason, because the closest of a long history is almost always close. Whatever the pick, a statement about the user's taste has to name the quality of the pick it refers to, or it is left out. The same card can check the finished explanations for unsupported claims, invented facts and spoilers (`check-recommendation-explanations`); that check changes nothing viewers see.
 
 ---
 

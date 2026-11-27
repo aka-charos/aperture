@@ -31,6 +31,9 @@ import type { StoredAuthorMatch } from '../shared/authorAffinity.js'
 import { resolveAuthorTitles } from '../authorRecord.js'
 import {
   buildEvidenceRules,
+  buildTasteFactRule,
+  contextOnlyReasonLine,
+  receptionLabel,
   buildSlotLines,
   buildSlotRules,
   evidenceHeading,
@@ -516,14 +519,22 @@ function renderSeriesBlock(
     : ''
   // Mirrors the movie generator: the author line, empty without a tie.
   const author = s.authorLine ? `\n${s.authorLine}` : ''
+  // One decision for the heading and the reason line, and one reception
+  // word for the Rating line and the reason line, so each pair agrees.
+  const reception = receptionLabel('series', s.ratingScore)
+  const evidenceIsClose = evidenceSupportsCause(s.evidence)
+  const reasonLine = contextOnlyReasonLine(s, SERIES_NOUNS, evidenceIsClose, {
+    reception,
+    authorRole: s.authorLine ? 'creator' : null,
+  })
   // Mirrors the movie generator exactly: under the plot, above the evidence.
   const analysisLines = formatAnalysisGrounding(context?.analysis ?? []) ?? ''
 
   return `"${s.title}" (${s.year || 'N/A'})
    Genres: ${s.genres.join(', ')}${s.network ? `\n   Network: ${s.network}` : ''}${s.status ? `\n   Status: ${s.status}` : ''}${themes}${author}
-   ${noveltyPromptEntry(s.novelty)}Rating: ${s.ratingScore > 0.7 ? 'critically acclaimed' : s.ratingScore > 0.5 ? 'well received' : 'mixed'}${slotLines}
+   ${noveltyPromptEntry(s.novelty)}Rating: ${reception}${slotLines}${reasonLine}
    Plot: ${clip(s.overview, PICK_PLOT_CHARS) ?? 'No overview available'}${analysisLines}
-${evidenceHeading(s, SERIES_NOUNS, evidenceSupportsCause(s.evidence))}
+${evidenceHeading(s, SERIES_NOUNS, evidenceIsClose)}
 ${evidenceStr}`
 }
 
@@ -539,6 +550,7 @@ Write compelling 3-4 sentence explanations for each recommendation. Your explana
 - Be specific rather than superlative. Naming what two shows share is more persuasive than praising either one, and never spoil an ending
 - Mention if it's from a network/streaming service they seem to enjoy
 ${buildEvidenceRules(SERIES_NOUNS)}
+${buildTasteFactRule(SERIES_NOUNS)}
 ${buildAnalysisRules(SERIES_NOUNS)}
 
 ${buildSlotRules(SERIES_NOUNS)}
@@ -577,7 +589,7 @@ For each series below, I've included which of the user's watched series it's mos
 
 ${seriesListStr}
 
-Generate personalized explanations referencing the specific similar series shown for each recommendation.`,
+Generate personalized explanations, referencing the specific similar series shown where a recommendation's heading gives them as the reason.`,
       temperature: 0.7,
       maxOutputTokens,
     })

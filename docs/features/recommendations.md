@@ -66,7 +66,7 @@ See [Movie Details](movie-detail.md) for the full panel.
 
 The pipeline considers your watch history, your ratings, your taste settings — genre weights, franchise affinities, stated interests, the libraries that count (see [Recommendations settings](user-settings/recommendations.md)) — and community/critic ratings. Your watch history is synced immediately before every run, so recently watched titles are excluded properly.
 
-Your favorites count too. A favorite you haven't watched yet tells Aperture you want it, so it counts a little less than something you watched. A title you watched and kept as a favorite for a while counts extra. An explanation never says you watched a title that is only on your list.
+Your favorites count too. A favorite you haven't watched yet tells Aperture you want it, so it counts a little less than something you watched. A title you watched and kept as a favorite for a while counts extra. An explanation never says you watched a title that is only on your list. When the titles you watched that sit nearest a pick are judged not to be its reason, the explanation says so: the pick fits what you watch overall (and is well liked, when it is), rather than leaning on a film it merely sits near. How often that is judged depends on your admin's setup. Anything it says about your taste points at something in the pick itself.
 
 Directors and creators count as well. When you have watched and liked three or more films by the same director (or shows by the same creator), meaning you rated them 7 or more or left them unrated, their other titles get a small lift in your list. The insights panel names that person and the titles of theirs you watched, and the explanation can say so.
 
