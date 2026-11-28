@@ -12,8 +12,9 @@
  *
  * Library lookups and TMDb are code, not the model. A mention TMDb could not
  * be asked about is stored unlinked with `retry`, and every run first tries
- * those again, along with TMDb titles that may have entered the library since
- * (`refreshStoredMentions`): neither costs a model call.
+ * those again (`refreshStoredMentions`, oldest checked first), without a model
+ * call. A TMDb title the library gains later needs nothing from the job: the
+ * read links the library copy (`./mentionsLoad.ts`).
  */
 
 import { generateObject, generateText } from 'ai'
@@ -23,12 +24,14 @@ import { getShortTextWriter, type ShortTextWriter } from '../lib/shortText.js'
 import { parseModelJson } from '../lib/modelJson.js'
 import { describeAiError } from '../lib/aiErrors.js'
 import { searchTmdbTitles, tmdbTitleMakers } from '../tmdb/titleSearch.js'
+import { analysisSourceSql } from '../translation/pending.js'
 import {
   EXTRACTION_PROMPT_VERSION,
   ExtractionAnswerSchema,
   checkMentions,
   extractionPrompt,
   readExtraction,
+  textFallbackAfter,
   type ExtractedMention,
   type ExtractionSubject,
 } from './mentionExtraction.js'
@@ -55,8 +58,10 @@ export const DEFAULT_MAX_MENTION_TITLES_PER_RUN = 200
 const CONSECUTIVE_FAILURE_LIMIT = 5
 /** Calls in flight at once. */
 const CONCURRENCY = 4
-/** Stored rows the refresh pass revisits per run. */
-const REFRESH_ROWS_PER_RUN = 500
+/** Stored rows the refresh pass revisits per run, the longest unchecked first. */
+const REFRESH_ROWS_PER_RUN = 200
+/** Rows in a row whose every retry failed again: TMDb is not answering, so the refresh stops for this run. */
+const REFRESH_FAILURE_LIMIT = 5
 /** TMDb results whose makers are asked for, per name searched. */
 const TMDB_CANDIDATES = 4
 
@@ -113,7 +118,10 @@ async function extract(
     const { object } = await generateObject({ ...common, schema: ExtractionAnswerSchema, prompt })
     return readExtraction(object)
   } catch (structuredError) {
-    // A model that cannot answer to a schema still answers JSON as text.
+    // A model that cannot answer to a schema still answers JSON as text. A
+    // provider that refused the call (a key, quota, an outage) would refuse
+    // the second one too, and bill it where it answers.
+    if (!textFallbackAfter(describeAiError(structuredError))) throw structuredError
     const { text: answer, finishReason } = await generateText({ ...common, prompt })
     if (finishReason === 'length') throw new Error('The answer was cut off at the output limit')
     const cleaned = answer.replace(/^\s*```(?:json)?\s*/i, '').replace(/```\s*$/, '')
@@ -146,40 +154,61 @@ async function libraryCandidates(
       title: string
       year: number | null
       makers: string[] | null
+      tmdb_id: string | null
     }>(
-      `SELECT c.name, t.id::text AS id, t.title, t.year, ${makers} AS makers
+      `SELECT c.name, t.id::text AS id, t.title, t.year, ${makers} AS makers, t.tmdb_id
          FROM unnest($1::text[]) AS c(name)
          JOIN ${table} t
            ON t.title_search_key = aperture_search_key(c.name)
-           OR t.original_title_search_key = aperture_search_key(c.name)`,
+           OR t.original_title_search_key = aperture_search_key(c.name)
+        ORDER BY t.created_at, t.id`,
       [names]
     )
     for (const row of rows.rows) {
       const key = `${mediaType}\u0000${row.name}`
       if (!byName.has(key)) byName.set(key, [])
-      byName
-        .get(key)!
-        .push({ mediaType, id: row.id, title: row.title, year: row.year, makers: row.makers ?? [] })
+      byName.get(key)!.push({
+        mediaType,
+        id: row.id,
+        title: row.title,
+        year: row.year,
+        makers: row.makers ?? [],
+        tmdbId: tmdbIdOf(row.tmdb_id),
+      })
     }
   }
   return byName
 }
 
-/** The library title TMDb's id stands for, when the library holds exactly one. */
+const tmdbIdOf = (value: string | null): number | null => {
+  const id = Number.parseInt(String(value ?? ''), 10)
+  return Number.isInteger(id) && id > 0 ? id : null
+}
+
+/**
+ * The library title TMDb's id stands for, when the library holds it: the
+ * oldest copy, with the TMDb id that lets the read pick the copy each viewer
+ * may open (`./mentionsLoad.ts`).
+ */
 async function libraryByTmdbId(
   mediaType: WorkMediaType,
   tmdbId: number
 ): Promise<{ id: string; title: string; year: number | null } | null> {
   const rows = await query<{ id: string; title: string; year: number | null }>(
-    `SELECT id::text AS id, title, year FROM ${mediaType === 'movie' ? 'movies' : 'series'} WHERE tmdb_id = $1 LIMIT 2`,
+    `SELECT id::text AS id, title, year FROM ${mediaType === 'movie' ? 'movies' : 'series'}
+      WHERE tmdb_id = $1 ORDER BY created_at, id LIMIT 1`,
     [String(tmdbId)]
   )
-  return rows.rows.length === 1 ? rows.rows[0] : null
+  return rows.rows[0] ?? null
 }
 
 let personIndex: Promise<PersonIndex> | null = null
 
-/** Every credited name with a few titles crediting it, read once per run. */
+/**
+ * Every credited name with every title crediting it, read once per run. All of
+ * them: the read links a person only when the viewer may open one of these,
+ * so a sample loses the link for anyone whose libraries hold none of it.
+ */
 function loadPersonIndex(): Promise<PersonIndex> {
   personIndex ??= query<CreditedPerson>(
     `WITH credits AS (
@@ -196,7 +225,7 @@ function loadPersonIndex(): Promise<PersonIndex> {
        SELECT 'series:' || s.id, a->>'name'
          FROM series s, jsonb_array_elements(CASE WHEN jsonb_typeof(s.actors) = 'array' THEN s.actors ELSE '[]'::jsonb END) a
      )
-     SELECT min(name) AS name, (array_agg(DISTINCT ref))[1:5] AS refs
+     SELECT min(name) AS name, array_agg(DISTINCT ref) AS refs
        FROM credits
       WHERE name IS NOT NULL AND btrim(name) <> ''
       GROUP BY lower(name)`
@@ -218,6 +247,7 @@ async function resolveOnTmdb(
   if (!mention.maker)
     return { target: null, why: 'not in the library, and no maker to check TMDb against' }
   const seen = new Map<number, TmdbCandidate>()
+  const asked = new Set<number>()
   let failed = false
   for (const name of lookupNames(mention)) {
     const found = await searchTmdbTitles(mediaType, name, mention.year)
@@ -226,13 +256,15 @@ async function resolveOnTmdb(
       continue
     }
     if (found.status !== 'ok') continue
-    for (const result of found.data.slice(0, TMDB_CANDIDATES)) {
-      if (seen.has(result.tmdbId)) continue
-      seen.set(result.tmdbId, {
-        ...result,
-        makers: await tmdbTitleMakers(mediaType, result.tmdbId),
-      })
-    }
+    const fresh = found.data.slice(0, TMDB_CANDIDATES).filter((result) => !asked.has(result.tmdbId))
+    for (const result of fresh) asked.add(result.tmdbId)
+    const makers = await Promise.all(fresh.map((result) => tmdbTitleMakers(mediaType, result.tmdbId)))
+    fresh.forEach((result, i) => {
+      const answer = makers[i]
+      // Withdrawn since the search listed it: not a candidate, and nothing to ask again.
+      if (answer.status === 'not_found') return
+      seen.set(result.tmdbId, { ...result, makers: answer.status === 'ok' ? answer.data : null })
+    })
   }
   const chosen = chooseTmdbWork(mention, [...seen.values()])
   if (!chosen) {
@@ -243,7 +275,14 @@ async function resolveOnTmdb(
   const held = await libraryByTmdbId(mediaType, chosen.candidate.tmdbId)
   if (held) {
     return {
-      target: { kind: 'title', mediaType, id: held.id, label: held.title, year: held.year },
+      target: {
+        kind: 'title',
+        mediaType,
+        id: held.id,
+        label: held.title,
+        year: held.year,
+        tmdbId: chosen.candidate.tmdbId,
+      },
       why: `${chosen.why}, held under its TMDb id`,
     }
   }
@@ -317,6 +356,7 @@ export async function resolveAnalysisMentions(
           id: candidate.id,
           label: candidate.title,
           year: candidate.year,
+          ...(candidate.tmdbId != null ? { tmdbId: candidate.tmdbId } : {}),
         },
         why: decision.why,
       })
@@ -335,11 +375,11 @@ async function storeRead(
   model: string
 ): Promise<void> {
   await query(
-    `INSERT INTO title_analysis_mentions (media_type, media_id, source_hash, prompt_version, mentions, model, failed_at, failure, attempts, extracted_at)
-     VALUES ($1, $2, $3, $4, $5::jsonb, $6, NULL, NULL, 0, NOW())
+    `INSERT INTO title_analysis_mentions (media_type, media_id, source_hash, prompt_version, mentions, model, failed_at, failure, attempts, extracted_at, checked_at)
+     VALUES ($1, $2, $3, $4, $5::jsonb, $6, NULL, NULL, 0, NOW(), NOW())
      ON CONFLICT (media_type, media_id) DO UPDATE SET
        source_hash = EXCLUDED.source_hash, prompt_version = EXCLUDED.prompt_version, mentions = EXCLUDED.mentions,
-       model = EXCLUDED.model, failed_at = NULL, failure = NULL, attempts = 0, extracted_at = NOW()`,
+       model = EXCLUDED.model, failed_at = NULL, failure = NULL, attempts = 0, extracted_at = NOW(), checked_at = NOW()`,
     [
       row.media_type,
       row.media_id,
@@ -373,60 +413,61 @@ async function storeFailure(row: PendingRow, failure: string, model: string): Pr
 // ---------------------------------------------------------------- refresh
 
 /**
- * Stored rows revisited without a model call: mentions TMDb could not be asked
- * about are asked again, and TMDb titles the library has gained since become
- * library titles. Returns how many rows changed.
+ * Stored rows whose mentions TMDb could not be asked about, asked again
+ * without a model call. Only rows read from the analysis as it stands (a stale
+ * row is read again anyway), the longest unchecked first: every visit stamps
+ * `checked_at`, so the same rows never hold the head of the queue. Stops for
+ * the run once TMDb keeps failing. Returns how many rows changed.
  */
 export async function refreshStoredMentions(
   shouldCancel: () => boolean = () => false
 ): Promise<number> {
   const rows = await query<{ media_type: string; media_id: string; mentions: ResolvedMention[] }>(
-    `SELECT media_type, media_id::text AS media_id, mentions FROM title_analysis_mentions
-      WHERE mentions @> '[{"retry": true}]'::jsonb OR mentions @> '[{"target": {"kind": "external"}}]'::jsonb
-      ORDER BY extracted_at
+    `SELECT m.media_type, m.media_id::text AS media_id, m.mentions
+       FROM title_analysis_mentions m
+       JOIN title_analysis ta ON ta.media_type = m.media_type AND ta.media_id = m.media_id
+      WHERE m.mentions @> '[{"retry": true}]'::jsonb
+        AND m.prompt_version = $2
+        AND m.source_hash = md5(${analysisSourceSql('ta')})
+      ORDER BY m.checked_at, m.media_id
       LIMIT $1`,
-    [REFRESH_ROWS_PER_RUN]
+    [REFRESH_ROWS_PER_RUN, EXTRACTION_PROMPT_VERSION]
   )
   let changed = 0
+  let failingRows = 0
   for (const row of rows.rows) {
-    if (shouldCancel()) break
-    let touched = false
+    if (shouldCancel() || failingRows >= REFRESH_FAILURE_LIMIT) break
+    let answered = false
     const next: ResolvedMention[] = []
     for (const mention of row.mentions) {
-      if (mention.retry) {
-        const again = await resolveOnTmdb(mention)
-        next.push({ ...mention, ...again, retry: again.retry })
-        touched = touched || !again.retry
+      if (!mention.retry) {
+        next.push(mention)
         continue
       }
-      if (mention.target?.kind === 'external') {
-        const held = await libraryByTmdbId(mention.target.mediaType, mention.target.tmdbId)
-        if (held) {
-          next.push({
-            ...mention,
-            target: {
-              kind: 'title',
-              mediaType: mention.target.mediaType,
-              id: held.id,
-              label: held.title,
-              year: held.year,
-            },
-            why: `${mention.why}; now in the library`,
-          })
-          touched = true
-          continue
-        }
-      }
-      next.push(mention)
+      const again = await resolveOnTmdb(mention)
+      // `retry: undefined` drops the key when the row is written.
+      next.push({ ...mention, ...again, retry: again.retry })
+      answered = answered || !again.retry
     }
-    if (!touched) continue
+    failingRows = answered ? 0 : failingRows + 1
     await query(
-      `UPDATE title_analysis_mentions SET mentions = $3::jsonb WHERE media_type = $1 AND media_id = $2`,
-      [row.media_type, row.media_id, JSON.stringify(next)]
+      `UPDATE title_analysis_mentions
+          SET mentions = CASE WHEN $3 THEN $4::jsonb ELSE mentions END, checked_at = NOW()
+        WHERE media_type = $1 AND media_id = $2`,
+      [row.media_type, row.media_id, answered, JSON.stringify(next)]
     )
-    changed += 1
+    if (answered) changed += 1
   }
   return changed
+}
+
+/** Rows whose analysis is gone (deleted, or its title removed with it): nothing reads them again. */
+async function removeOrphanedRows(): Promise<number> {
+  const result = await query(
+    `DELETE FROM title_analysis_mentions m
+      WHERE NOT EXISTS (SELECT 1 FROM title_analysis ta WHERE ta.media_type = m.media_type AND ta.media_id = m.media_id)`
+  )
+  return result.rowCount ?? 0
 }
 
 // ---------------------------------------------------------------- the run
@@ -448,12 +489,11 @@ export async function linkAnalysisMentions(
   }
   personIndex = null
 
+  const orphans = await removeOrphanedRows()
+  if (orphans > 0) log('info', `Removed ${orphans} stored reads whose analysis no longer exists`)
   result.refreshed = await refreshStoredMentions(shouldCancel)
   if (result.refreshed > 0)
-    log(
-      'info',
-      `Updated ${result.refreshed} stored analyses without a model call (TMDb asked again, or titles now in the library)`
-    )
+    log('info', `Updated ${result.refreshed} stored analyses without a model call (TMDb asked again)`)
 
   const writer = await getShortTextWriter()
   const model = `${writer.provider}:${writer.modelId}`

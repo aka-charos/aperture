@@ -16,6 +16,7 @@ import {
   type TmdbExternalDetailPayload,
 } from '../../../components/TmdbExternalDetailModal'
 import { useMediaDetailModal } from '../../../hooks/useMediaDetailModal'
+import { withServerMessageDetail } from '../../../lib/withServerMessageDetail'
 import { personPath } from '../helpers'
 import { targetKey, type LinkTarget } from '../analysisLinks'
 import { AnalysisExternalContext, type ExternalTitle } from './analysis-external-context'
@@ -184,21 +185,23 @@ export function AnalysisExternalHost({ children }: { children: ReactNode }) {
       setError(null)
       setLoading(true)
       const path = next.mediaType === 'movie' ? 'movie' : 'tv'
+      const failed = t('mediaDetail.analysis.externalFailed')
+      // The reader's own words, with the server's reason after them when it gave one.
+      let shown = failed
       fetch(`/api/discover/tmdb/${path}/${next.tmdbId}`, { credentials: 'include' })
         .then(async (res) => {
           if (!res.ok) {
             const body = (await res.json().catch(() => ({}))) as { error?: string }
-            throw new Error(body.error || t('mediaDetail.analysis.externalFailed'))
+            if (body.error) shown = `${failed} ${withServerMessageDetail(t, body.error)}`
+            throw new Error(shown)
           }
           return (await res.json()) as TmdbExternalDetailPayload
         })
         .then((payload) => {
           if (asked.current === request) setData(payload)
         })
-        .catch((err: unknown) => {
-          if (asked.current === request) {
-            setError(err instanceof Error ? err.message : t('mediaDetail.analysis.externalFailed'))
-          }
+        .catch(() => {
+          if (asked.current === request) setError(shown)
         })
         .finally(() => {
           if (asked.current === request) setLoading(false)

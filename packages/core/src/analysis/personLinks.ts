@@ -275,29 +275,41 @@ function gluedBefore(text: string, tokens: readonly Token[], i: number, vocabula
 }
 
 /**
- * Whether the words starting at `start` in `text` run on from a capitalised
- * word in front ("United Airlines Flight 93", "Royal Albert Hall"), so they
- * are part of a longer name rather than the one a mention claims. Same rule as
- * the people links, for the stored mentions (core analysis/mentionExtraction.ts
- * and mentionLinks.ts). Built once per text: ask it about each occurrence.
+ * The words a whole analysis writes in lower case somewhere, for the two
+ * checks below. Built once per analysis, over every section (and the
+ * translation's), as the people links read it: a word one section writes in
+ * lower case is a word in every section.
  */
-export function runsOnFromName(text: string, analysisTexts: readonly string[]): (start: number) => boolean {
+export function analysisVocabulary(texts: readonly string[]): ReadonlySet<string> {
+  return vocabularyOf(texts.map(prepareText))
+}
+
+/**
+ * Whether the words at `[start, end)` in `text` are part of a longer
+ * capitalised name rather than the one a mention claims: glued to a
+ * capitalised word in front ("United Airlines Flight 93", "Royal Albert Hall")
+ * or behind ("Alien Resurrection" is not "Alien"). Same rule as the people
+ * links, for the stored mentions (core analysis/mentionExtraction.ts and
+ * mentionLinks.ts). Built once per text: ask it about each occurrence.
+ */
+export function runsOnFromName(text: string, vocabulary: ReadonlySet<string>): (start: number, end: number) => boolean {
   const tokens = tokenize(text)
-  const vocabulary = vocabularyOf(analysisTexts.map(prepareText))
-  return (start) => {
-    const i = tokens.findIndex((token) => token.start === start)
-    return i > 0 && gluedBefore(text, tokens, i, vocabulary)
+  return (start, end) => {
+    const first = tokens.findIndex((token) => token.start === start)
+    if (first > 0 && gluedBefore(text, tokens, first, vocabulary)) return true
+    const last = tokens.findIndex((token) => token.end === end)
+    return last >= 0 && gluedAfter(text, tokens, last)
   }
 }
 
 /**
  * Whether the word at `start` opens a sentence and is an ordinary word there
  * (one the analysis also writes in lower case, or `ORDINARY_WORDS`): "Taken
- * together", "Gravity pulls". A one-word title is not linked at such a place.
+ * together", "Gravity pulls", "Black humour". A one-word mention is not linked
+ * at such a place.
  */
-export function opensSentenceAsWord(text: string, analysisTexts: readonly string[]): (start: number) => boolean {
+export function opensSentenceAsWord(text: string, vocabulary: ReadonlySet<string>): (start: number) => boolean {
   const tokens = tokenize(text)
-  const vocabulary = vocabularyOf(analysisTexts.map(prepareText))
   return (start) => {
     const token = tokens.find((t) => t.start === start)
     return token != null && opensSentence(text, token) && isOrdinaryWord(token.word, vocabulary)
@@ -667,6 +679,52 @@ export interface LinkedSections {
   original: SectionPeople[]
   /** Null when there is no translation. */
   translation: SectionPeople[] | null
+  /**
+   * What these rules know that a stored mention must respect (`./mentionLinks.ts`).
+   * Absent: nothing.
+   */
+  decided?: DecidedNames
+}
+
+/** Names folded as `foldNameWords` joined: "De Funès" -> "de funes". */
+export interface DecidedNames {
+  /**
+   * Each surname of the title's own credits -> the credits carrying it. A
+   * stored mention may name ONE of them where these rules could not choose
+   * (four Hemsworths are credited on "Furiosa"; the model, reading the
+   * sentence, knows it is Chris), never someone else: a bare "Tosi" in an
+   * analysis crediting Giuseppe Tosi is not another Tosi.
+   */
+  ownSurnames: ReadonlyMap<string, readonly string[]>
+  /**
+   * Every character's name and each word of it, particles aside: "Vidal" is
+   * the captain, and "Joker" in an analysis of a Batman film is the
+   * character, not the 2019 film.
+   */
+  characterNames: ReadonlySet<string>
+}
+
+export const foldedName = (name: string): string => foldNameWords(name).join(' ')
+
+/** The names stored mentions leave to these rules (`LinkedSections.decided`). */
+function decidedNames(title: PreparedTitle, characters: readonly string[]): DecidedNames {
+  const ownSurnames = new Map<string, string[]>()
+  for (const [surname, owners] of title.surnames) {
+    const key = foldedName(surname)
+    if (!key) continue
+    ownSurnames.set(key, [...new Set([...(ownSurnames.get(key) ?? []), ...[...owners].map(foldedName)])])
+  }
+  const characterNames = new Set<string>()
+  for (const character of characters) {
+    if (!character?.trim()) continue
+    characterNames.add(foldedName(character))
+    for (const word of wordsOf(character)) {
+      if (PARTICLES.has(word.toLowerCase()) || word.length < 2) continue
+      characterNames.add(foldedName(word))
+    }
+  }
+  characterNames.delete('')
+  return { ownSurnames, characterNames }
 }
 
 /**
@@ -687,7 +745,11 @@ export function linkSections(
   const translatedTexts = translation ? translation.map(prepareText) : null
   const analysis = readAnalysis([...originalTexts, ...(translatedTexts ?? [])], title)
   const link = (texts: readonly PreparedText[]) => texts.map((text) => firstMentions(findMentions(text, title, analysis)))
-  return { original: link(originalTexts), translation: translatedTexts ? link(translatedTexts) : null }
+  return {
+    original: link(originalTexts),
+    translation: translatedTexts ? link(translatedTexts) : null,
+    decided: decidedNames(title, context.characters),
+  }
 }
 
 /** One analysis's sections, no translation: `linkSections` for the original alone. */

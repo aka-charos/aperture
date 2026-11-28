@@ -6,6 +6,7 @@ import {
   extractionPrompt,
   findSurface,
   readExtraction,
+  textFallbackAfter,
   type ExtractedMention,
   type ExtractionSubject,
 } from './mentionExtraction.js'
@@ -75,11 +76,21 @@ test('a mention not written in the text is dropped', () => {
   assert.equal(checked.check, 'not-in-text')
 })
 
-test("the subject is not its own mention, but a namesake from another year is", () => {
+test("the subject is not its own mention, and a namesake written with its name has no place of its own", () => {
   const text = 'Gomes borrows from Tabu, and his Tabu answers it.'
   const tabu = subject('Tabu', 2012)
   const checks = (year: number | null) => checkMentions(text, tabu, [film('Tabu', { year })])[0].check
-  assert.equal(checks(1931), 'kept')
+  // Murnau's 1931 film is another work, but its link would land on the subject's name.
+  assert.equal(checks(1931), 'subject-name')
+  // Written otherwise, it has a place of its own.
+  const longer = 'Gomes borrows from Tabu: A Story of the South Seas.'
+  assert.equal(
+    checkMentions(longer, tabu, [film('Tabu: A Story of the South Seas', { year: 1931 })])[0].check,
+    'kept'
+  )
+  // A film of a series' name is the same case ("Fargo" in an analysis of the show).
+  const fargo = subject('Fargo', 2014, { mediaType: 'series' })
+  assert.equal(checkMentions('Fargo borrows its tone.', fargo, [film('Fargo', { year: 1996 })])[0].check, 'subject-name')
   assert.equal(checks(2012), 'self')
   assert.equal(checks(2011), 'self')
   assert.equal(checks(null), 'self')
@@ -105,6 +116,24 @@ test('a surname first written inside the full name is still kept for its later u
   const text = 'Sabrina Ferilli plays the mayor. Later Ferilli steals the film.'
   const person = { ...film('Ferilli'), kind: 'person' as const, title: 'Sabrina Ferilli' }
   assert.equal(checkMentions(text, subject('Omicidio all’Italiana', 2017), [person])[0].check, 'kept')
+})
+
+test('a title that opens a longer title is dropped there ("Alien Resurrection" is not "Alien")', () => {
+  const sequel = 'Alien Resurrection is the odd one out.'
+  assert.equal(checkMentions(sequel, subject('Prometheus', 2012), [film('Alien', { year: 1979 })])[0].check, 'runs-on')
+  const both = 'Alien Resurrection lacks what made Alien work.'
+  assert.equal(checkMentions(both, subject('Prometheus', 2012), [film('Alien', { year: 1979 })])[0].check, 'kept')
+})
+
+test('only an unreadable answer, or a refused request shape, is asked again as text', () => {
+  assert.ok(textFallbackAfter({ isProviderError: false }))
+  assert.ok(textFallbackAfter({ isProviderError: true, status: 400 }))
+  assert.ok(textFallbackAfter({ isProviderError: true, status: 422 }))
+  for (const status of [401, 402, 403, 404, 429, 500, 503]) {
+    assert.ok(!textFallbackAfter({ isProviderError: true, status }), String(status))
+  }
+  // No answer at all (a dropped connection).
+  assert.ok(!textFallbackAfter({ isProviderError: true }))
 })
 
 test('a title written both inside a longer name and on its own is kept', () => {

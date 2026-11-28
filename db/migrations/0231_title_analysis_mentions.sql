@@ -6,7 +6,8 @@
 -- `mentions` holds what was checked against the text and the target each
 -- mention resolved to (a library title, a TMDb title the library lacks, a
 -- library person, or none). The viewer's scope is applied on read, never here,
--- because the row is shared by every viewer. NULL `mentions` with a
+-- because the row is shared by every viewer; so is the library copy a title
+-- links (by TMDb id, core analysis/mentionsLoad.ts). NULL `mentions` with a
 -- `failed_at` is a failed read, retried after a wait.
 --
 -- No foreign key, as on title_analysis: media_id is movies.id OR series.id.
@@ -22,6 +23,9 @@ CREATE TABLE IF NOT EXISTS title_analysis_mentions (
   failure TEXT,
   attempts INTEGER NOT NULL DEFAULT 0,
   extracted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  -- When the job last asked TMDb again about this row's unanswered mentions
+  -- (or read it): the refresh pass takes the longest unchecked first.
+  checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (media_type, media_id)
 );
 

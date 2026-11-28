@@ -88,6 +88,44 @@ test('one candidate with no maker on record stands on its title and year (shows 
   assert.equal(twice.decision, 'library')
 })
 
+test('two library copies of one title (same TMDb id) are one work, not two nothing tells apart', () => {
+  const copy = (id: string, tmdbId: number | null) => ({ ...held(id, 'Mesrine', 2008, ['Jean-François Richet']), tmdbId })
+  const mesrine = film('Mesrine', { year: 2008, maker: 'Jean-François Richet' })
+  const copies = decideLibraryWork(mesrine, [copy('a', 18), copy('b', 18)])
+  assert.equal(copies.decision, 'library')
+  assert.equal(copies.decision === 'library' && copies.candidate.id, 'a')
+  // Two TMDb titles, or copies without a TMDb id, stay two.
+  assert.equal(decideLibraryWork(mesrine, [copy('a', 18), copy('b', 19)]).decision, 'ambiguous')
+  assert.equal(decideLibraryWork(mesrine, [copy('a', null), copy('b', null)]).decision, 'ambiguous')
+})
+
+test("a maker's two works of one name are told apart by year, or not linked", () => {
+  const funnyGames = [onTmdb(10, 'Funny Games', 2007, ['Michael Haneke']), onTmdb(11, 'Funny Games', 1997, ['Michael Haneke'])]
+  const haneke = (year: number | null) => film('Funny Games', { year, maker: 'Michael Haneke' })
+  assert.equal(chooseTmdbWork(haneke(1997), funnyGames)?.candidate.tmdbId, 11)
+  // A year off by one still finds the right one; TMDb's order does not decide.
+  assert.equal(chooseTmdbWork(haneke(1998), funnyGames)?.candidate.tmdbId, 11)
+  assert.equal(chooseTmdbWork(haneke(2007), funnyGames)?.candidate.tmdbId, 10)
+  assert.equal(chooseTmdbWork(haneke(null), funnyGames), null)
+  // Two within a year of the model's and neither exact: nothing tells them apart.
+  const close = [onTmdb(20, 'Twins', 2001, ['Kim Ki-duk']), onTmdb(21, 'Twins', 2003, ['Kim Ki-duk'])]
+  assert.equal(chooseTmdbWork(film('Twins', { year: 2002, maker: 'Kim Ki-duk' }), close), null)
+})
+
+test("the maker's one title of that name is the work, whatever year the model gave", () => {
+  const oshima = film('100 Years of Japanese Cinema', { year: 1991, maker: 'Nagisa Oshima' })
+  assert.equal(chooseTmdbWork(oshima, [onTmdb(44332, '100 Years of Japanese Cinema', 1995, ['Nagisa Ōshima'])])?.candidate.tmdbId, 44332)
+  // ...and a title that lists no maker never stands in for it.
+  const pool = [onTmdb(30, 'Hunted', 2020, ['Frank Spotnitz']), onTmdb(31, 'Hunted', 2012, [])]
+  const show = { ...film('Hunted', { year: 2012, maker: 'Frank Spotnitz' }), kind: 'series' as const }
+  assert.equal(chooseTmdbWork(show, pool)?.candidate.tmdbId, 30)
+})
+
+test("the two parts of one maker's work, the same year, link neither", () => {
+  const parts = [onTmdb(13635, 'Mesrine: Killer Instinct', 2008, ['Jean-François Richet']), onTmdb(15362, 'Mesrine: Public Enemy #1', 2008, ['Jean-François Richet'])]
+  assert.equal(chooseTmdbWork(film('Mesrine', { year: 2008, maker: 'Jean-François Richet' }), parts), null)
+})
+
 test('a TMDb title needs its maker; a mention without one gets no TMDb link', () => {
   const crash = film('Crash', { year: 2004, maker: 'Paul Haggis' })
   const pool = [onTmdb(1, 'Crash', 1996, ['David Cronenberg']), onTmdb(2, 'Crash', 2004, ['Paul Haggis'])]

@@ -295,3 +295,19 @@ test("a translation's sections carry the original's people in the same place, or
   assert.equal(none.translation, null)
   assert.deepEqual(none.original.map((s) => s.people), [['Mario Camerini'], ['Lia Franca']])
 })
+
+test('what these rules know of the title is handed on, so a stored mention never overrides it', () => {
+  const context: PersonLinkContext = {
+    credits: ['Joel Coen', 'Ethan Coen', 'Louis de Funès', 'Sergi López'],
+    characters: ['Captain Vidal', 'Joker', 'Mamma de Lulli'],
+  }
+  const { decided } = linkSections(['Coen shot it.'], null, context)
+  assert.deepEqual(decided?.ownSurnames.get('coen'), ['joel coen', 'ethan coen'])
+  assert.deepEqual(decided?.ownSurnames.get('de funes'), ['louis de funes'])
+  assert.deepEqual(decided?.ownSurnames.get('lopez'), ['sergi lopez'])
+  for (const name of ['captain vidal', 'vidal', 'joker', 'mamma de lulli', 'lulli']) {
+    assert.ok(decided?.characterNames.has(name), name)
+  }
+  // A particle inside a character's name is no name of its own.
+  assert.ok(!decided?.characterNames.has('de'))
+})

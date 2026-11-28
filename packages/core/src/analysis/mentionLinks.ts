@@ -10,11 +10,14 @@
  * this viewer may not open never reaches this module (`./mentionsLoad.ts`).
  */
 
-import { findSurfaces } from './mentionExtraction.js'
+import { findSurface, findSurfaces } from './mentionExtraction.js'
 import {
+  analysisVocabulary,
   foldNameWords,
+  foldedName,
   opensSentenceAsWord,
   runsOnFromName,
+  type DecidedNames,
   type LinkedSections,
   type PersonLink,
 } from './personLinks.js'
@@ -104,6 +107,69 @@ const NUMBER_ONLY = /^[\p{N}\s.,:-]+$/u
 /** A key for a work target; null for a person. */
 const workKey = (target: MentionTarget): string | null => (target.kind === 'person' ? null : targetKey(target))
 
+/** A stored mention as read back: its target may be none (a book, an unresolved name). */
+export interface StoredMentionLike {
+  surface: string
+  target: MentionTarget | null
+}
+
+const surfaceKey = (surface: string): string => surface.trim().replace(/\s+/g, ' ')
+
+/**
+ * The stored mentions that may be laid, before the viewer's scope: those with
+ * a target whose surface no OTHER thing shares. Placement knows only a
+ * surface, never which occurrence the model meant, so when "Solaris" is Lem's
+ * novel, Tarkovsky's film and Soderbergh's, or "Anderson" is two directors,
+ * each link would land on whichever occurrence comes first. Every mention of
+ * such a surface is dropped, the ones with no target included: they are why
+ * the surface is ambiguous. The same target listed twice is one thing.
+ */
+export function unambiguousMentions<M extends StoredMentionLike>(
+  stored: readonly M[]
+): Array<M & { target: MentionTarget }> {
+  const targetsBySurface = new Map<string, Set<string>>()
+  for (const mention of stored) {
+    if (!mention?.surface) continue
+    const surface = surfaceKey(mention.surface)
+    if (!targetsBySurface.has(surface)) targetsBySurface.set(surface, new Set())
+    targetsBySurface.get(surface)!.add(mention.target ? targetKey(mention.target) : 'none')
+  }
+  return stored.filter(
+    (mention): mention is M & { target: MentionTarget } =>
+      Boolean(mention?.surface && mention.target) && targetsBySurface.get(surfaceKey(mention.surface))!.size === 1
+  )
+}
+
+/** What a section's placement knows about the whole analysis. */
+export interface PlacementContext {
+  /** Works an earlier section already linked (a work links once per analysis). */
+  worksLinked?: ReadonlySet<string>
+  /** Every text of the analysis, original and translation: which words are words, who is named in full. */
+  analysisTexts?: readonly string[]
+  /** The same, read once (`analysisVocabulary` over `analysisTexts`). */
+  vocabulary?: ReadonlySet<string>
+  /** What the people links decide about the title's own names (`LinkedSections.decided`). */
+  decided?: DecidedNames
+}
+
+/**
+ * A mention the people links' knowledge of the title rules out: a person by a
+ * surname of the title's own credits who is none of them, or by a character's
+ * name (its surname word included); a work by a character's name. A person
+ * the analysis also names in full may share a character's name, as the people
+ * links allow (a biopic's subject, an actor known by the role).
+ */
+function ruledOut(mention: VisibleMention, decided: DecidedNames | undefined, namedInFull: boolean): boolean {
+  if (!decided) return false
+  const surface = foldedName(mention.surface)
+  if (mention.target.kind !== 'person') return decided.characterNames.has(surface)
+  const owners = decided.ownSurnames.get(surface)
+  if (owners && !owners.includes(foldedName(mention.target.name))) return true
+  if (namedInFull) return false
+  const surname = foldNameWords(mention.surface).at(-1) ?? ''
+  return decided.characterNames.has(surface) || decided.characterNames.has(surname)
+}
+
 /**
  * The work and person links a section gains from the stored mentions, given
  * the people links it already holds. Longer surfaces claim their words first,
@@ -113,21 +179,27 @@ const workKey = (target: MentionTarget): string | null => (target.kind === 'pers
  * per analysis: `worksLinked` holds the works an earlier section already
  * linked, because a title word read again further on often means something
  * else ("The Predator himself is played by…" is the creature, not the film).
- * A one-word title that is an ordinary word is not linked where it opens a
- * sentence ("Taken together").
+ * A one-word mention that is an ordinary word is not linked where it opens a
+ * sentence ("Taken together", "Black humour"), unless it is a person the
+ * analysis also names in full. Never laid where the people links' knowledge
+ * of the title rules it out (`ruledOut`).
  */
 export function layMentionLinks(
   text: string,
   taken: readonly PersonLink[],
   mentions: readonly VisibleMention[],
-  worksLinked: ReadonlySet<string> = new Set()
+  context: PlacementContext = {}
 ): AnalysisLink[] {
+  const worksLinked = context.worksLinked ?? new Set<string>()
+  const analysisTexts = context.analysisTexts ?? [text]
+  const vocabulary = context.vocabulary ?? analysisVocabulary(analysisTexts)
   const occupied = taken.map((link) => [link.start, link.end] as const)
   const seen = new Set(taken.map((link) => personKey(link.name)))
   const free = (start: number, end: number) => occupied.every(([s, e]) => end <= s || start >= e)
-  // "Flight 93" inside "United Airlines Flight 93" is the flight: never linked there.
-  const runsOn = runsOnFromName(text, [text])
-  const asWord = opensSentenceAsWord(text, [text])
+  // "Flight 93" inside "United Airlines Flight 93" is the flight; "Alien" in
+  // "Alien Resurrection" another film: never linked there.
+  const runsOn = runsOnFromName(text, vocabulary)
+  const asWord = opensSentenceAsWord(text, vocabulary)
   const added: AnalysisLink[] = []
   const ordered = [...mentions].sort((a, b) => b.surface.length - a.surface.length)
   for (const mention of ordered) {
@@ -136,9 +208,14 @@ export function layMentionLinks(
     const work = workKey(mention.target)
     if (work && worksLinked.has(work)) continue
     if (NUMBER_ONLY.test(mention.surface)) continue
+    const target = mention.target
+    const namedInFull =
+      target.kind === 'person' && analysisTexts.some((t) => findSurface(t, target.name) >= 0)
+    if (ruledOut(mention, context.decided, namedInFull)) continue
     const oneWord = !/\s/.test(mention.surface.trim())
     const at = findSurfaces(text, mention.surface).find(
-      ({ start, end }) => free(start, end) && !runsOn(start) && !(work && oneWord && asWord(start))
+      ({ start, end }) =>
+        free(start, end) && !runsOn(start, end) && !(oneWord && !namedInFull && asWord(start))
     )
     if (!at) continue
     occupied.push([at.start, at.end])
@@ -204,9 +281,10 @@ function sectionWith<S extends { text: string }>(
   section: S,
   people: readonly PersonLink[],
   mentions: readonly VisibleMention[],
-  worksLinked: Set<string>
+  worksLinked: Set<string>,
+  context: Omit<PlacementContext, 'worksLinked'>
 ): WithLinks<S> {
-  const laid = layMentionLinks(section.text, people, mentions, worksLinked)
+  const laid = layMentionLinks(section.text, people, mentions, { ...context, worksLinked })
   for (const link of laid) {
     if (link.kind !== 'person') worksLinked.add(linkKey(link))
   }
@@ -236,10 +314,17 @@ export function attachLinks<S extends { text: string }>(
   people: LinkedSections,
   mentions: readonly VisibleMention[] = []
 ): { original: WithLinks<S>[]; translation: WithLinks<S>[] | null } {
+  // The analysis read once over both texts, as the people links read it.
+  const analysisTexts = [...original, ...(translation ?? [])].map((section) => section.text)
+  const context = {
+    analysisTexts,
+    vocabulary: analysisVocabulary(analysisTexts),
+    decided: people.decided,
+  }
   // Sections in reading order, so a work links where the analysis first names it.
   const originalWorks = new Set<string>()
   const withOriginal = original.map((section, i) =>
-    sectionWith(section, people.original[i]?.links ?? [], mentions, originalWorks)
+    sectionWith(section, people.original[i]?.links ?? [], mentions, originalWorks, context)
   )
   if (!translation) return { original: withOriginal, translation: null }
   const aligned = translation.length === original.length
@@ -249,7 +334,7 @@ export function attachLinks<S extends { text: string }>(
   return {
     original: withOriginal,
     translation: translation.map((section, i) => {
-      const own = sectionWith(section, people.translation?.[i]?.links ?? [], mentions, translatedWorks)
+      const own = sectionWith(section, people.translation?.[i]?.links ?? [], mentions, translatedWorks, context)
       return {
         ...own,
         strip: aligned ? (withOriginal[i]?.strip ?? []) : everyStrip,

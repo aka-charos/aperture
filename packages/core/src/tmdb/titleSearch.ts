@@ -61,21 +61,27 @@ export async function searchTmdbTitles(
   }
 }
 
-/** A film's directors or a show's creators on TMDb; null when TMDb could not be asked, [] when it lists none. */
+/**
+ * A film's directors or a show's creators on TMDb: `ok` with the names ([] when
+ * it lists none), `not_found` when TMDb has no such title (withdrawn since the
+ * search listed it: not a candidate, and nothing to ask again), `failed` when
+ * TMDb could not be asked.
+ */
 export async function tmdbTitleMakers(
   mediaType: 'movie' | 'series',
   tmdbId: number
-): Promise<string[] | null> {
+): Promise<TmdbLookup<string[]>> {
   if (mediaType === 'movie') {
     const credits = await tmdbLookup<{ crew?: Array<{ job?: string; name?: string }> }>(
       `/movie/${tmdbId}/credits`
     )
-    if (credits.status !== 'ok') return null
-    return (credits.data.crew ?? [])
-      .filter((c) => c.job === 'Director' && c.name)
-      .map((c) => c.name!)
+    if (credits.status !== 'ok') return credits
+    return {
+      status: 'ok',
+      data: (credits.data.crew ?? []).filter((c) => c.job === 'Director' && c.name).map((c) => c.name!),
+    }
   }
   const details = await tmdbLookup<{ created_by?: Array<{ name?: string }> }>(`/tv/${tmdbId}`)
-  if (details.status !== 'ok') return null
-  return (details.data.created_by ?? []).filter((c) => c.name).map((c) => c.name!)
+  if (details.status !== 'ok') return details
+  return { status: 'ok', data: (details.data.created_by ?? []).filter((c) => c.name).map((c) => c.name!) }
 }

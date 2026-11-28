@@ -18,7 +18,7 @@
  */
 
 import { z } from 'zod'
-import { runsOnFromName } from './personLinks.js'
+import { analysisVocabulary, foldNameWords, runsOnFromName } from './personLinks.js'
 
 /** Bump when the prompt or the checks change what is extracted: every row is read again. */
 export const EXTRACTION_PROMPT_VERSION = 1
@@ -136,8 +136,21 @@ export function readExtraction(raw: unknown): ExtractedMention[] {
   return mentions
 }
 
+/**
+ * Whether a failed structured call is worth asking again as plain text. Yes
+ * when the answer could not be read (no object, a schema it broke) or the
+ * request itself was refused as malformed (400/422: a provider without
+ * structured output says so that way). No when the provider refused the call
+ * (a key, quota, a missing model) or did not answer: the text call would fail
+ * the same way, and cost a second call where it does answer.
+ */
+export function textFallbackAfter(error: { isProviderError: boolean; status?: number }): boolean {
+  if (!error.isProviderError) return true
+  return error.status === 400 || error.status === 422
+}
+
 /** Why a mention was kept or dropped. */
-export type MentionCheck = 'kept' | 'not-in-text' | 'self' | 'runs-on'
+export type MentionCheck = 'kept' | 'not-in-text' | 'self' | 'subject-name' | 'runs-on'
 
 export interface CheckedMention extends ExtractedMention {
   check: MentionCheck
@@ -178,45 +191,54 @@ export function findSurface(text: string, surface: string): number {
   return match ? match.index : -1
 }
 
-const fold = (value: string | null | undefined): string =>
-  String(value ?? '')
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
+/** A title folded for comparison: accents, case, punctuation and a possessive aside (the people links' own fold). */
+export const foldTitle = (value: string | null | undefined): string => foldNameWords(String(value ?? '')).join(' ')
 
-/**
- * The analysed title itself: the same name, and the same year when the model
- * gives one. A namesake from another year is another work (Murnau's 1931
- * "Tabu" in an analysis of the 2012 one).
- */
+const subjectNames = (subject: ExtractionSubject): Set<string> =>
+  new Set([foldTitle(subject.title), foldTitle(subject.originalTitle)].filter(Boolean))
+
+/** The analysed title itself: the same name, and the same year when the model gives one. */
 function isSubject(mention: ExtractedMention, subject: ExtractionSubject): boolean {
   if (mention.kind !== 'film' && mention.kind !== 'series') return false
-  const own = new Set([fold(subject.title), fold(subject.originalTitle)].filter(Boolean))
-  const names = [mention.title, mention.original, mention.surface].map(fold).filter(Boolean)
+  const own = subjectNames(subject)
+  const names = [mention.title, mention.original, mention.surface].map(foldTitle).filter(Boolean)
   if (!names.some((name) => own.has(name))) return false
   return mention.year == null || subject.year == null || Math.abs(mention.year - subject.year) <= 1
 }
 
 /**
- * Each mention checked against the text: found word for word, not the subject,
- * and written at least once other than as the tail of a longer capitalised name
- * ("United Airlines Flight 93" is the flight, not the film "Flight 93").
+ * Another work WRITTEN with the subject's own name (Murnau's 1931 "Tabu" in an
+ * analysis of the 2012 one). It is another work, but no place in the text can
+ * be told for it: its link would land on the first "Tabu", which is nearly
+ * always the subject. A wrong link is worse than none, so it is dropped. A
+ * namesake the analysis writes otherwise ("Tabu: A Story of the South Seas")
+ * is kept.
+ */
+function writtenAsSubject(mention: ExtractedMention, subject: ExtractionSubject): boolean {
+  return subjectNames(subject).has(foldTitle(mention.surface))
+}
+
+/**
+ * Each mention checked against the text: found word for word, neither the
+ * subject nor written with its name, and written at least once other than as
+ * part of a longer capitalised name ("United Airlines Flight 93" is the
+ * flight, not the film "Flight 93"; "Alien Resurrection" is not "Alien").
  */
 export function checkMentions(
   analysisText: string,
   subject: ExtractionSubject,
   mentions: readonly ExtractedMention[]
 ): CheckedMention[] {
-  const runsOn = runsOnFromName(analysisText, [analysisText])
+  const runsOn = runsOnFromName(analysisText, analysisVocabulary([analysisText]))
   return mentions.map((mention) => {
     const found = findSurfaces(analysisText, mention.surface)
     if (found.length === 0) return { ...mention, check: 'not-in-text' as const }
     if (isSubject(mention, subject)) return { ...mention, check: 'self' as const }
+    if (mention.kind !== 'person' && writtenAsSubject(mention, subject))
+      return { ...mention, check: 'subject-name' as const }
     // Dropped only when every occurrence is part of a longer name: a surname
     // first written inside the full name is still the mention further on.
-    if (found.every(({ start }) => runsOn(start))) return { ...mention, check: 'runs-on' as const }
+    if (found.every(({ start, end }) => runsOn(start, end))) return { ...mention, check: 'runs-on' as const }
     return { ...mention, check: 'kept' as const }
   })
 }
