@@ -676,8 +676,11 @@ export function TitleAnalysis({ mediaType, mediaId }: TitleAnalysisProps) {
                         // Under a translation only: the original's names,
                         // which the translated prose mostly no longer spells.
                         people={showingTranslation ? segment.people : undefined}
+                        // Each section lists its own people, so the heading
+                        // says "section" whenever there is more than one,
+                        // tabs or not.
                         peopleHeadingKey={
-                          tabbed
+                          segments.length > 1
                             ? 'mediaDetail.analysis.peopleInSection'
                             : 'mediaDetail.analysis.peopleInAnalysis'
                         }

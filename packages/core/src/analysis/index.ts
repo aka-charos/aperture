@@ -59,8 +59,23 @@ export {
 
 // The people an analysis names, linked to their pages: decided in
 // personLinks.ts (pure), read for one viewer in personLinksLoad.ts.
-export { linkAnalysisPeople, analysisPeople, type PersonLink, type PersonLinkContext, type SectionPeople } from './personLinks.js'
-export { linkAnalysisSegments, type LinkedAnalysis, type LinkedAnalysisSegment } from './personLinksLoad.js'
+export {
+  linkAnalysisPeople,
+  linkSections,
+  attachPeople,
+  analysisPeople,
+  type PersonLink,
+  type PersonLinkContext,
+  type SectionPeople,
+  type LinkedSections,
+} from './personLinks.js'
+export {
+  linkAnalysisSegments,
+  loadAnalysisTitlePeople,
+  type AnalysisTitlePeople,
+  type LinkedAnalysis,
+  type LinkedAnalysisSegment,
+} from './personLinksLoad.js'
 
 export {
   startComparison,

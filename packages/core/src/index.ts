@@ -2023,6 +2023,8 @@ export {
   splitAnalysisParagraphs,
   buildAnalysisSegments,
   linkAnalysisSegments,
+  loadAnalysisTitlePeople,
+  type AnalysisTitlePeople,
   type LinkedAnalysis,
   type LinkedAnalysisSegment,
   type PersonLink,

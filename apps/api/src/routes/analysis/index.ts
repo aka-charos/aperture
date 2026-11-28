@@ -15,7 +15,7 @@
 
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { requireAuth } from '../../plugins/auth.js'
-import { titleInScope, viewerScope } from '../../lib/viewerScope.js'
+import { viewerScope } from '../../lib/viewerScope.js'
 import { analysisProvenance } from './provenance.js'
 import {
   analyseTitle,
@@ -25,8 +25,10 @@ import {
   buildAnalysisSegments,
   createChildLogger,
   linkAnalysisSegments,
+  loadAnalysisTitlePeople,
   resolveLocalizedAnalysis,
   describeAiError,
+  type AnalysisTitlePeople,
   type StoredAnalysis,
 } from '@aperture/core'
 
@@ -80,13 +82,14 @@ function parseMediaType(raw: string): 'movie' | 'series' | null {
 }
 
 /**
- * Whether this viewer may open the title at all. An analysis is about the
- * work, but a title outside the viewer's libraries answers like a missing one
- * everywhere else (lib/viewerScope.ts), so it does here too: nothing stored,
- * nothing to generate.
+ * The title's credits for this viewer, or null when they may not open it.
+ * An analysis is about the work, but a title outside the viewer's libraries
+ * answers like a missing one everywhere else (lib/viewerScope.ts), so it does
+ * here too: nothing stored, nothing to generate. One scoped read serves both
+ * the check and the people links.
  */
-function analysedTitleInScope(request: FastifyRequest, mediaType: 'movie' | 'series', id: string) {
-  return titleInScope(request, mediaType === 'movie' ? 'movies' : 'series', id)
+async function titlePeopleInScope(request: FastifyRequest, mediaType: 'movie' | 'series', id: string) {
+  return loadAnalysisTitlePeople(mediaType, id, await viewerScope(request))
 }
 
 type AnalysisPayload = ReturnType<typeof analysisPayload>
@@ -96,22 +99,20 @@ type LocalizedAnalysis = NonNullable<Awaited<ReturnType<typeof resolveLocalizedA
  * The people each section names, linked for this viewer (core
  * analysis/personLinks.ts): ranges within each section's text, and under a
  * translation the original's names for the strip. Never fails the read — the
- * loader returns the sections unlinked on any error.
+ * linker returns the sections unlinked on any error.
  */
 async function withPeopleLinks(
   request: FastifyRequest,
-  mediaType: 'movie' | 'series',
-  id: string,
+  title: AnalysisTitlePeople,
   payload: AnalysisPayload,
   translation: LocalizedAnalysis | null
 ) {
   if (payload.paragraphs.length === 0) {
     return { ...payload, translation: translation ?? undefined }
   }
-  const linked = await linkAnalysisSegments(
-    mediaType,
-    id,
+  const linked = linkAnalysisSegments(
     await viewerScope(request),
+    title,
     payload.paragraphs,
     translation?.paragraphs ?? null
   )
@@ -281,7 +282,8 @@ const analysisRoutes: FastifyPluginAsync = async (fastify) => {
       const key = `${mediaType}:${request.params.id}`
 
       try {
-        if (!(await analysedTitleInScope(request, mediaType, request.params.id))) {
+        const title = await titlePeopleInScope(request, mediaType, request.params.id)
+        if (!title) {
           return reply.send({ attempted: false, analysis: null, generating: false })
         }
 
@@ -308,13 +310,7 @@ const analysisRoutes: FastifyPluginAsync = async (fastify) => {
           stored.analysis && request.user
             ? await resolveLocalizedAnalysis(mediaType, request.params.id, request.query.lang, request.user.id)
             : null
-        const payload = await withPeopleLinks(
-          request,
-          mediaType,
-          request.params.id,
-          analysisPayload(stored, false, admin),
-          translation
-        )
+        const payload = await withPeopleLinks(request, title, analysisPayload(stored, false, admin), translation)
         return reply.send({ ...payload, generating, failure })
       } catch (err) {
         logger.error({ err, mediaType, id: request.params.id }, 'Failed to read title analysis')
@@ -376,9 +372,8 @@ const analysisRoutes: FastifyPluginAsync = async (fastify) => {
       const force = request.query.force === 'true' && admin
 
       try {
-        if (!(await analysedTitleInScope(request, mediaType, id))) {
-          return reply.status(404).send({ error: 'Title not found' })
-        }
+        const title = await titlePeopleInScope(request, mediaType, id)
+        if (!title) return reply.status(404).send({ error: 'Title not found' })
 
         const stored = force ? null : await getStoredAnalysis(mediaType, id)
         // A stored decline counts as an answer: re-asking spends a request to
@@ -391,7 +386,7 @@ const analysisRoutes: FastifyPluginAsync = async (fastify) => {
         // batch job queues stale rows behind every title never analysed at all.
         const existing = stored && !isAnalysisStale(stored.promptVersion) ? stored : null
         if (existing) {
-          return reply.send(await withPeopleLinks(request, mediaType, id, analysisPayload(existing, false, admin), null))
+          return reply.send(await withPeopleLinks(request, title, analysisPayload(existing, false, admin), null))
         }
 
         // Single-flight still holds, and a joiner is told to poll like anyone

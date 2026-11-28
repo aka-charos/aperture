@@ -14,8 +14,8 @@
  *  - The title's OWN credits. The writer is told to name makers for their
  *    choices ("Tovoli lit"), so most mentions are a bare surname, and a
  *    surname is safe only against this short list: matched there it was right
- *    about 96 times in 100. A full name matches loosely (accents, case, a
- *    middle initial, a reversed two-word name) because the list is short.
+ *    about 96 times in 100. A full name matches loosely (accents, a middle
+ *    initial either side, a reversed two-word name) because the list is short.
  *  - Other LIBRARY people, by full name only, exactly as the credits index
  *    keys them (`trails/rules.ts` `normalizeName`: case folded, accents kept,
  *    since "Jose" and "José" can be two people). A bare surname outside the
@@ -24,18 +24,30 @@
  *
  * What stops a match that looks right (each one measured, each in the test):
  *
- *  - a name's words are separated by ONE space: never across a comma
- *    ("Zhang Yimou, Zhang Hanyu"), a dash, a line or a possessive;
- *  - a capitalised word glued to the front makes it someone else's longer name
- *    ("Royal Albert Hall", "Herbert Zimmermann", "Hong Kong"), unless that
- *    word starts the sentence or is a job ("Director Yuen Woo-ping");
+ *  - a name is written as one: its words capitalised (an inner particle such
+ *    as "von" aside) and separated by one space, or by ". " after an initial;
+ *    never across a comma ("Zhang Yimou, Zhang Hanyu"), a dash, a line or a
+ *    possessive, and never ordinary lower-case words ("how long will last");
+ *  - a capitalised word glued to the front makes it someone else's longer
+ *    name ("Royal Albert Hall", "Herbert Zimmermann", "Hong Kong"), unless it
+ *    is a job ("Director Yuen Woo-ping"), or opens the sentence AND is an
+ *    ordinary word ("From Ridley Scott's"). Opening a sentence alone is not
+ *    enough: "Piero Tosi designed the sets" names someone other than the
+ *    credited Giuseppe Tosi;
  *  - a bare surname glued to a following capitalised word likewise
  *    ("Liu Bei", "Jackie Chan" when only another Chan is credited);
+ *  - a bare surname opening a sentence links only when it is not an ordinary
+ *    word: "Black humour runs through it" is not Jack Black;
  *  - a surname two of the title's credits share ("Coen") links neither;
  *  - a surname that is also a character's name ("Captain Vidal") links only
  *    when the person is named in full somewhere in the analysis, or is the
  *    character (a biopic, someone playing themselves: Mozart, Fellini);
  *  - a surname shorter than three letters never links on its own.
+ *
+ * WHAT IS AN ORDINARY WORD is read off the analysis itself, where a word
+ * written in lower case somewhere is a word and not only a name, plus a short
+ * list of words that open sentences or are surnames as often as words
+ * (`ORDINARY_WORDS`).
  *
  * ONE LINK PER PERSON PER SECTION, at the first mention, the way an
  * encyclopedia links. The panel shows one section at a time, so a section is
@@ -51,8 +63,8 @@ export interface PersonLinkContext {
   /**
    * Another library person by the name as written, or null. The loader
    * answers from the credits index, already narrowed to the viewer's scope;
-   * absent when that index is not built yet, which leaves only the title's
-   * own credits.
+   * absent when that index is not ready, which leaves only the title's own
+   * credits.
    */
   libraryPerson?: (name: string) => string | null
 }
@@ -75,6 +87,8 @@ interface Token {
   word: string
   start: number
   end: number
+  /** A single letter written with a full stop after it: "K." in "Philip K. Dick". */
+  initial: boolean
 }
 
 /**
@@ -84,6 +98,7 @@ interface Token {
  */
 const WORD = /[\p{L}\p{M}\p{N}]+(?:[-'’][\p{L}\p{M}\p{N}]+)*/gu
 const POSSESSIVE = /^(.+?)['’]s$/u
+const SINGLE_LETTER = /^\p{L}$/u
 
 function tokenize(text: string): Token[] {
   const tokens: Token[] = []
@@ -91,9 +106,15 @@ function tokenize(text: string): Token[] {
     const possessive = POSSESSIVE.exec(match[0])
     const raw = possessive ? possessive[1] : match[0]
     const start = match.index ?? 0
+    const end = start + raw.length
     // Compared with a straight apostrophe whichever the text used; the range
     // still points at the text as written.
-    tokens.push({ word: raw.replace(/’/g, "'"), start, end: start + raw.length })
+    tokens.push({
+      word: raw.replace(/’/g, "'"),
+      start,
+      end,
+      initial: SINGLE_LETTER.test(raw) && text[end] === '.',
+    })
   }
   return tokens
 }
@@ -102,8 +123,9 @@ const wordsOf = (text: string): string[] => tokenize(text).map((token) => token.
 
 /** Lower-case words that may sit inside a capitalised name ("Lars von Trier"). */
 const PARTICLES: ReadonlySet<string> = new Set([
-  'al', 'da', 'das', 'de', 'del', 'della', 'den', 'der', 'di', 'do', 'dos', 'du',
-  'el', 'la', 'le', 'ten', 'ter', 'van', 'von', 'y', 'zu',
+  'af', 'al', 'av', 'ben', 'bin', 'da', 'das', 'de', 'degli', 'dei', 'del', 'della', 'delle', 'dello',
+  'den', 'der', 'des', 'di', 'do', 'dos', 'du', 'el', 'ibn', 'la', 'le', 'lo', 'op', 'ten', 'ter', 'van',
+  'vom', 'von', 'y', 'zu', 'zum', 'zur',
 ])
 
 /**
@@ -112,14 +134,45 @@ const PARTICLES: ReadonlySet<string> = new Set([
  * opens a sentence that way.
  */
 const JOB_WORDS: ReadonlySet<string> = new Set([
-  'Actor', 'Actress', 'Author', 'Cinematographer', 'Composer', 'Creator', 'Director', 'Directors',
-  'Editor', 'Editors', 'Filmmaker', 'Novelist', 'Playwright', 'Producer', 'Producers',
-  'Screenwriter', 'Showrunner', 'Star', 'Writer', 'Writers',
+  'Actor', 'Actors', 'Actress', 'Author', 'Cameraman', 'Cinematographer', 'Cinematographers', 'Composer', 'Composers',
+  'Creator', 'Director', 'Directors', 'Editor', 'Editors', 'Filmmaker', 'Filmmakers', 'Novelist',
+  'Playwright', 'Producer', 'Producers', 'Screenwriter', 'Screenwriters', 'Showrunner', 'Star', 'Writer',
+  'Writers',
 ])
 
-/** A single-letter middle word, with or without its full stop ("Paul T. Scheuring"). */
-const INITIAL = /^\p{L}\.?$/u
+/**
+ * Words that open sentences, or are surnames as often as words, in lower case.
+ * The analysis's own lower-case words cover most of the rest; this list covers
+ * a short analysis that never happens to write "against" or "black" in the
+ * middle of a sentence. Examples of the principle, not a closed set.
+ */
+const ORDINARY_WORDS: ReadonlySet<string> = new Set([
+  // openers
+  'a', 'after', 'again', 'against', 'all', 'along', 'also', 'although', 'among', 'an', 'and', 'another',
+  'as', 'at', 'because', 'before', 'behind', 'beneath', 'beside', 'besides', 'between', 'beyond', 'both',
+  'but', 'by', 'despite', 'during', 'each', 'earlier', 'even', 'eventually', 'every', 'finally', 'for',
+  'from', 'given', 'hence', 'here', 'her', 'his', 'how', 'however', 'if', 'in', 'indeed', 'initially',
+  'instead', 'into', 'its', 'just', 'later', 'like', 'many', 'meanwhile', 'most', 'much', 'neither',
+  'nevertheless', 'no', 'nor', 'not', 'now', 'of', 'on', 'once', 'one', 'only', 'or', 'originally',
+  'over', 'perhaps', 'rather', 'since', 'so', 'some', 'still', 'such', 'that', 'the', 'their', 'then',
+  'there', 'therefore', 'these', 'this', 'those', 'though', 'through', 'thus', 'to', 'today', 'ultimately',
+  'under', 'unlike', 'until', 'watch', 'what', 'when', 'where', 'whereas', 'whether', 'which', 'while',
+  'who', 'whose', 'why', 'with', 'within', 'without', 'yet',
+  // Greek articles: translations are linked too, and open most of their sentences
+  'ένα', 'ένας', 'η', 'μια', 'μία', 'ο', 'οι', 'τα', 'της', 'το', 'του', 'των',
+  // surnames that are words
+  'baker', 'bell', 'black', 'brown', 'bush', 'carpenter', 'cook', 'field', 'fields', 'ford', 'fox',
+  'gold', 'grace', 'gray', 'green', 'grey', 'hall', 'hill', 'hope', 'hunt', 'king', 'lane', 'little',
+  'long', 'love', 'marsh', 'may', 'miller', 'moon', 'park', 'price', 'reed', 'rich', 'rose', 'rush',
+  'sharp', 'short', 'small', 'stone', 'story', 'strong', 'swift', 'walker', 'white', 'will', 'wise',
+  'wood', 'woods', 'young',
+])
 
+/**
+ * A word cased the way a name is: capitalised, or from a script without case
+ * (a name written in Chinese characters has no capital to look for).
+ */
+const NAME_CASED = /^[\p{Lu}\p{Lt}\p{Lo}]/u
 const isCapitalised = (word: string): boolean => /^\p{Lu}/u.test(word)
 
 /**
@@ -139,9 +192,11 @@ function loose(word: string): string {
     .replace(/[łøđðħıŀæœßþ]/g, (letter) => UNDECOMPOSED[letter] ?? letter)
 }
 
+const INITIAL_WORD = /^\p{L}\.?$/u
+
 /** A name's words with middle initials dropped. */
 function withoutInitials(words: readonly string[]): string[] {
-  return words.filter((word, i) => !(i > 0 && i < words.length - 1 && INITIAL.test(word)))
+  return words.filter((word, i) => !(i > 0 && i < words.length - 1 && INITIAL_WORD.test(word)))
 }
 
 /** The loose comparison key: initials dropped, hyphens split, accents folded. */
@@ -152,37 +207,111 @@ function looseKey(words: readonly string[]): string {
     .join(' ')
 }
 
-const gapBetween = (text: string, a: Token, b: Token): string => text.slice(a.end, b.start)
+/** Two words of one name: one space between them, or ". " (or "." in "F.W.") after an initial. */
+function joined(text: string, a: Token, b: Token): boolean {
+  const gap = text.slice(a.end, b.start)
+  return gap === ' ' || (a.initial && (gap === '. ' || gap === '.'))
+}
 
-/** Every word of the run separated from the last by exactly one space. */
-function spaced(text: string, tokens: readonly Token[], from: number, count: number): boolean {
+/** Every word of the run joined to the last as one name. */
+function joinedRun(text: string, tokens: readonly Token[], from: number, count: number): boolean {
   for (let i = from + 1; i < from + count; i++) {
-    if (gapBetween(text, tokens[i - 1], tokens[i]) !== ' ') return false
+    if (!joined(text, tokens[i - 1], tokens[i])) return false
   }
   return true
 }
 
-/** The token opens a sentence: start of text, a line, or after . ! ? (and a closing quote). */
+/** Quotation marks and brackets that may open a sentence ahead of its first word. */
+const OPENING_MARKS = /["'“‘«([]+$/u
+
+/** The token opens a sentence: start of text, a line, or after . ! ? (and any quote marks). */
 function opensSentence(text: string, token: Token): boolean {
-  const from = Math.max(0, token.start - 6)
-  const before = text.slice(from, token.start)
+  const from = Math.max(0, token.start - 8)
+  const before = text.slice(from, token.start).replace(OPENING_MARKS, '')
   if (/\n\s*$/.test(before)) return true
   const trimmed = before.replace(/\s+$/, '')
   if (trimmed === '') return from === 0
-  return /[.!?]["'”’»)]?$/u.test(trimmed)
+  return /[.!?]["'”’»)\]]?$/u.test(trimmed)
 }
 
-/** A capitalised word glued to the front of the run that makes it someone else's name. */
-function gluedBefore(text: string, tokens: readonly Token[], i: number): boolean {
+/** The words this analysis writes in lower case somewhere: those are words, not only names. */
+type Vocabulary = ReadonlySet<string>
+
+function vocabularyOf(texts: readonly PreparedText[]): Vocabulary {
+  const words = new Set<string>()
+  for (const { tokens } of texts) {
+    for (const token of tokens) {
+      if (/^\p{Ll}/u.test(token.word)) words.add(token.word)
+    }
+  }
+  return words
+}
+
+function isOrdinaryWord(word: string, vocabulary: Vocabulary): boolean {
+  const lower = word.toLowerCase()
+  return ORDINARY_WORDS.has(lower) || vocabulary.has(lower)
+}
+
+/**
+ * A capitalised word glued to the front of the run that makes it someone
+ * else's name. A job in front is not part of the name; neither is an ordinary
+ * word capitalised only because it opens the sentence.
+ */
+function gluedBefore(text: string, tokens: readonly Token[], i: number, vocabulary: Vocabulary): boolean {
   const previous = tokens[i - 1]
-  if (!previous || gapBetween(text, previous, tokens[i]) !== ' ') return false
+  if (!previous || !joined(text, previous, tokens[i])) return false
   if (!isCapitalised(previous.word) || JOB_WORDS.has(previous.word)) return false
-  return !opensSentence(text, previous)
+  return !(opensSentence(text, previous) && isOrdinaryWord(previous.word, vocabulary))
+}
+
+/** At most one letter added, dropped or changed: "Yuri" / "Yuriy", "Arthur" / "Artur", "Gang" / "Kang". */
+function withinOneEdit(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false
+  let i = 0
+  let j = 0
+  let edits = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i += 1
+      j += 1
+      continue
+    }
+    edits += 1
+    if (edits > 1) return false
+    if (a.length > b.length) i += 1
+    else if (b.length > a.length) j += 1
+    else {
+      i += 1
+      j += 1
+    }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1
+}
+
+/**
+ * The word in front of a bare surname is the credit's own first name, or a
+ * spelling of it: "Yuri Kuznetsov" for a credited Yuriy Kuznetsov, "Roy Chow"
+ * for Roy Hin Yeung Chow, "Chris" for Christopher, "Hannes" for Johannes,
+ * "Shinichi" for Shin'ichi. Then the two words are that person, written in
+ * full; any other first name ("Piero" before a credited Giuseppe Tosi) is
+ * someone else.
+ */
+function sameFirstName(written: string, credit: string): boolean {
+  const first = wordsOf(credit)[0]
+  if (!first) return false
+  const a = loose(written)
+  const b = loose(first)
+  if (a === b) return true
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a]
+  if (short.length < 2) return false
+  if (long.startsWith(short)) return true
+  if (short.length >= 4 && long.endsWith(short)) return true
+  return short.length >= 4 && withinOneEdit(a, b)
 }
 
 function gluedAfter(text: string, tokens: readonly Token[], last: number): boolean {
   const next = tokens[last + 1]
-  return Boolean(next && gapBetween(text, tokens[last], next) === ' ' && isCapitalised(next.word))
+  return Boolean(next && text.slice(tokens[last].end, next.start) === ' ' && isCapitalised(next.word))
 }
 
 /** A text cut into words once, with each word's loose parts folded once. */
@@ -200,13 +329,21 @@ function prepareText(text: string): PreparedText {
 
 /**
  * How many whole tokens from `i` spell `wanted` (a loose key's parts), or 0.
- * A match always starts and ends on a whole word.
+ * A match starts and ends on a whole word, every word written as a name
+ * (capitalised, an inner particle aside), and an initial the text writes and
+ * the key dropped is passed over ("Samuel L. Jackson" against "samuel jackson").
  */
 function looseMatchAt(prepared: PreparedText, i: number, wanted: readonly string[]): number {
   const { text, tokens, parts } = prepared
   let matched = 0
   for (let j = i; j < tokens.length; j++) {
-    if (j > i && gapBetween(text, tokens[j - 1], tokens[j]) !== ' ') return 0
+    const token = tokens[j]
+    if (j > i) {
+      if (!joined(text, tokens[j - 1], token)) return 0
+      if (token.initial && parts[j][0] !== wanted[matched]) continue
+    }
+    const inner = j > i && matched < wanted.length - 1
+    if (!NAME_CASED.test(token.word) && !(inner && PARTICLES.has(token.word))) return 0
     for (const part of parts[j]) {
       if (matched >= wanted.length || part !== wanted[matched]) return 0
       matched += 1
@@ -225,14 +362,32 @@ interface CreditVariant {
 interface PreparedTitle {
   /** Variants by their first loose part, longest first. */
   variantsByFirstPart: Map<string, CreditVariant[]>
-  /** Surname (the words after the first, or the last word) -> the credits carrying it. */
+  /** Surname (as written in the credit) -> the credits carrying it. */
   surnames: Map<string, Set<string>>
-  /** Surnames by their first word, longest first. */
+  /**
+   * Surnames by their first word, longest first. A particle opening a surname
+   * ("von Sydow") is keyed in lower case, so a sentence may capitalise it.
+   */
   surnamesByFirstWord: Map<string, string[]>
   characterWords: Set<string>
   /** Credits that ARE a character: a biopic's subject, someone playing themselves. */
   playsThemselves: Set<string>
   libraryPerson: PersonLinkContext['libraryPerson']
+}
+
+/** Korean and Cantonese given names romanised with a lower-case second syllable: "Joon-ho", "Kar-wai". */
+const ROMANISED_GIVEN_NAME = /^\p{Lu}\p{Ll}+-\p{Ll}+$/u
+
+const surnameKey = (word: string): string => (PARTICLES.has(word.toLowerCase()) ? word.toLowerCase() : word)
+
+/**
+ * A surname as one key whatever case its opening particle was stored in, so
+ * "Louis de Funès" and "Olivier De Funès" share "de Funès" and, sharing it,
+ * neither is linked by it.
+ */
+const surnameOf = (surname: string): string => {
+  const [first, ...rest] = surname.split(' ')
+  return [surnameKey(first), ...rest].join(' ')
 }
 
 function prepare(context: PersonLinkContext): PreparedTitle {
@@ -243,6 +398,11 @@ function prepare(context: PersonLinkContext): PreparedTitle {
     variantsByFirstPart.get(parts[0])!.push({ parts, name })
   }
   const surnames = new Map<string, Set<string>>()
+  const addSurname = (written: string, name: string) => {
+    const surname = surnameOf(written)
+    if (!surnames.has(surname)) surnames.set(surname, new Set())
+    surnames.get(surname)!.add(name)
+  }
   const credits = [...new Set(context.credits.map((name) => name.trim()).filter(Boolean))]
   for (const name of credits) {
     const words = withoutInitials(wordsOf(name))
@@ -252,11 +412,12 @@ function prepare(context: PersonLinkContext): PreparedTitle {
       // Chinese, Korean and Japanese names are often stored given-name first
       // and written family-name first ("Yimou Zhang", "Zhang Yimou").
       addVariant(looseKey([words[1], words[0]]), name)
+      // ...and sometimes stored family-name first ("Bong Joon-ho"), where the
+      // family name is the FIRST word. Only on the romanised given-name shape,
+      // so a Western "Olivia Newton-John" offers no bare "Olivia".
+      if (ROMANISED_GIVEN_NAME.test(words[1])) addSurname(words[0], name)
     }
-    for (const tail of new Set([words.slice(1).join(' '), words[words.length - 1]])) {
-      if (!surnames.has(tail)) surnames.set(tail, new Set())
-      surnames.get(tail)!.add(name)
-    }
+    for (const tail of new Set([words.slice(1).join(' '), words[words.length - 1]])) addSurname(tail, name)
   }
   for (const list of variantsByFirstPart.values()) list.sort((a, b) => b.parts.length - a.parts.length)
 
@@ -290,66 +451,119 @@ function prepare(context: PersonLinkContext): PreparedTitle {
   }
 }
 
-interface Mention extends PersonLink {
-  /** A full name, as opposed to a bare surname. */
-  full: boolean
+/**
+ * The spellings a library name is looked up under: as written, with the other
+ * apostrophe (the index keeps whichever the credit was stored with), and with
+ * the full stop after an initial dropped ("Philip K Dick").
+ */
+function libraryLookups(written: string): string[] {
+  const lookups = new Set([written])
+  if (/['’]/.test(written)) {
+    lookups.add(written.replace(/’/g, "'"))
+    lookups.add(written.replace(/'/g, '’'))
+  }
+  for (const spelling of [...lookups]) lookups.add(spelling.replace(/(?<=(?:^|\s)\p{L})\. /gu, ' '))
+  return [...lookups]
 }
 
-/**
- * Every mention in one text. `namedInFull` = credits the whole analysis names
- * in full; null asks for the full-name step alone (how that set is built).
- */
-function findMentions(
-  prepared: PreparedText,
-  title: PreparedTitle,
-  namedInFull: ReadonlySet<string> | null
-): Mention[] {
-  const { text, tokens, parts } = prepared
-  const used = new Uint8Array(tokens.length)
-  const mentions: Mention[] = []
-  const free = (i: number, count: number) => {
-    for (let j = i; j < i + count; j++) if (used[j]) return false
-    return true
+function findLibraryPerson(title: PreparedTitle, written: string): string | null {
+  for (const spelling of libraryLookups(written)) {
+    const name = title.libraryPerson?.(spelling)
+    if (name) return name
   }
-  const take = (i: number, count: number, name: string, full: boolean) => {
-    for (let j = i; j < i + count; j++) used[j] = 1
-    mentions.push({ start: tokens[i].start, end: tokens[i + count - 1].end, name, full })
-  }
+  return null
+}
 
-  // 1. The title's own credits, full names.
+interface Analysis {
+  /** Credits named in full anywhere in the analysis. */
+  namedInFull: ReadonlySet<string>
+  vocabulary: Vocabulary
+}
+
+/** Every full-name mention of the title's own credits in one text (step 1 below). */
+function fullCreditMentions(prepared: PreparedText, title: PreparedTitle, used: Uint8Array): PersonLink[] {
+  const { tokens, parts } = prepared
+  const mentions: PersonLink[] = []
   for (let i = 0; i < tokens.length; i++) {
     if (used[i]) continue
     for (const variant of title.variantsByFirstPart.get(parts[i][0]) ?? []) {
       const width = looseMatchAt(prepared, i, variant.parts)
-      if (!width || !free(i, width)) continue
-      take(i, width, variant.name, true)
+      if (!width) continue
+      let free = true
+      for (let j = i; j < i + width; j++) if (used[j]) free = false
+      if (!free) continue
+      for (let j = i; j < i + width; j++) used[j] = 1
+      mentions.push({ start: tokens[i].start, end: tokens[i + width - 1].end, name: variant.name })
       i += width - 1
       break
     }
   }
-  if (!namedInFull) return mentions
+  return mentions
+}
+
+/** Every mention in one text. */
+function findMentions(prepared: PreparedText, title: PreparedTitle, analysis: Analysis): PersonLink[] {
+  const { text, tokens } = prepared
+  const used = new Uint8Array(tokens.length)
+  const free = (i: number, count: number) => {
+    for (let j = i; j < i + count; j++) if (used[j]) return false
+    return true
+  }
+  const mentions: PersonLink[] = []
+  const take = (i: number, count: number, name: string) => {
+    for (let j = i; j < i + count; j++) used[j] = 1
+    mentions.push({ start: tokens[i].start, end: tokens[i + count - 1].end, name })
+  }
+
+  // 1. The title's own credits, full names.
+  mentions.push(...fullCreditMentions(prepared, title, used))
 
   // 2. The title's own credits, bare surnames.
   for (let i = 0; i < tokens.length; i++) {
-    if (used[i] || !isCapitalised(tokens[i].word)) continue
-    for (const surname of title.surnamesByFirstWord.get(tokens[i].word) ?? []) {
+    if (used[i] || !NAME_CASED.test(tokens[i].word)) continue
+    for (const surname of title.surnamesByFirstWord.get(surnameKey(tokens[i].word)) ?? []) {
       const words = surname.split(' ')
-      if (!words.every((word, j) => tokens[i + j]?.word === word)) continue
-      if (!spaced(text, tokens, i, words.length) || !free(i, words.length)) continue
+      const matches = words.every((word, j) => {
+        const written = tokens[i + j]?.word
+        return j === 0 ? written !== undefined && surnameKey(written) === word : written === word
+      })
+      if (!matches || !joinedRun(text, tokens, i, words.length) || !free(i, words.length)) continue
       const owners = title.surnames.get(surname)!
       if (owners.size !== 1 || surname.length < 3) break
-      const last = i + words.length - 1
-      if (gluedBefore(text, tokens, i) || gluedAfter(text, tokens, last)) break
       const name = [...owners][0]
+      const last = i + words.length - 1
+      if (gluedAfter(text, tokens, last)) break
+      if (gluedBefore(text, tokens, i, analysis.vocabulary)) {
+        // Someone else's full name, unless the word in front is this
+        // person's own first name spelled another way: then it is them, in full.
+        const first = i - 1
+        if (used[first] || !sameFirstName(tokens[first].word, name)) break
+        if (gluedBefore(text, tokens, first, analysis.vocabulary)) break
+        take(first, words.length + 1, name)
+        i = last
+        break
+      }
+      // "Black humour runs through it": an ordinary word that opens a
+      // sentence is capitalised for the sentence, not for the name, unless the
+      // analysis names this person in full ("Field told The New Yorker" in an
+      // analysis that names Todd Field).
+      if (
+        words.length === 1 &&
+        opensSentence(text, tokens[i]) &&
+        isOrdinaryWord(surname, analysis.vocabulary) &&
+        !analysis.namedInFull.has(name)
+      ) {
+        break
+      }
       if (
         words.length === 1 &&
         title.characterWords.has(surname) &&
-        !namedInFull.has(name) &&
+        !analysis.namedInFull.has(name) &&
         !title.playsThemselves.has(name)
       ) {
         break
       }
-      take(i, words.length, name, false)
+      take(i, words.length, name)
       i = last
       break
     }
@@ -358,18 +572,20 @@ function findMentions(
   // 3. Other library people, full names only.
   if (title.libraryPerson) {
     for (let i = 0; i < tokens.length; i++) {
-      if (used[i] || !isCapitalised(tokens[i].word)) continue
+      if (used[i] || !NAME_CASED.test(tokens[i].word)) continue
       for (let count = 4; count >= 2; count--) {
-        if (i + count > tokens.length || !free(i, count) || !spaced(text, tokens, i, count)) continue
+        if (i + count > tokens.length || !free(i, count) || !joinedRun(text, tokens, i, count)) continue
         const words = tokens.slice(i, i + count).map((token) => token.word)
-        if (!words.every((word, j) => isCapitalised(word) || (j > 0 && j < count - 1 && PARTICLES.has(word)))) {
+        if (!words.every((word, j) => NAME_CASED.test(word) || (j > 0 && j < count - 1 && PARTICLES.has(word)))) {
           continue
         }
+        const written = text.slice(tokens[i].start, tokens[i + count - 1].end)
         const name =
-          title.libraryPerson(words.join(' ')) ?? (count === 2 ? title.libraryPerson(`${words[1]} ${words[0]}`) : null)
+          findLibraryPerson(title, written) ??
+          (count === 2 ? findLibraryPerson(title, `${words[1]} ${words[0]}`) : null)
         if (!name) continue
-        if (gluedBefore(text, tokens, i)) break
-        take(i, count, name, true)
+        if (gluedBefore(text, tokens, i, analysis.vocabulary)) break
+        take(i, count, name)
         i += count - 1
         break
       }
@@ -384,43 +600,95 @@ function findMentions(
  * reached two ways (the title's credit and the library's spelling of the same
  * name) is still one person, judged by the loose key.
  */
-function firstMentions(mentions: readonly Mention[]): SectionPeople {
+function firstMentions(mentions: readonly PersonLink[]): SectionPeople {
   const seen = new Set<string>()
   const links: PersonLink[] = []
   for (const mention of mentions) {
     const key = looseKey(wordsOf(mention.name))
     if (seen.has(key)) continue
     seen.add(key)
-    links.push({ start: mention.start, end: mention.end, name: mention.name })
+    links.push(mention)
   }
   return { links, people: links.map((link) => link.name) }
 }
 
-/**
- * The people each section of an analysis names, one entry per section in the
- * same order. Sections are the texts the panel renders (core `segments.ts`);
- * a link's range is within its own section's text.
- *
- * `alsoNamedIn` is more text by the same analysis whose full names count for
- * the character rule: the original, when the sections are a translation.
- */
-export function linkAnalysisPeople(
-  sections: readonly string[],
-  context: PersonLinkContext,
-  alsoNamedIn: readonly string[] = []
-): SectionPeople[] {
-  const title = prepare(context)
-  const prepared = sections.map(prepareText)
-  // A credit named in full anywhere in the analysis is who its bare surname
-  // means, even in a section where that surname is also a character's name.
+/** What the whole analysis says about its names: who it names in full, which words it uses as words. */
+function readAnalysis(texts: readonly PreparedText[], title: PreparedTitle): Analysis {
   const namedInFull = new Set<string>()
-  for (const text of [...prepared, ...alsoNamedIn.map(prepareText)]) {
-    for (const mention of findMentions(text, title, null)) namedInFull.add(mention.name)
+  for (const prepared of texts) {
+    for (const mention of fullCreditMentions(prepared, title, new Uint8Array(prepared.tokens.length))) {
+      namedInFull.add(mention.name)
+    }
   }
-  return prepared.map((text) => firstMentions(findMentions(text, title, namedInFull)))
+  return { namedInFull, vocabulary: vocabularyOf(texts) }
+}
+
+export interface LinkedSections {
+  original: SectionPeople[]
+  /** Null when there is no translation. */
+  translation: SectionPeople[] | null
+}
+
+/**
+ * The people each section of an analysis names, and of its translation when
+ * there is one, one entry per section in the same order. Sections are the
+ * texts the panel renders (core `segments.ts`); a link's range is within its
+ * own section's text. The analysis is read once, over both: a credit named in
+ * full anywhere is who its bare surname means, and a word written in lower
+ * case anywhere is a word.
+ */
+export function linkSections(
+  original: readonly string[],
+  translation: readonly string[] | null,
+  context: PersonLinkContext
+): LinkedSections {
+  const title = prepare(context)
+  const originalTexts = original.map(prepareText)
+  const translatedTexts = translation ? translation.map(prepareText) : null
+  const analysis = readAnalysis([...originalTexts, ...(translatedTexts ?? [])], title)
+  const link = (texts: readonly PreparedText[]) => texts.map((text) => firstMentions(findMentions(text, title, analysis)))
+  return { original: link(originalTexts), translation: translatedTexts ? link(translatedTexts) : null }
+}
+
+/** One analysis's sections, no translation: `linkSections` for the original alone. */
+export function linkAnalysisPeople(sections: readonly string[], context: PersonLinkContext): SectionPeople[] {
+  return linkSections(sections, null, context).original
 }
 
 /** Everyone the analysis links, in the order it first names them across sections. */
 export function analysisPeople(sections: readonly SectionPeople[]): string[] {
   return [...new Set(sections.flatMap((section) => section.people))]
+}
+
+/** A section as the panel receives it: its links, and the people for the strip. */
+export type WithPeople<S> = S & { links: PersonLink[]; people: string[] }
+
+/**
+ * The sections with their people attached. A translated section carries the
+ * ORIGINAL's people in the same place for the strip under it, since its own
+ * text mostly spells the names in another script; when the translation is
+ * cut differently (translation/store.ts keeps the original's sections only
+ * when the paragraphs line up), every translated section lists everyone.
+ */
+export function attachPeople<S>(
+  original: readonly S[],
+  translation: readonly S[] | null,
+  linked: LinkedSections
+): { original: WithPeople<S>[]; translation: WithPeople<S>[] | null } {
+  const withOriginal = original.map((section, i) => ({
+    ...section,
+    links: linked.original[i]?.links ?? [],
+    people: linked.original[i]?.people ?? [],
+  }))
+  if (!translation) return { original: withOriginal, translation: null }
+  const aligned = translation.length === original.length
+  const everyone = analysisPeople(linked.original)
+  return {
+    original: withOriginal,
+    translation: translation.map((section, i) => ({
+      ...section,
+      links: linked.translation?.[i]?.links ?? [],
+      people: aligned ? (linked.original[i]?.people ?? []) : everyone,
+    })),
+  }
 }

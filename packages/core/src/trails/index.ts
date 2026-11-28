@@ -50,6 +50,8 @@ interface IndexCache {
   index: TrailIndex
   builtAt: number
   views: Map<string, Promise<TrailView>>
+  /** The views already built, for a reader that must not wait (`viewIfBuilt`). */
+  ready: Map<string, TrailView>
 }
 
 let cache: IndexCache | null = null
@@ -79,7 +81,7 @@ async function loadIndex(): Promise<IndexCache> {
     { ms: Date.now() - started, entities: index.entities.length, ...describeIndex(createView(index, null)) },
     'Trails index built'
   )
-  return { index, builtAt: Date.now(), views: new Map() }
+  return { index, builtAt: Date.now(), views: new Map(), ready: new Map() }
 }
 
 /**
@@ -175,27 +177,41 @@ export async function viewFor(scope: LibraryScope, forceRebuild = false): Promis
   const key = scopeKey(scope)
   let view = current.views.get(key)
   if (!view) {
-    if (current.views.size >= MAX_CACHED_VIEWS) current.views.clear()
+    if (current.views.size >= MAX_CACHED_VIEWS) {
+      current.views.clear()
+      current.ready.clear()
+    }
     view = buildView(current.index, scope)
     current.views.set(key, view)
-    view.catch(() => current.views.delete(key))
+    view.then(
+      (built) => current.ready.set(key, built),
+      () => current.views.delete(key)
+    )
   }
   return view
 }
 
 /**
- * The viewer's view when an index has been built, without waiting for the
- * first build: null while that runs (starting it if nothing has). For a reader
- * that can do without the index rather than hold a page for it: the analysis
- * panel's people links (core analysis/personLinksLoad.ts). Once built, a stale
- * index still answers while it is rebuilt, exactly as `viewFor` answers.
+ * The viewer's view if it is already built, else null at once: never waits,
+ * neither for the index's first build nor for this scope's first view (a query
+ * over every title in scope). Whatever is missing is started for the next
+ * caller. For a reader that does without the index rather than hold a page for
+ * it: the analysis panel's people links (core analysis/personLinksLoad.ts), so
+ * a scope's first read after a restart or an hourly rebuild links only the
+ * title's own credits. A stale index still answers while it is rebuilt.
  */
-export async function viewIfBuilt(scope: LibraryScope): Promise<TrailView | null> {
-  if (!cache) {
-    if (!building) startBuild()
-    return null
+export function viewIfBuilt(scope: LibraryScope): TrailView | null {
+  const current = cache
+  if (!current || Date.now() - current.builtAt >= INDEX_MAX_AGE_MS) {
+    // Starts the first build or a stale one's rebuild; a failure is logged
+    // where the build starts and the next caller tries again.
+    void currentIndex().catch(() => undefined)
   }
-  return viewFor(scope)
+  if (!current) return null
+  const ready = current.ready.get(scopeKey(scope))
+  if (ready) return ready
+  void viewFor(scope).catch(() => undefined)
+  return null
 }
 
 /**

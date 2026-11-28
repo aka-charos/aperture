@@ -238,6 +238,17 @@ const discoverRoutes: FastifyPluginAsync = async (fastify) => {
       // chip here, and so do analyses) gets a page with no titles at all, since
       // TMDb's own credits are trusted only after a name match (core
       // discover/personTmdbCredits.ts). Shows carry no such columns.
+      //
+      // A person is one person whatever case a credit was stored in: the
+      // credits index (core trails/rules.ts `normalizeName`) folds case, and
+      // the links it makes (analyses, Next from here) carry whichever spelling
+      // it met first, so a case-sensitive match showed only the titles spelled
+      // that way. Accents still count, as they do there. `lower() = lower()`
+      // rather than ILIKE, which reads a `_` or `%` in a name as a wildcard.
+      const named = (column: string) =>
+        `EXISTS (SELECT 1 FROM unnest(COALESCE(${column}, '{}')) AS credited(name) WHERE lower(credited.name) = lower($1))`
+      const castNamed = (alias: 'm' | 's') =>
+        `EXISTS (SELECT 1 FROM jsonb_array_elements(${alias}.actors) AS a WHERE lower(a->>'name') = lower($1))`
       const creditColumns = (alias: 'm' | 's') => `
           ${alias}.id,
           ${alias}.tmdb_id::text AS tmdb_id,
@@ -247,42 +258,39 @@ const discoverRoutes: FastifyPluginAsync = async (fastify) => {
           ${alias}.backdrop_url,
           ${alias}.genres,
           ${displayRatingSql(alias)} AS community_rating,
-          EXISTS(
-            SELECT 1 FROM jsonb_array_elements(${alias}.actors) AS a
-            WHERE a->>'name' ILIKE $1
-          ) AS is_actor,
+          ${castNamed(alias)} AS is_actor,
           ${
             // A show's directors column is the media server's Director AND
             // Creator people in one list (both mappers), and at series level
             // those are its creators; it is read as Creator, with TMDb's.
             alias === 's'
               ? `false AS is_director,
-          ($1 = ANY(COALESCE(s.directors, '{}')) OR $1 = ANY(COALESCE(s.tmdb_creators, '{}'))) AS is_creator,
+          (${named('s.directors')} OR ${named('s.tmdb_creators')}) AS is_creator,
           false AS is_cinematographer,
           false AS is_composer,
           false AS is_editor,`
-              : `$1 = ANY(COALESCE(m.directors, '{}')) AS is_director,
+              : `${named('m.directors')} AS is_director,
           false AS is_creator,
-          $1 = ANY(COALESCE(m.cinematographers, '{}')) AS is_cinematographer,
-          $1 = ANY(COALESCE(m.composers, '{}')) AS is_composer,
-          $1 = ANY(COALESCE(m.editors, '{}')) AS is_editor,`
+          ${named('m.cinematographers')} AS is_cinematographer,
+          ${named('m.composers')} AS is_composer,
+          ${named('m.editors')} AS is_editor,`
           }
-          $1 = ANY(COALESCE(${alias}.writers, '{}')) AS is_writer,
+          ${named(`${alias}.writers`)} AS is_writer,
           (
             SELECT a->>'role' FROM jsonb_array_elements(${alias}.actors) AS a
-            WHERE a->>'name' ILIKE $1
+            WHERE lower(a->>'name') = lower($1)
             LIMIT 1
           ) AS role`
       const creditedWhere = (alias: 'm' | 's') => `(
-          EXISTS(SELECT 1 FROM jsonb_array_elements(${alias}.actors) AS a WHERE a->>'name' ILIKE $1)
-          OR $1 = ANY(${alias}.directors)
-          OR $1 = ANY(COALESCE(${alias}.writers, '{}'))
+          ${castNamed(alias)}
+          OR ${named(`${alias}.directors`)}
+          OR ${named(`${alias}.writers`)}
           ${
             alias === 's'
-              ? `OR $1 = ANY(COALESCE(s.tmdb_creators, '{}'))`
-              : `OR $1 = ANY(COALESCE(m.cinematographers, '{}'))
-          OR $1 = ANY(COALESCE(m.composers, '{}'))
-          OR $1 = ANY(COALESCE(m.editors, '{}'))`
+              ? `OR ${named('s.tmdb_creators')}`
+              : `OR ${named('m.cinematographers')}
+          OR ${named('m.composers')}
+          OR ${named('m.editors')}`
           }
         )`
 
