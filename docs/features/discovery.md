@@ -70,7 +70,7 @@ Your admin configures which sources feed the pool; each suggestion carries a bad
 
 ## AI Scoring
 
-Each candidate is scored against **your taste profile** — the one built from your watch history and ratings. The blend weighs similarity to your taste heaviest, with popularity, recency, and the strength of the source signal making up the rest; your admin can tune the balance. The **Match %** on each card is that blend.
+Each candidate is scored against **your taste profile** — the one built from your watch history and ratings. Your taste decides the order: popularity, recency and the strength of the source signal mostly break ties between titles that match you about equally, so two people with different taste get different lists. Your admin can tune the balance. The **Match %** on each card is that blend.
 
 The detail modal shows the components: the overall **AI match score**, the raw **Similarity**, and where the title ranks for you ("Taste match: #14 of 520").
 

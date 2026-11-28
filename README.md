@@ -273,7 +273,8 @@ Upstream had the discovery engine for content you do not own, requests through *
 
 - **Discover ranks by taste now.** Candidates are embedded as they arrive, since a title you do not own has no stored vector, and popularity is compared within each source rather than across three units.
   - The detail card states the taste match as a rank — "#12 of 245" — rather than a percentage that always spans 0–100.
-  - Fetch sizes, filters and weights are admin-tunable under **Discovery tuning**, with each term's measured influence shown beside its configured share.
+  - Popularity and recency only break ties by default, so two people with different taste get different lists; at the old weights popularity decided everyone's top 20 and the same new releases led almost every list.
+  - Fetch sizes, filters and weights are admin-tunable under **Discovery tuning**, with each term's measured influence shown beside its configured share, over the whole pool and over each person's top 20, where the order is decided.
 - **Search and request from inside the app** on My Requests, with films and TV shows in separate sections and "already in your library" decided by Aperture's own tables rather than Seerr's.
 - **Requests are filed as the person who made them** — under their own Seerr account, so quotas and auto-approval follow their Seerr permissions rather than the admin's. Admins can approve or decline from the app and choose the server, quality profile and root folder; viewers get their Seerr defaults and never see server paths.
 - **Report a problem** (new) with a title — video, audio, subtitles or something else, for the whole title, a season or an episode — from its detail page. Reports are real Seerr issues under the reporter's own account, so Seerr's notifications name the right person, and replies thread under each report on the **Issues** tab of My Requests.

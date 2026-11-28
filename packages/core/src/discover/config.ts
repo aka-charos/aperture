@@ -157,14 +157,40 @@ export async function getDiscoveryConfig(): Promise<DiscoveryConfig> {
   return { ...DEFAULT_DISCOVERY_CONFIG }
 }
 
-/** Persist a configuration, sanitised. Returns what was actually stored. */
+/**
+ * The fields of a sanitised config that differ from the shipped defaults.
+ *
+ * Only these are stored. Storing the whole config froze every field at the
+ * value it had on the first save, so a later change to a default reached no
+ * instance that had ever saved the page, whatever field the admin had actually
+ * touched (F-211: the discovery weights were retuned and the one instance that
+ * needed them kept the old blend). A field equal to its default is the same as
+ * an absent one: it follows the default. Reading back goes through
+ * `sanitizeDiscoveryConfig`, which fills the rest. Pure and exported so the
+ * rule is testable without a database.
+ */
+export function discoveryConfigOverrides(config: DiscoveryConfig): Partial<DiscoveryConfig> {
+  const overrides: Partial<DiscoveryConfig> = {}
+  for (const key of Object.keys(config) as (keyof DiscoveryConfig)[]) {
+    if (config[key] !== DEFAULT_DISCOVERY_CONFIG[key]) {
+      ;(overrides as Record<string, unknown>)[key] = config[key]
+    }
+  }
+  return overrides
+}
+
+/**
+ * Persist a configuration, sanitised, keeping only what differs from the
+ * defaults (`discoveryConfigOverrides`). Returns the resolved config, which is
+ * what the next read returns.
+ */
 export async function setDiscoveryConfig(
   partial: Partial<DiscoveryConfig>
 ): Promise<DiscoveryConfig> {
   const config = sanitizeDiscoveryConfig(partial)
   await setSystemSetting(
     SETTING_KEY,
-    JSON.stringify(config),
+    JSON.stringify(discoveryConfigOverrides(config)),
     'Discovery pipeline tuning: fetch sizes, quality floors, scoring weights, pool bounds'
   )
   logger.info({ config }, 'Discovery configuration updated')

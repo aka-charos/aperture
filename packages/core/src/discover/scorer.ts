@@ -619,9 +619,10 @@ export async function scoreCandidates(
     const sourceTermWeight = SOURCE_TERM_WEIGHT
     const totalWeight =
       config.similarityWeight + config.popularityWeight + config.recencyWeight + sourceTermWeight
-    // DiscoveryConfig weights are currently fixed defaults (never exposed
-    // through a settings API), so totalWeight <= 0 can't happen today — but
-    // guard it anyway rather than assume that stays true.
+    // The weights are the admin's (Discovery tuning, discover/config.ts), and
+    // sanitizeDiscoveryConfig restores the defaults when all three are zero, so
+    // with the fixed source term in the total this guard is unreachable today.
+    // Kept rather than assume that stays true.
     const baseScore =
       totalWeight <= 0
         ? (similarityScore + popularityScore + recencyScore + sourceScore) / 4

@@ -3305,11 +3305,13 @@
     "sourceWeight": "Source quality",
     "weightsNote": "Changes apply on the next run. Use Refresh on the Discover page to see them sooner.",
     "measuredTitle": "What the weights actually do",
-    "measuredBlurb": "A term only moves the ranking as much as its scores vary. Two terms set to the same weight have different influence when one spreads across its whole range and the other clusters. Source quality has no slider, but it takes a fixed share of the blend.",
+    "measuredBlurb": "A term only moves the ranking as much as its scores vary. Two terms set to the same weight have different influence when one spreads across its whole range and the other clusters. Source quality has no slider, but it takes a fixed share of the blend. The top columns measure only the first titles of each person's ranking, as the run stored it, which is where the order is decided.",
     "measuredConfigured": "Set to",
     "measured_movie": "Movies",
     "measured_series": "Series",
-    "measuredFootnote": "Measured across {{runs}} completed runs and {{candidates}} scored titles, using whatever these weights were set to at the time. Highlighted rows differ from your current setting by 5 points or more."
+    "measuredTop_movie": "Movies, top {{count}}",
+    "measuredTop_series": "Series, top {{count}}",
+    "measuredFootnote": "Measured across {{runs}} completed runs and {{candidates}} scored titles, using whatever these weights were set to at the time. Highlighted rows differ from your current setting by 5 points or more. The top columns are never highlighted: those titles were picked for a high score, so the heaviest weight always measures below its setting there. Compare them with each other."
   },
   "settingsSeerr": {
     "title": "Seerr Integration",

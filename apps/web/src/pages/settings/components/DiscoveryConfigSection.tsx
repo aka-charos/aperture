@@ -67,6 +67,26 @@ interface BlendDiagnostics {
   candidates: number
   configured: Record<BlendTerm, number>
   realised: Record<BlendTerm, number> | null
+  /**
+   * The same shares among each viewer's first `topCount` titles, which is what
+   * decides the list a viewer sees (F-211). Absent from an API that predates it.
+   */
+  topCount?: number
+  realisedAtTop?: Record<BlendTerm, number> | null
+}
+
+/** One measured column: a media type, over its whole pool or its top titles. */
+interface MeasuredColumn {
+  key: string
+  heading: string
+  shares: Record<BlendTerm, number> | null | undefined
+  /**
+   * Whether a gap from the configured share is highlighted. Never for a top
+   * column: those titles were chosen for a high score, which narrows the spread
+   * of the heaviest-weighted term most, so it always measures below its
+   * setting there and a highlight would read a healthy list as drift.
+   */
+  flagsDrift: boolean
 }
 
 const TRAKT_PERIODS: TraktPeriod[] = ['daily', 'weekly', 'monthly', 'yearly', 'all']
@@ -224,6 +244,26 @@ export function DiscoveryConfigSection() {
   }
 
   const measured = blend.filter((b) => b.realised !== null)
+  // Each media type's top-of-list column sits beside its whole-pool one; the
+  // top column is the one that says what decides the list.
+  const measuredColumns: MeasuredColumn[] = measured.flatMap((b) => [
+    {
+      key: b.mediaType,
+      heading: t(`settingsDiscovery.measured_${b.mediaType}`),
+      shares: b.realised,
+      flagsDrift: true,
+    },
+    ...(b.realisedAtTop && typeof b.topCount === 'number'
+      ? [
+          {
+            key: `${b.mediaType}-top`,
+            heading: t(`settingsDiscovery.measuredTop_${b.mediaType}`, { count: b.topCount }),
+            shares: b.realisedAtTop,
+            flagsDrift: false,
+          },
+        ]
+      : []),
+  ])
   const blendRows: { term: BlendTerm; label: string }[] = [
     { term: 'similarity', label: t('settingsDiscovery.similarityWeight') },
     { term: 'popularity', label: t('settingsDiscovery.popularityWeight') },
@@ -422,6 +462,10 @@ export function DiscoveryConfigSection() {
             silently corrected: correcting it was simulated on live data and
             bought no better matching, only a trade of new-and-obscure for
             old-and-popular -- which is an operator's preference, not a defect.
+            The top-of-list columns are where that is read: across the whole
+            pool popularity under-delivered while it decided every viewer's
+            top 20 (F-211). They are compared with each other, never with the
+            configured share (see MeasuredColumn.flagsDrift).
           */}
           {measured.length > 0 && (
             <Box id="discovery-weight-measured" sx={{ mt: 2.5 }}>
@@ -436,7 +480,7 @@ export function DiscoveryConfigSection() {
                 <Box
                   sx={{
                     display: 'grid',
-                    gridTemplateColumns: `minmax(9rem, 1.4fr) repeat(${measured.length + 1}, minmax(4.5rem, 1fr))`,
+                    gridTemplateColumns: `minmax(9rem, 1.4fr) repeat(${measuredColumns.length + 1}, minmax(4.5rem, 1fr))`,
                     columnGap: 2,
                     rowGap: 0.75,
                     minWidth: '22rem',
@@ -447,14 +491,14 @@ export function DiscoveryConfigSection() {
                   <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'right' }}>
                     {t('settingsDiscovery.measuredConfigured')}
                   </Typography>
-                  {measured.map((b) => (
+                  {measuredColumns.map((column) => (
                     <Typography
-                      key={`head-${b.mediaType}`}
+                      key={`head-${column.key}`}
                       variant="caption"
                       color="text.secondary"
                       sx={{ textAlign: 'right' }}
                     >
-                      {t(`settingsDiscovery.measured_${b.mediaType}`)}
+                      {column.heading}
                     </Typography>
                   ))}
 
@@ -467,19 +511,20 @@ export function DiscoveryConfigSection() {
                       >
                         {pct(configuredPct(term))}
                       </Typography>
-                      {measured.map((b) => {
+                      {measuredColumns.map((column) => {
                         const configuredShare = configuredPct(term)
-                        const realisedShare = b.realised?.[term]
+                        const realisedShare = column.shares?.[term]
                         // Flagged only when the gap is big enough to change a
                         // decision. Colouring every rounding difference would
                         // make the whole column look broken.
                         const drifted =
+                          column.flagsDrift &&
                           typeof configuredShare === 'number' &&
                           typeof realisedShare === 'number' &&
                           Math.abs(realisedShare - configuredShare) >= 5
                         return (
                           <Typography
-                            key={`${term}-${b.mediaType}`}
+                            key={`${term}-${column.key}`}
                             variant="body2"
                             color={drifted ? 'warning.main' : 'text.primary'}
                             sx={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}

@@ -192,9 +192,13 @@ export const DEFAULT_DISCOVERY_CONFIG: DiscoveryConfig = {
   targetDisplayCount: 50,
   minVoteCount: 50,
   minVoteAverage: 5.0,
-  similarityWeight: 0.5,
-  popularityWeight: 0.3,
-  recencyWeight: 0.2,
+  // Taste decides; popularity and recency only break ties (F-211). At the old
+  // 0.5/0.3/0.2 popularity varied more than taste among every viewer's top 20,
+  // so every viewer got the same films; the minimum vote count is popularity's
+  // real job here, as a gate.
+  similarityWeight: 0.6,
+  popularityWeight: 0.1,
+  recencyWeight: 0.1,
   traktPeriod: 'weekly',
   maxPoolCandidates: 3000,
   poolMaxAgeDays: 30,

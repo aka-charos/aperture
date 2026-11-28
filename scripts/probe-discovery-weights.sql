@@ -1,8 +1,9 @@
 -- What would correcting the discovery blend's realised spreads actually change?
 --
--- THE QUESTION. DiscoveryConfig declares four weights -- similarity 0.5,
--- popularity 0.3, recency 0.2 and a fixed source term of 0.1 -- and the admin
--- panel presents them as shares of the blend (45.5 / 27.3 / 18.2 / 9.1 at the
+-- THE QUESTION. DiscoveryConfig declares four weights -- when this was
+-- written similarity 0.5, popularity 0.3, recency 0.2 and a fixed source term
+-- of 0.1 (shipped as 0.6 / 0.1 / 0.1 since F-211) -- and the admin panel
+-- presents them as shares of the blend (45.5 / 27.3 / 18.2 / 9.1 at those
 -- defaults). F-058's argument is that a term's real influence is its weight
 -- share times the range it actually uses, and measured on this instance the
 -- four terms do NOT use comparable ranges:
@@ -55,15 +56,18 @@
 -- unchanged is what keeps the two rankings differing ONLY by the reweighting.
 -- ---------------------------------------------------------------------------
 
+-- A saved discovery_config holds only the fields an admin changed, so a weight
+-- it lacks is the shipped default: these fallbacks are DEFAULT_DISCOVERY_CONFIG
+-- (packages/core/src/discover/types.ts), pinned by discover/config.test.ts.
 CREATE TEMP VIEW sim AS
 WITH cfg AS (
   SELECT
     COALESCE((SELECT (value::jsonb->>'similarityWeight')::numeric
-                FROM system_settings WHERE key = 'discovery_config'), 0.5) AS ws,
+                FROM system_settings WHERE key = 'discovery_config'), 0.6) AS ws,
     COALESCE((SELECT (value::jsonb->>'popularityWeight')::numeric
-                FROM system_settings WHERE key = 'discovery_config'), 0.3) AS wp,
+                FROM system_settings WHERE key = 'discovery_config'), 0.1) AS wp,
     COALESCE((SELECT (value::jsonb->>'recencyWeight')::numeric
-                FROM system_settings WHERE key = 'discovery_config'), 0.2) AS wr,
+                FROM system_settings WHERE key = 'discovery_config'), 0.1) AS wr,
     0.1::numeric AS wsrc
 ),
 -- Newest run per viewer per media type. A viewer with several runs stored

@@ -26,6 +26,15 @@
  * F-054 made when the recommender's weight badge asserted a rule the
  * arithmetic did not impose.
  *
+ * 3. THE WHOLE POOL IS NOT WHERE THE LIST IS DECIDED (F-211). Measured over
+ *    every stored candidate, popularity under-delivered; among each viewer's
+ *    top 20 it varied about 1.8 times as much as taste, in 25 of 26 lists, and
+ *    that top is the list a viewer requests from. The same title then led
+ *    almost everyone's list. So the table also reports the shares among each
+ *    viewer's first `BLEND_TOP_COUNT` titles (`realisedAtTop`), the figure
+ *    that says what decides the list, as the recommender reads
+ *    `influenceAtTop` rather than its pool figure (F-059).
+ *
  * The shares are pure functions so they can be pinned without a database, and
  * the API sends DECIDED percentages rather than spreads, because the web bundle
  * never imports core and would otherwise need its own copy of the blend.
@@ -58,7 +67,25 @@ export interface BlendDiagnostics {
   configured: BlendTerms<number>
   /** Percentages, 0-100. Null when nothing has been scored yet. */
   realised: BlendTerms<number> | null
+  /** How many of each viewer's top titles `realisedAtTop` is measured over. */
+  topCount: number
+  /**
+   * Percentages, 0-100, among the first `topCount` titles of each viewer's
+   * stored ranking: what decided the order at the top. Measured before the
+   * viewer's own filters and the page's run-time exclusions (see
+   * `BLEND_SPREADS_SQL`). Null when nothing has been scored yet.
+   */
+  realisedAtTop: BlendTerms<number> | null
 }
+
+/**
+ * How deep into each viewer's ranked list the top-of-list shares look.
+ *
+ * Twenty is the first screen of the Discover page and the depth the evaluation
+ * measured (F-211). Deeper, the figure drifts back toward the whole-pool one,
+ * which is set by titles nobody scrolls to.
+ */
+export const BLEND_TOP_COUNT = 20
 
 /**
  * What the weights say, as percentages that sum to 100.
@@ -130,6 +157,120 @@ export function realisedBlendShares(
   }
 }
 
+/** One row of `BLEND_SPREADS_SQL`: a media type's averaged per-run spreads. */
+export interface BlendSpreadsRow {
+  media_type: MediaType
+  runs: string
+  candidates: string
+  sd_similarity: string | null
+  sd_popularity: string | null
+  sd_recency: string | null
+  sd_source: string | null
+  top_sd_similarity: string | null
+  top_sd_popularity: string | null
+  top_sd_recency: string | null
+  top_sd_source: string | null
+}
+
+/**
+ * The spreads of each term, per run (the newest stored run per viewer), then
+ * averaged per media type. `$1` is `BLEND_TOP_COUNT`.
+ *
+ * The `top_` columns are the same spreads among a run's first `$1` rows by
+ * stored rank, which is the scored order (storage numbers rows from the sorted
+ * list). That is the top of the run's RANKING, not exactly the screen a viewer
+ * sees: the Discover page also drops titles that entered the library or were
+ * requested since the run, and applies the viewer's own filters. It is the
+ * order the weights decided, which is what the measurement is for.
+ *
+ * `->> IS NOT NULL` rather than the jsonb `?` operator: same test, and it
+ * cannot be mistaken for a bind placeholder by anything downstream. Exported
+ * so the test can pin the filter and the placeholder it binds.
+ */
+export const BLEND_SPREADS_SQL = `WITH latest AS (
+         SELECT DISTINCT ON (user_id, media_type) run_id
+           FROM discovery_candidates
+          ORDER BY user_id, media_type, created_at DESC
+       ),
+       per_run AS (
+         SELECT dc.media_type,
+                dc.run_id,
+                count(*) AS n,
+                stddev_pop((dc.score_breakdown->>'similarity')::numeric) AS sd_similarity,
+                stddev_pop((dc.score_breakdown->>'popularity')::numeric) AS sd_popularity,
+                stddev_pop((dc.score_breakdown->>'recency')::numeric)    AS sd_recency,
+                stddev_pop((dc.score_breakdown->>'source')::numeric)     AS sd_source,
+                stddev_pop((dc.score_breakdown->>'similarity')::numeric) FILTER (WHERE dc.rank <= $1) AS top_sd_similarity,
+                stddev_pop((dc.score_breakdown->>'popularity')::numeric) FILTER (WHERE dc.rank <= $1) AS top_sd_popularity,
+                stddev_pop((dc.score_breakdown->>'recency')::numeric)    FILTER (WHERE dc.rank <= $1) AS top_sd_recency,
+                stddev_pop((dc.score_breakdown->>'source')::numeric)     FILTER (WHERE dc.rank <= $1) AS top_sd_source
+           FROM discovery_candidates dc
+           JOIN latest l ON l.run_id = dc.run_id
+          WHERE dc.score_breakdown->>'similarity' IS NOT NULL
+            AND dc.score_breakdown->>'popularity' IS NOT NULL
+            AND dc.score_breakdown->>'recency'    IS NOT NULL
+            AND dc.score_breakdown->>'source'     IS NOT NULL
+          GROUP BY dc.media_type, dc.run_id
+       )
+       SELECT media_type,
+              count(*)::text  AS runs,
+              sum(n)::text    AS candidates,
+              avg(sd_similarity)::text AS sd_similarity,
+              avg(sd_popularity)::text AS sd_popularity,
+              avg(sd_recency)::text    AS sd_recency,
+              avg(sd_source)::text     AS sd_source,
+              avg(top_sd_similarity)::text AS top_sd_similarity,
+              avg(top_sd_popularity)::text AS top_sd_popularity,
+              avg(top_sd_recency)::text    AS top_sd_recency,
+              avg(top_sd_source)::text     AS top_sd_source
+         FROM per_run
+        GROUP BY media_type`
+
+/**
+ * One set of averaged spreads from a row, by column prefix (`sd_` for the whole
+ * pool, `top_sd_` for the top of the list), or null when any is missing.
+ *
+ * Read by name, so the two sets cannot be mixed up by argument order. NUMERIC
+ * arrives as text and Number(null) is 0, not NaN -- so an absent sd must never
+ * be coerced into a real zero that would read as "this term does nothing".
+ */
+function spreadsFrom(row: BlendSpreadsRow, prefix: 'sd_' | 'top_sd_'): TermSpreads | null {
+  const read = (term: keyof TermSpreads) => {
+    const value = row[`${prefix}${term}`]
+    return value == null ? NaN : Number(value)
+  }
+  const spreads: TermSpreads = {
+    similarity: read('similarity'),
+    popularity: read('popularity'),
+    recency: read('recency'),
+    source: read('source'),
+  }
+  return Object.values(spreads).every((v) => Number.isFinite(v)) ? spreads : null
+}
+
+/**
+ * A media type's diagnostics from its `BLEND_SPREADS_SQL` row, or the empty
+ * entry when there is no row. Pure and exported so the null paths are pinned:
+ * a run with no ranked rows has no top-of-list figure, never an even split.
+ */
+export function blendDiagnosticsFromRow(
+  mediaType: MediaType,
+  row: BlendSpreadsRow | undefined,
+  config: DiscoveryConfig
+): BlendDiagnostics {
+  const spreads = row ? spreadsFrom(row, 'sd_') : null
+  const topSpreads = row ? spreadsFrom(row, 'top_sd_') : null
+  return {
+    mediaType,
+    runs: row ? Number(row.runs) : 0,
+    candidates: row ? Number(row.candidates) : 0,
+    configured: configuredBlendShares(config),
+    realised: spreads ? realisedBlendShares(spreads, config) : null,
+    topCount: BLEND_TOP_COUNT,
+    realisedAtTop: topSpreads ? realisedBlendShares(topSpreads, config) : null,
+  }
+}
+
 /**
  * Measure the spreads from the newest stored run per viewer.
  *
@@ -145,94 +286,20 @@ export function realisedBlendShares(
 export async function getDiscoveryBlendDiagnostics(
   config: DiscoveryConfig
 ): Promise<BlendDiagnostics[]> {
-  const configured = configuredBlendShares(config)
-
+  let rows: BlendSpreadsRow[] = []
   try {
-    const result = await query<{
-      media_type: MediaType
-      runs: string
-      candidates: string
-      sd_similarity: string | null
-      sd_popularity: string | null
-      sd_recency: string | null
-      sd_source: string | null
-    }>(
-      // `->> IS NOT NULL` rather than the jsonb `?` operator: same test, and it
-      // cannot be mistaken for a bind placeholder by anything downstream.
-      `WITH latest AS (
-         SELECT DISTINCT ON (user_id, media_type) run_id
-           FROM discovery_candidates
-          ORDER BY user_id, media_type, created_at DESC
-       ),
-       per_run AS (
-         SELECT dc.media_type,
-                dc.run_id,
-                count(*) AS n,
-                stddev_pop((dc.score_breakdown->>'similarity')::numeric) AS sd_similarity,
-                stddev_pop((dc.score_breakdown->>'popularity')::numeric) AS sd_popularity,
-                stddev_pop((dc.score_breakdown->>'recency')::numeric)    AS sd_recency,
-                stddev_pop((dc.score_breakdown->>'source')::numeric)     AS sd_source
-           FROM discovery_candidates dc
-           JOIN latest l ON l.run_id = dc.run_id
-          WHERE dc.score_breakdown->>'similarity' IS NOT NULL
-            AND dc.score_breakdown->>'popularity' IS NOT NULL
-            AND dc.score_breakdown->>'recency'    IS NOT NULL
-            AND dc.score_breakdown->>'source'     IS NOT NULL
-          GROUP BY dc.media_type, dc.run_id
-       )
-       SELECT media_type,
-              count(*)::text  AS runs,
-              sum(n)::text    AS candidates,
-              avg(sd_similarity)::text AS sd_similarity,
-              avg(sd_popularity)::text AS sd_popularity,
-              avg(sd_recency)::text    AS sd_recency,
-              avg(sd_source)::text     AS sd_source
-         FROM per_run
-        GROUP BY media_type`
-    )
-
-    const byMediaType = new Map<MediaType, BlendDiagnostics>()
-    for (const row of result.rows) {
-      // NUMERIC arrives as text and Number(null) is 0, not NaN -- so an absent
-      // sd must map to undefined and be caught by the finite check, never
-      // coerced into a real zero that would read as "this term does nothing".
-      const spreads: TermSpreads = {
-        similarity: row.sd_similarity == null ? NaN : Number(row.sd_similarity),
-        popularity: row.sd_popularity == null ? NaN : Number(row.sd_popularity),
-        recency: row.sd_recency == null ? NaN : Number(row.sd_recency),
-        source: row.sd_source == null ? NaN : Number(row.sd_source),
-      }
-      const measurable = Object.values(spreads).every((v) => Number.isFinite(v))
-
-      byMediaType.set(row.media_type, {
-        mediaType: row.media_type,
-        runs: Number(row.runs),
-        candidates: Number(row.candidates),
-        configured,
-        realised: measurable ? realisedBlendShares(spreads, config) : null,
-      })
-    }
-
-    // Both media types always appear, so a panel does not have to decide
-    // whether a missing row means "no runs yet" or "the query failed".
-    return (['movie', 'series'] as MediaType[]).map(
-      (mediaType) =>
-        byMediaType.get(mediaType) ?? {
-          mediaType,
-          runs: 0,
-          candidates: 0,
-          configured,
-          realised: null,
-        }
-    )
+    rows = (await query<BlendSpreadsRow>(BLEND_SPREADS_SQL, [BLEND_TOP_COUNT])).rows
   } catch (err) {
     logger.warn({ err }, 'Could not measure the discovery blend')
-    return (['movie', 'series'] as MediaType[]).map((mediaType) => ({
-      mediaType,
-      runs: 0,
-      candidates: 0,
-      configured,
-      realised: null,
-    }))
   }
+
+  // Both media types always appear, so a panel does not have to decide
+  // whether a missing row means "no runs yet" or "the query failed".
+  return (['movie', 'series'] as MediaType[]).map((mediaType) =>
+    blendDiagnosticsFromRow(
+      mediaType,
+      rows.find((row) => row.media_type === mediaType),
+      config
+    )
+  )
 }

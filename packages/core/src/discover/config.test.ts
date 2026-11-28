@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sanitizeDiscoveryConfig, DISCOVERY_CONFIG_BOUNDS } from './config.js'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import {
+  sanitizeDiscoveryConfig,
+  discoveryConfigOverrides,
+  DISCOVERY_CONFIG_BOUNDS,
+} from './config.js'
 import { DEFAULT_DISCOVERY_CONFIG } from './types.js'
 
 test('an empty blob returns the shipped defaults', () => {
@@ -87,3 +93,48 @@ test('sanitising is idempotent', () => {
   const once = sanitizeDiscoveryConfig({ maxCandidatesPerSource: 999, minVoteAverage: 20 })
   assert.deepEqual(sanitizeDiscoveryConfig(once), once)
 })
+
+test('only what differs from the defaults is stored, and reading it back restores the rest', () => {
+  // F-211: the whole config used to be stored, so a later change to a default
+  // never reached an instance that had saved the page once.
+  const saved = sanitizeDiscoveryConfig({ ...DEFAULT_DISCOVERY_CONFIG, traktPeriod: 'yearly' })
+  const stored = discoveryConfigOverrides(saved)
+  assert.deepEqual(stored, { traktPeriod: 'yearly' })
+  assert.deepEqual(sanitizeDiscoveryConfig(stored), saved)
+})
+
+test('a weight left at its default follows the default, a moved one stays', () => {
+  const stored = discoveryConfigOverrides(
+    sanitizeDiscoveryConfig({ ...DEFAULT_DISCOVERY_CONFIG, popularityWeight: 0.4 })
+  )
+  assert.deepEqual(Object.keys(stored), ['popularityWeight'])
+  assert.equal(stored.popularityWeight, 0.4)
+  assert.equal('similarityWeight' in stored, false)
+  assert.equal('recencyWeight' in stored, false)
+})
+
+test('the defaults store nothing at all', () => {
+  assert.deepEqual(discoveryConfigOverrides(DEFAULT_DISCOVERY_CONFIG), {})
+})
+
+test('the weights probe falls back to the shipped default weights', () => {
+  // scripts/probe-discovery-weights.sql rebuilds each run's blend from the
+  // saved weights, and a saved blob now omits a weight left at its default, so
+  // the script's fallbacks must be the defaults or its recovery is wrong.
+  const script = readFileSync(
+    fileURLToPath(new URL('../../../../scripts/probe-discovery-weights.sql', import.meta.url)),
+    'utf8'
+  )
+  for (const [field, alias] of [
+    ['similarityWeight', 'ws'],
+    ['popularityWeight', 'wp'],
+    ['recencyWeight', 'wr'],
+  ] as const) {
+    const match = script.match(
+      new RegExp(`'${field}'\\)::numeric\\s+FROM system_settings WHERE key = 'discovery_config'\\), ([0-9.]+)\\) AS ${alias}`)
+    )
+    assert.ok(match, `${field} fallback not found`)
+    assert.equal(Number(match![1]), DEFAULT_DISCOVERY_CONFIG[field], field)
+  }
+})
+

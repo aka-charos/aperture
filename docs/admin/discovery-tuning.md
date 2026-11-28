@@ -29,7 +29,11 @@ Admin console → **Recommendations** → **Discovery tuning** (`/admin/recommen
 
 ## Ranking Weights — and the Honesty Table
 
-Three sliders (**Taste match** 0.5, **Popularity** 0.3, **Recency** 0.2) with live % shares. Beneath them, **"What the weights actually do"** shows the *measured* share per term from real runs — because the configured split is not what lands: a fixed **source-quality term (10%)** has no slider, so the defaults actually blend to ≈45.5 / 27.3 / 18.2 / 9.1. Cells drift-flagged at ≥5 points. This is reported, not corrected — a measured correction was simulated and rejected.
+Three sliders (**Taste match** 0.6, **Popularity** 0.1, **Recency** 0.1) with live % shares. A fixed **source-quality term** (0.1) has no slider, so the defaults blend to ≈67 / 11 / 11 / 11. Taste is meant to decide; popularity and recency break ties, and **Minimum votes** is what keeps obscure titles out.
+
+Beneath them, **"What the weights actually do"** shows the *measured* share per term from real runs, for each media type over the whole pool and over the first 20 titles of each person's ranking (as the run stored it, before their own filters and before titles they have since requested or added drop out). Read the top columns: the order of the list is decided there. Across the whole pool popularity looks weak, but at the old weights it varied more than taste among every person's top 20, so everyone was offered the same handful of new releases. Whole-pool cells are drift-flagged at ≥5 points from your setting; the top columns never are, because titles picked for a high score always show the heaviest weight below its setting, so compare them with each other. The figures are reported, not corrected.
+
+> **Saved weights stay as they are.** Saving the page keeps only the settings you changed, so a setting left at its default follows the shipped default when it changes. Settings saved before this version hold every value, including the old 0.5 / 0.3 / 0.2, until you move the sliders. Measured on one instance, popularity 0.4 made up about half of what ordered the top 20, and the same new films led almost every list.
 
 Changes apply on the next run (`generate-discovery-suggestions`, daily at 06:00); **Refresh** on the Discover page shows them sooner. Discover runs only for users with the **Discover** permission whose media-server account is active, and its taste match uses each user's taste profile, which `rebuild-taste-profiles` keeps current for them too.
 
