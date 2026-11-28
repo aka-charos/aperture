@@ -1153,6 +1153,9 @@
         "producer": "Παραγωγή",
         "writer": "Σενάριο",
         "creator": "Δημιουργία",
+        "cinematographer": "Φωτογραφία",
+        "composer": "Μουσική",
+        "editor": "Μοντάζ",
         "other": "Λοιποί συντελεστές"
       }
     }
@@ -3602,6 +3605,8 @@
       "basedOnSources_one": "Βασίζεται σε {{count}} πηγή",
       "basedOnSources_other": "Βασίζεται σε {{count}} πηγές",
       "readAll": "Όλα",
+      "peopleInSection": "Πρόσωπα σε αυτή την ενότητα",
+      "peopleInAnalysis": "Πρόσωπα σε αυτή την ανάλυση",
       "viewSources": "Προβολή",
       "hideSources": "Απόκρυψη",
       "sectionOf": "{{current}} από {{total}}",

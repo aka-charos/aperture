@@ -1,12 +1,13 @@
 # Person Pages
 
-Person pages cover anyone in your library's credits — actors, directors, writers, creators — with their work from your library, plus everything else they've done that you can request.
+Person pages cover anyone in your library's credits — actors, directors, writers, creators, cinematographers, composers, editors — with their work from your library, plus everything else they've done that you can request.
 
 ## Accessing Person Pages
 
 1. **Click a name** — anywhere on a movie or series detail page: cast lists, director, writers, creator, cinematography, music, editing
-2. **Watch Stats** — the Most Watched Actors / Directors breakdowns have a **Full filmography** link per person
-3. **Direct URL** — `/person/Person%20Name`
+2. **A name in a film analysis** — the people an analysis names are links (see [Title Analysis](title-analysis.md#people-in-the-analysis))
+3. **Watch Stats** — the Most Watched Actors / Directors breakdowns have a **Full filmography** link per person
+4. **Direct URL** — `/person/Person%20Name`
 
 ---
 
@@ -24,9 +25,9 @@ Header chips summarize the person's footprint in your library: **"12 as Actor"**
 
 ### Filmography From Your Library
 
-Everything of theirs your library holds, in poster carousels **grouped by media type and role** — the same grouping as the TMDb section below: *Movies · Acting*, *Movies · Director*, *TV Series · Creator*, and so on. A title they both acted in and directed appears in both rows.
+Everything of theirs your library holds, in poster carousels **grouped by media type and role** — the same grouping as the TMDb section below: *Movies · Acting*, *Movies · Director*, *TV Series · Creator*, and so on. A title they both acted in and directed appears in both rows. A film's camera, music and editing credits have rows of their own: *Movies · Cinematography*, *Movies · Music*, *Movies · Editing*.
 
-Roles come from your media server's credits (cast, directors, writers) plus a show's creators, and TMDb adds the rest — producing and other crew — for titles it can match. A title in your library that TMDb credits the person on also appears when your media server's cast list leaves them out, as it can for someone billed far down. Cards carry the standard overlays:
+Roles come from your media server's credits (cast, directors, writers), a show's creators, and a film's cinematographer, composer and editor (filled in from TMDb when your library is enriched), and TMDb adds the rest — producing and other crew — for titles it can match. A title in your library that TMDb credits the person on also appears when your media server's cast list leaves them out, as it can for someone billed far down. Cards carry the standard overlays:
 
 - Watched tick, or an **episode-progress badge** (8/24) for series
 - Your **star rating**, hover-rateable

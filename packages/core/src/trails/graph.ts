@@ -228,6 +228,23 @@ export function createView(index: TrailIndex, allowedTitles: Iterable<number> | 
   return { index, allowed, titleCount, count, links }
 }
 
+/**
+ * The person the index knows by this name, spelled as the index spells it,
+ * when at least one of their titles is in the view; null otherwise. The name
+ * is folded as every index key is (`normalizeName`: case and spacing, never
+ * accents). Only people two titles share are in the index at all, which is
+ * also what keeps a one-off junk credit (a place written as a cast member)
+ * out. Read by the analysis panel's people links (core
+ * analysis/personLinksLoad.ts).
+ */
+export function personInView(view: TrailView, name: string): string | null {
+  const key = entityKey('person', name)
+  if (!key) return null
+  const entity = view.index.byKey.get(key)
+  if (entity === undefined) return null
+  return view.count(entity) > 0 ? view.index.entities[entity].name : null
+}
+
 // ---------------------------------------------------------------------------
 // What two titles share
 // ---------------------------------------------------------------------------

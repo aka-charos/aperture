@@ -23,6 +23,8 @@ import {
   type TrailIndex,
   type TrailView,
 } from './graph.js'
+
+export { personInView } from './graph.js'
 import { movieSource, seriesSource, type MovieCreditRow, type SeriesCreditRow } from './sources.js'
 import { formatTitleRef, rolesOf, type EntityKind, type LinkRole, type TitleRef } from './rules.js'
 
@@ -179,6 +181,21 @@ export async function viewFor(scope: LibraryScope, forceRebuild = false): Promis
     view.catch(() => current.views.delete(key))
   }
   return view
+}
+
+/**
+ * The viewer's view when an index has been built, without waiting for the
+ * first build: null while that runs (starting it if nothing has). For a reader
+ * that can do without the index rather than hold a page for it: the analysis
+ * panel's people links (core analysis/personLinksLoad.ts). Once built, a stale
+ * index still answers while it is rebuilt, exactly as `viewFor` answers.
+ */
+export async function viewIfBuilt(scope: LibraryScope): Promise<TrailView | null> {
+  if (!cache) {
+    if (!building) startBuild()
+    return null
+  }
+  return viewFor(scope)
 }
 
 /**

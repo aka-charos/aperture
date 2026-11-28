@@ -55,12 +55,14 @@ import {
   Chip,
   CircularProgress,
   Collapse,
+  Link,
   Paper,
   Tab,
   Tabs,
   Tooltip,
   Typography,
 } from '@mui/material'
+import { Link as RouterLink } from 'react-router-dom'
 import {
   ArrowForward as ArrowForwardIcon,
   AutoStories as AutoStoriesIcon,
@@ -71,8 +73,10 @@ import {
 import type { TFunction } from 'i18next'
 import { useAuth } from '../../../hooks/useAuth'
 import { pollOutcome } from '../analysisPoll'
+import { linkedParagraphs, type AnalysisPersonLink } from '../analysisLinks'
 import { describeProvenance, type AnalysisProvenance } from '../analysisProvenance'
 import { readMinutes, sectionHeading } from '../analysisText'
+import { personPath } from '../helpers'
 import type { MediaType } from '../types'
 
 interface AnalysisSource {
@@ -108,6 +112,18 @@ type AnalysisQuestionId =
 interface AnalysisSegment {
   text: string
   questions: AnalysisQuestionId[]
+  /**
+   * The people this section names, as ranges within `text`, each to its
+   * person page (core analysis/personLinks.ts decides them). Absent from an
+   * older server: the section draws as plain text.
+   */
+  links?: AnalysisPersonLink[]
+  /**
+   * The original section's people. Shown as a strip under a TRANSLATION,
+   * whose names are mostly rewritten in its own script and so cannot be
+   * linked where they stand.
+   */
+  people?: string[]
 }
 
 /**
@@ -656,6 +672,15 @@ export function TitleAnalysis({ mediaType, mediaId }: TitleAnalysisProps) {
                         text={segment.text}
                         questions={segment.questions}
                         reflow={reflow}
+                        links={segment.links}
+                        // Under a translation only: the original's names,
+                        // which the translated prose mostly no longer spells.
+                        people={showingTranslation ? segment.people : undefined}
+                        peopleHeadingKey={
+                          tabbed
+                            ? 'mediaDetail.analysis.peopleInSection'
+                            : 'mediaDetail.analysis.peopleInAnalysis'
+                        }
                         // A single tab already says what it is.
                         showHeading={activeTab === 'all'}
                       />
@@ -886,15 +911,73 @@ export function TitleAnalysis({ mediaType, mediaId }: TitleAnalysisProps) {
  * wherever the sentence did. Letting HTML collapse whitespace is what makes
  * paragraphs read as paragraphs; `toParagraphs` decides where the breaks go.
  */
-function AnalysisProse({ text, reflow }: { text: string; reflow: boolean }) {
+function AnalysisProse({
+  text,
+  reflow,
+  links,
+}: {
+  text: string
+  reflow: boolean
+  links?: AnalysisPersonLink[]
+}) {
+  // A re-flowed row moves the words the server's ranges point at, so it is
+  // drawn without links (analysisLinks.ts says why); every other row is cut on
+  // its blank lines, the same paragraphs `splitOnBlankLines` gives.
+  if (reflow || !links || links.length === 0) {
+    return (
+      <>
+        {(reflow ? toParagraphs(text) : splitOnBlankLines(text)).map((para, i) => (
+          <Typography key={i} variant="body2" sx={{ mb: 2, lineHeight: 1.75 }}>
+            {para}
+          </Typography>
+        ))}
+      </>
+    )
+  }
   return (
     <>
-      {(reflow ? toParagraphs(text) : splitOnBlankLines(text)).map((para, i) => (
+      {linkedParagraphs(text, links).map((runs, i) => (
         <Typography key={i} variant="body2" sx={{ mb: 2, lineHeight: 1.75 }}>
-          {para}
+          {runs.map((run, j) =>
+            run.person ? (
+              <Link key={j} component={RouterLink} to={personPath(run.person)} underline="hover">
+                {run.text}
+              </Link>
+            ) : (
+              run.text
+            )
+          )}
         </Typography>
       ))}
     </>
+  )
+}
+
+/**
+ * The people a section names, under a translation. One chip each, as the cast
+ * and crew chips draw names, in the order the original names them.
+ */
+function PeopleStrip({ people, headingKey }: { people: string[]; headingKey: string }) {
+  const { t } = useTranslation()
+  return (
+    <Box sx={{ mb: 2 }}>
+      <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.75 }}>
+        {t(headingKey)}
+      </Typography>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+        {people.map((name) => (
+          <Chip
+            key={name}
+            label={name}
+            size="small"
+            variant="outlined"
+            component={RouterLink}
+            to={personPath(name)}
+            clickable
+          />
+        ))}
+      </Box>
+    </Box>
   )
 }
 
@@ -918,11 +1001,17 @@ function AnalysisSection({
   text,
   questions,
   reflow,
+  links,
+  people,
+  peopleHeadingKey,
   showHeading = true,
 }: {
   text: string
   questions: AnalysisQuestionId[]
   reflow: boolean
+  links?: AnalysisPersonLink[]
+  people?: string[]
+  peopleHeadingKey: string
   showHeading?: boolean
 }) {
   const { t } = useTranslation()
@@ -940,7 +1029,8 @@ function AnalysisSection({
           {heading}
         </Typography>
       )}
-      <AnalysisProse text={text} reflow={reflow} />
+      <AnalysisProse text={text} reflow={reflow} links={links} />
+      {people && people.length > 0 && <PeopleStrip people={people} headingKey={peopleHeadingKey} />}
     </Box>
   )
 }

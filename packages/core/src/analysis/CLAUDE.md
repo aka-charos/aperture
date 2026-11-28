@@ -56,6 +56,11 @@ Order: general + curated search → `dropLowValueSources` → `cleanSources` (so
 - `toParagraphs` gets the WHOLE analysis; the caller decides `reflow` once. Consecutive identical labels merge; an unlabelled paragraph gets no heading.
 - Requiring named critics was rejected.
 
+## People links (`personLinks.ts` pure, `personLinksLoad.ts`)
+
+- The rule is in the root CLAUDE.md (the entry after this folder's pointer); evidence F-212. The stored prose never carries links or markup, and `buildAnalysisSegments` stays link-free: the assistant, newsletters, grounding and the translator read it. Links are added per read, by the route, for the viewer.
+- Matching rules are each pinned by a case in `personLinks.test.ts`; a new rule gets one, measured on the library first (precision is the bar: a wrong link is worse than none).
+
 ## Versions (`prompt.ts`, `promptEditions.ts`)
 
 - `ANALYSIS_PROMPT_VERSION` = current; `ANALYSIS_STALE_BELOW` = staleness floor (≤ current; both `titles.ts` SQL callers + `isAnalysisStale` bind it). Move the floor only when old prose is unusable (vocabulary, spoiler/accuracy, output contract), never for style/naming/length. Floor > current ⇒ the library rewrites itself forever. Declines no longer clear on a bump. The test pins literal numbers.

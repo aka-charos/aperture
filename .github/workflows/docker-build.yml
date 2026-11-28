@@ -89,6 +89,14 @@ jobs:
           pnpm --filter @aperture/core test:selection
           pnpm --filter @aperture/core test:taste-centroid
 
+      # Title analysis: the writer's output contract, source filters and the
+      # people an analysis links (F-212), plus the credits index those links
+      # read. Pure; needs no database, model or search service.
+      - name: Title analysis and credits index
+        run: |
+          pnpm --filter @aperture/core test:analysis
+          pnpm --filter @aperture/core test:trails
+
   docker-amd64:
     name: Build Docker Image (amd64)
     needs: [detect-changes, validate]

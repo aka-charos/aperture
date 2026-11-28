@@ -25,6 +25,17 @@ When a title has an analysis, the section **opens by default** on its first sect
 - A status chip in the header showing how well the analysis is grounded: **Available**, **Partial** (reviews only) or **Sparse sources**.
 - A **Based on N sources** line at the bottom; **View** lists the sites the analysis was written from, and each one with a link opens in a new tab.
 
+### People in the analysis
+
+The people an analysis names are **links to their [person pages](person-pages.md)**, the first time each is named in a section, the way an encyclopedia links. Two kinds of name link:
+
+- **The title's own cast and crew**, by full name or by surname alone ("Tovoli lit the night scenes"), since an analysis names makers by their choices.
+- **Anyone else in your library's credits**, by full name only: the director of an earlier film it draws on, a composer it is compared to. A name links only when you can open at least one of their titles.
+
+A name that could mean two people stays plain text rather than link to the wrong one: a surname two of the title's credits share, a surname that is also a character's name, or a name that runs into someone else's ("Herbert Zimmermann" when only a Verena Zimmermann is credited). Films and series the analysis mentions are not linked yet.
+
+In a **machine-translated** analysis most names are written in the translation's own alphabet, so they can't be linked where they stand. Under each section a **People in this section** row lists the people the original names there, each a link; **Show original** shows the links in the text.
+
 ### Spoiler stance
 
 The analysis is written to answer **pre-viewing questions** — how it was made, what it tries to do, where it sits — rather than what happens in it, and only one section shows at a time. No disclaimer is perfect, so treat any critical essay as one that may brush against the ending.

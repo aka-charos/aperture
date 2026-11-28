@@ -48,6 +48,25 @@ describe('groupLibraryCredits', () => {
     assert.deepEqual(keys(groups), ['movie:writer=m1', 'movie:other=m2'])
   })
 
+  it("groups a film's cinematographer, composer and editor after the shared roles", () => {
+    const groups = groupLibraryCredits(
+      [
+        { id: 'm1', tmdbId: '1', credits: ['cinematographer'] },
+        { id: 'm2', credits: ['composer', 'editor'] },
+        { id: 'm3', credits: ['director'] },
+      ],
+      [],
+      // TMDb files the same crew credit under "other"; a named role wins.
+      [{ tmdbId: 1, mediaType: 'movie', roleKind: 'other' }]
+    )
+    assert.deepEqual(keys(groups), [
+      'movie:director=m3',
+      'movie:cinematographer=m1',
+      'movie:composer=m2',
+      'movie:editor=m2',
+    ])
+  })
+
   it('never drops a title: no known role reads as other crew', () => {
     const groups = groupLibraryCredits([{ id: 'm1' }, { id: 'm2', credits: ['bogus'] }], [], [])
     assert.deepEqual(keys(groups), ['movie:other=m1,m2'])

@@ -2790,3 +2790,32 @@ The weight is the defect, not the scale. The evaluation proposed the recommender
 
 **Saved settings.** `discovery_config` stored every field, so the first save froze every default and a retuned one reached only an instance that never saved. `setDiscoveryConfig` now stores only the fields that differ from the defaults (`discoveryConfigOverrides`, pinned in `config.test.ts`), so an untouched field follows the default, as the recommender's custom-weights card does (F-059). A blob saved before keeps every field until the next save, and this instance's 0.4 / 0.2 differ from the new defaults, so they stay: lowering them is the operator's call on the Discovery tuning page; the next `generate-discovery-suggestions` run (or **Refresh** on the Discover page) re-ranks from the cached candidate embeddings. Not measured on a new run yet: read the top columns after one.
 
+## F-212
+
+**An analysis's people became links to their person pages; its films did not.** Measured 2026-11-28 over every stored analysis (2,730 films, 4 shows; 22% of the library's films have one) against the library's credits (12,688 films, 995 shows) and the 1,547 Greek translations: first a prototype linker in node over a database export, then the shipped `analysis/personLinks.ts` over the same export.
+
+**What plain matching against the library gives, by kind of mention:**
+
+| Mention | Found | Verdict |
+|---|---|---|
+| The title's own credits, full name | in 99.2% of analyses, about 5 distinct people each | linked |
+| The title's own credits, bare surname | 48 of 50 sampled right | linked; the prompt's naming rule ("Tovoli lit") is why surnames outnumber full names (12,421 to 11,549) |
+| Other library people, full name | 3,187 mentions in 59% of analyses; "New York" credited as an actor (362) and "Roger Ebert" (167), each on one title | linked through the credits index, whose two-title floor drops both |
+| A maker's bare surname outside the title's credits | about half noise: "German" → Aleksey German 687 times, "Polish" 167, "Berlin" 148, plus character names | not linked |
+| Library titles, one word | 12,410 matches, nearly all words ("It" 2,797, "What" 991, "Hollywood", "Paris") | not linked |
+| Library titles, several words | 47 of 60 right; 4,441 matches name two or more library titles; a year given 118 times | not linked |
+
+The title misses are the expensive kind: the wrong film ("Haggis's Crash" → Cronenberg's *Crash*, Pudovkin's *Mother* → Bong's), part of a longer title the library lacks ("The Killing of Two Lovers" → *The Killing*, "Stranger by the Lake" → *Stranger*: a list of library titles cannot know where a title ends), not a film (*The Guardian*, Chekhov's *The Wife*). Of 3,102 "Maker's Title" runs, 587 named a library title by that maker and 477 a library title by someone else. Titles wait for a model pass that names each work's kind, year and maker before it is resolved.
+
+**Rules found by reading samples, each pinned in `personLinks.test.ts`.** Name words separated by one space only (the prototype matched "Yimou Zhang" across "Zhang Yimou, Zhang Hanyu"). A two-word credit also matches reversed (+322 links: credits store "Yimou Zhang", texts write "Zhang Yimou"). The title's own credits compare without accents, case or a middle initial (+~460: "Rafal / Rafał", "Yōzō / Yôzô", "Paul T. Scheuring"); "ł" and its kind need their own fold, since NFD leaves them whole. A bare surname glued to a capitalised word on either side is someone else's name (463 wrong links removed: "Herbert Zimmermann", "Hong Kong", "Jackie Chan" where Tai-lee Chan is credited); before a full name only the word in front counts, and not when it opens the sentence or is a job: the first version dropped "Director Yuen Woo-ping" and "From Ridley Scott's" (8 drops left, 7 right). A surname that is also a character's name: the first rule (drop it) lost Mesrine, Heyerdahl and Claire Denis; it now drops only when the person is never named in full and is not the character themselves (79 drops, nearly all characters such as Torrente and Captain Vidal).
+
+**Result** (shipped module, every analysis): median 6 distinct people linked (p10 3, p90 9), 12 analyses with none; 60 random links all right, 79 of 80 in an earlier sample. The known miss: a surname two people share when only one is credited and the text never joins it to a first name ("Nezval", the novelist, with an actor Nezval in the cast). Missed, not wrong: transliterations (Sergei / Sergey), nicknames (Álex / Alejandro), three-part reversed names. Every analysis and translation in 8.6 s, the slowest 22 ms; the first build tried every credit at every word and folded accents each time, over a hundred times slower.
+
+**Translations.** 17% of linked full names and 26% of title mentions survive verbatim in the Greek text: the translator writes names in Greek letters ("Γκάρεθ Έντουαρντς") and translates titles (*The Godfather* → «Νονό»), so 270 of 1,547 translations carry any inline link. Under a translation the panel lists the original section's people as chips.
+
+**The person page was empty for crew.** Its name match read cast, directors, writers and show creators, never a film's cinematographers, composers or editors, and TMDb's credits are used only after a name match (F-198), so 12,063 people credited only that way (Hans Zimmer: 94 films as composer) had pages with no titles, and the title page's crew chips already linked to them. The query now reads those columns and the page groups them as Cinematography, Music and Editing.
+
+**Scope.** Neither analysis route checked the viewer's scope, so any title's analysis could be read or generated by id; both now answer an out-of-scope title like a missing one (`titleInScope`).
+
+**Rejected:** a stored links table and a backfill job (a read costs one primary-key query and in-memory lookups, and stays current with the library and the viewer's scope; storage arrives with the model pass, whose output must be kept); markup inside the stored prose (every other reader of `title_analysis` would see it); positions that survive the panel's sentence re-flow (no stored row needs it today, 0 of 2,734, so such a row draws without links).
+

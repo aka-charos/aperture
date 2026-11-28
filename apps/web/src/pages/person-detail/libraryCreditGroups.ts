@@ -9,18 +9,35 @@
  * credits for the same title matched by TMDb id, which add producer and other
  * crew roles the media server does not record. A title credited twice (acted
  * in and directed) appears in both groups, as it does in the TMDb section.
+ *
+ * A film's cinematographer, composer and editor come only from the library's
+ * own columns (TMDb's combined credits file that crew under "other"), so those
+ * groups exist here and not in the TMDb section; they sit after the named
+ * roles both sections share.
  */
 
-export type CreditRole = 'actor' | 'director' | 'producer' | 'writer' | 'creator' | 'other'
+export type CreditRole =
+  | 'actor'
+  | 'director'
+  | 'producer'
+  | 'writer'
+  | 'creator'
+  | 'cinematographer'
+  | 'composer'
+  | 'editor'
+  | 'other'
 export type CreditMedia = 'movie' | 'tv'
 
-/** The order the TMDb section draws its groups in, kept identical. */
+/** The order the TMDb section draws its groups in, plus the library-only crew before "other". */
 export const CREDIT_GROUP_ORDER: readonly `${CreditMedia}:${CreditRole}`[] = [
   'movie:actor',
   'movie:director',
   'movie:producer',
   'movie:writer',
   'movie:creator',
+  'movie:cinematographer',
+  'movie:composer',
+  'movie:editor',
   'movie:other',
   'tv:actor',
   'tv:director',
@@ -30,7 +47,17 @@ export const CREDIT_GROUP_ORDER: readonly `${CreditMedia}:${CreditRole}`[] = [
   'tv:other',
 ]
 
-const ROLES: ReadonlySet<string> = new Set<CreditRole>(['actor', 'director', 'producer', 'writer', 'creator', 'other'])
+const ROLES: ReadonlySet<string> = new Set<CreditRole>([
+  'actor',
+  'director',
+  'producer',
+  'writer',
+  'creator',
+  'cinematographer',
+  'composer',
+  'editor',
+  'other',
+])
 
 export interface LibraryCreditItem {
   id: string

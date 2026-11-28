@@ -21,6 +21,7 @@ import {
   createView,
   describeIndex,
   pickWellConnected,
+  personInView,
   sharedLinks,
   linkedThreadCount,
   type TrailIndex,
@@ -175,6 +176,22 @@ test('the scope decides both what a title links to and how rare a link is', () =
   )
   // L.A. Confidential is out of scope, so Heat's studio reaches only itself and links nothing.
   assert.equal(view.links(entityNamed(index, 'Warner Bros.')), false)
+})
+
+test('a person is found by name, folded but with accents kept, only while a title of theirs is in scope', () => {
+  const { index, at, heat, insider, dahlia, lonely } = library()
+  const everything = createView(index, null)
+  assert.equal(personInView(everything, 'dante spinotti'), 'Dante Spinotti')
+  assert.equal(personInView(everything, 'Dante  Spinotti'), 'Dante Spinotti')
+  assert.equal(personInView(everything, 'Dänte Spinotti'), null)
+  // One title only: never indexed, so a one-off credit links nothing.
+  assert.equal(personInView(everything, 'Nobody Else'), null)
+  // A studio or franchise of the same name is not a person.
+  assert.equal(personInView(everything, 'Warner Bros.'), null)
+  // Michael Mann's titles are all out of this scope.
+  const narrow = createView(index, [dahlia, lonely].map(at))
+  assert.equal(personInView(narrow, 'Michael Mann'), null)
+  assert.equal(personInView(createView(index, [heat, insider].map(at)), 'Michael Mann'), 'Michael Mann')
 })
 
 test('a category carried by too many titles links nothing', () => {

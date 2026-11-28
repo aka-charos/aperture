@@ -11,9 +11,22 @@
 
 import type { TmdbCreditMedia, TmdbTitleCredit } from '@aperture/core'
 
-/** How the person is credited on a title, as the page groups it. */
-export type PersonCreditKind = 'actor' | 'director' | 'producer' | 'writer' | 'creator'
+/**
+ * How the person is credited on a title, as the page groups it. The three crew
+ * kinds come only from the library's own columns (films, from TMDb
+ * enrichment); TMDb's combined credits file that crew under "other".
+ */
+export type PersonCreditKind =
+  | 'actor'
+  | 'director'
+  | 'producer'
+  | 'writer'
+  | 'creator'
+  | 'cinematographer'
+  | 'composer'
+  | 'editor'
 
+/** The kinds a TMDb credit may contribute (core `CreditsRoleKind`, less "other"). */
 const KINDS: ReadonlySet<string> = new Set<PersonCreditKind>(['actor', 'director', 'producer', 'writer', 'creator'])
 
 export interface ContentItem {
@@ -45,6 +58,10 @@ export interface PersonCreditRow {
   is_director: boolean
   is_writer: boolean
   is_creator: boolean
+  /** Films only; the route selects false for shows. */
+  is_cinematographer?: boolean
+  is_composer?: boolean
+  is_editor?: boolean
   role: string | null
 }
 
@@ -60,6 +77,9 @@ export function personCreditItem(row: PersonCreditRow, tmdbCredit?: TmdbTitleCre
   if (row.is_director) kinds.add('director')
   if (row.is_writer) kinds.add('writer')
   if (row.is_creator) kinds.add('creator')
+  if (row.is_cinematographer === true) kinds.add('cinematographer')
+  if (row.is_composer === true) kinds.add('composer')
+  if (row.is_editor === true) kinds.add('editor')
   for (const role of tmdbCredit?.roles ?? []) {
     if (KINDS.has(role)) kinds.add(role as PersonCreditKind)
   }

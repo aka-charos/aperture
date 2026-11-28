@@ -232,7 +232,12 @@ const discoverRoutes: FastifyPluginAsync = async (fastify) => {
       // medium and role, the way its "Not in your library" section groups TMDb's.
       // The media server records cast, directors and writers; a show's creators
       // come from TMDb in their own column (series.directors is empty for nearly
-      // every show — see CLAUDE.md, creators rule).
+      // every show — see CLAUDE.md, creators rule). A film's cinematographers,
+      // composers and editors come from TMDb enrichment: they are searched too,
+      // or a person credited only that way (the title page links every crew
+      // chip here, and so do analyses) gets a page with no titles at all, since
+      // TMDb's own credits are trusted only after a name match (core
+      // discover/personTmdbCredits.ts). Shows carry no such columns.
       const creditColumns = (alias: 'm' | 's') => `
           ${alias}.id,
           ${alias}.tmdb_id::text AS tmdb_id,
@@ -252,9 +257,15 @@ const discoverRoutes: FastifyPluginAsync = async (fastify) => {
             // those are its creators; it is read as Creator, with TMDb's.
             alias === 's'
               ? `false AS is_director,
-          ($1 = ANY(COALESCE(s.directors, '{}')) OR $1 = ANY(COALESCE(s.tmdb_creators, '{}'))) AS is_creator,`
+          ($1 = ANY(COALESCE(s.directors, '{}')) OR $1 = ANY(COALESCE(s.tmdb_creators, '{}'))) AS is_creator,
+          false AS is_cinematographer,
+          false AS is_composer,
+          false AS is_editor,`
               : `$1 = ANY(COALESCE(m.directors, '{}')) AS is_director,
-          false AS is_creator,`
+          false AS is_creator,
+          $1 = ANY(COALESCE(m.cinematographers, '{}')) AS is_cinematographer,
+          $1 = ANY(COALESCE(m.composers, '{}')) AS is_composer,
+          $1 = ANY(COALESCE(m.editors, '{}')) AS is_editor,`
           }
           $1 = ANY(COALESCE(${alias}.writers, '{}')) AS is_writer,
           (
@@ -266,7 +277,13 @@ const discoverRoutes: FastifyPluginAsync = async (fastify) => {
           EXISTS(SELECT 1 FROM jsonb_array_elements(${alias}.actors) AS a WHERE a->>'name' ILIKE $1)
           OR $1 = ANY(${alias}.directors)
           OR $1 = ANY(COALESCE(${alias}.writers, '{}'))
-          ${alias === 's' ? `OR $1 = ANY(COALESCE(s.tmdb_creators, '{}'))` : ''}
+          ${
+            alias === 's'
+              ? `OR $1 = ANY(COALESCE(s.tmdb_creators, '{}'))`
+              : `OR $1 = ANY(COALESCE(m.cinematographers, '{}'))
+          OR $1 = ANY(COALESCE(m.composers, '{}'))
+          OR $1 = ANY(COALESCE(m.editors, '{}'))`
+          }
         )`
 
       const [movieResults, seriesResults, tmdbProfile, personDetails] = await Promise.all([

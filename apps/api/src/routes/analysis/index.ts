@@ -13,8 +13,9 @@
  *    opted-in wait; on page load it is a broken-looking page.
  */
 
-import type { FastifyPluginAsync } from 'fastify'
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify'
 import { requireAuth } from '../../plugins/auth.js'
+import { titleInScope, viewerScope } from '../../lib/viewerScope.js'
 import { analysisProvenance } from './provenance.js'
 import {
   analyseTitle,
@@ -23,6 +24,7 @@ import {
   loadAnalysisSubject,
   buildAnalysisSegments,
   createChildLogger,
+  linkAnalysisSegments,
   resolveLocalizedAnalysis,
   describeAiError,
   type StoredAnalysis,
@@ -75,6 +77,49 @@ const logger = createChildLogger('analysis-routes')
 
 function parseMediaType(raw: string): 'movie' | 'series' | null {
   return raw === 'movie' || raw === 'series' ? raw : null
+}
+
+/**
+ * Whether this viewer may open the title at all. An analysis is about the
+ * work, but a title outside the viewer's libraries answers like a missing one
+ * everywhere else (lib/viewerScope.ts), so it does here too: nothing stored,
+ * nothing to generate.
+ */
+function analysedTitleInScope(request: FastifyRequest, mediaType: 'movie' | 'series', id: string) {
+  return titleInScope(request, mediaType === 'movie' ? 'movies' : 'series', id)
+}
+
+type AnalysisPayload = ReturnType<typeof analysisPayload>
+type LocalizedAnalysis = NonNullable<Awaited<ReturnType<typeof resolveLocalizedAnalysis>>>
+
+/**
+ * The people each section names, linked for this viewer (core
+ * analysis/personLinks.ts): ranges within each section's text, and under a
+ * translation the original's names for the strip. Never fails the read — the
+ * loader returns the sections unlinked on any error.
+ */
+async function withPeopleLinks(
+  request: FastifyRequest,
+  mediaType: 'movie' | 'series',
+  id: string,
+  payload: AnalysisPayload,
+  translation: LocalizedAnalysis | null
+) {
+  if (payload.paragraphs.length === 0) {
+    return { ...payload, translation: translation ?? undefined }
+  }
+  const linked = await linkAnalysisSegments(
+    mediaType,
+    id,
+    await viewerScope(request),
+    payload.paragraphs,
+    translation?.paragraphs ?? null
+  )
+  return {
+    ...payload,
+    paragraphs: linked.original,
+    translation: translation ? { ...translation, paragraphs: linked.translation ?? translation.paragraphs } : undefined,
+  }
 }
 
 /**
@@ -236,6 +281,10 @@ const analysisRoutes: FastifyPluginAsync = async (fastify) => {
       const key = `${mediaType}:${request.params.id}`
 
       try {
+        if (!(await analysedTitleInScope(request, mediaType, request.params.id))) {
+          return reply.send({ attempted: false, analysis: null, generating: false })
+        }
+
         // READ BEFORE THE ROW, and the order is the whole race. Work in flight
         // stores its row and only then clears this flag, so reading the flag
         // first means a response can be stale-optimistic (generating, row
@@ -259,12 +308,14 @@ const analysisRoutes: FastifyPluginAsync = async (fastify) => {
           stored.analysis && request.user
             ? await resolveLocalizedAnalysis(mediaType, request.params.id, request.query.lang, request.user.id)
             : null
-        return reply.send({
-          ...analysisPayload(stored, false, admin),
-          translation: translation ?? undefined,
-          generating,
-          failure,
-        })
+        const payload = await withPeopleLinks(
+          request,
+          mediaType,
+          request.params.id,
+          analysisPayload(stored, false, admin),
+          translation
+        )
+        return reply.send({ ...payload, generating, failure })
       } catch (err) {
         logger.error({ err, mediaType, id: request.params.id }, 'Failed to read title analysis')
         return reply.status(500).send({ error: 'Failed to read analysis' })
@@ -325,6 +376,10 @@ const analysisRoutes: FastifyPluginAsync = async (fastify) => {
       const force = request.query.force === 'true' && admin
 
       try {
+        if (!(await analysedTitleInScope(request, mediaType, id))) {
+          return reply.status(404).send({ error: 'Title not found' })
+        }
+
         const stored = force ? null : await getStoredAnalysis(mediaType, id)
         // A stored decline counts as an answer: re-asking spends a request to
         // receive the same "there is nothing to say" every time. Bumping
@@ -336,7 +391,7 @@ const analysisRoutes: FastifyPluginAsync = async (fastify) => {
         // batch job queues stale rows behind every title never analysed at all.
         const existing = stored && !isAnalysisStale(stored.promptVersion) ? stored : null
         if (existing) {
-          return reply.send(analysisPayload(existing, false, admin))
+          return reply.send(await withPeopleLinks(request, mediaType, id, analysisPayload(existing, false, admin), null))
         }
 
         // Single-flight still holds, and a joiner is told to poll like anyone

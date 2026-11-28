@@ -70,6 +70,19 @@ describe('personCreditItem', () => {
   it('uses only the media server without a TMDb credit', () => {
     assert.deepEqual(personCreditItem(row({ is_actor: true, is_writer: true })).credits, ['actor', 'writer'])
   })
+
+  it("files a film's cinematographer, composer and editor under their own kinds", () => {
+    // A person credited only this way used to get a page with no titles.
+    assert.deepEqual(personCreditItem(row({ is_cinematographer: true })).credits, ['cinematographer'])
+    assert.deepEqual(
+      personCreditItem(row({ is_composer: true, is_editor: true }), credit({ roles: ['other'], character: null })).credits,
+      ['composer', 'editor']
+    )
+  })
+
+  it('reads an absent crew flag (a show row) as not credited that way', () => {
+    assert.deepEqual(personCreditItem(row({ is_creator: true })).credits, ['creator'])
+  })
 })
 
 describe('tmdbIdsThatAddTitles', () => {
