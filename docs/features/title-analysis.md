@@ -25,16 +25,19 @@ When a title has an analysis, the section **opens by default** on its first sect
 - A status chip in the header showing how well the analysis is grounded: **Available**, **Partial** (reviews only) or **Sparse sources**.
 - A **Based on N sources** line at the bottom; **View** lists the sites the analysis was written from, and each one with a link opens in a new tab.
 
-### People in the analysis
+### People and titles in the analysis
 
-The people an analysis names are **links to their [person pages](person-pages.md)**, the first time each is named in a section, the way an encyclopedia links. Two kinds of name link:
+The people, films and series an analysis names are **links**, the way an encyclopedia links:
 
-- **The title's own cast and crew**, by full name or by surname alone ("Tovoli lit the night scenes"), since an analysis names makers by their choices.
-- **Anyone else in your library's credits**, by full name only: the director of an earlier film it draws on, a composer it is compared to. A name links only when you can open at least one of their titles.
+- **People** open their [person page](person-pages.md), the first time each is named in a section. The title's own cast and crew link by full name or by surname alone ("Tovoli lit the night scenes"); anyone else in your library's credits links by full name, or by surname once the analysis has been read for the names it mentions (below). A name links only when you can open at least one of their titles.
+- **Films and series in your library** open in the title view, the first time the analysis names them.
+- **Films and series you don't have** are drawn with a dotted underline and open TMDb's details for them (poster, synopsis, cast). They link only when the title and its director (or a series' creator) both agree, so a namesake never opens the wrong film.
 
-A name that could mean two people stays plain text rather than link to the wrong one: a surname two of the title's credits share, a surname that is also a character's name, or a name that runs into someone else's ("Herbert Zimmermann" when only a Verena Zimmermann is credited). Films and series the analysis mentions are not linked yet.
+A name that could mean two people, or two films, stays plain text rather than link to the wrong one: a surname two of the title's credits share, a surname that is also a character's name, a name that runs into someone else's ("Herbert Zimmermann" when only a Verena Zimmermann is credited), a title written as part of a longer name (the flight in "United Airlines Flight 93" is not the film "Flight 93"), or a title made only of digits.
 
-In a **machine-translated** analysis most names are written in the translation's own alphabet, so they can't be linked where they stand. Under each section a **People in this section** row lists the people the original names there, each a link; **Show original** shows the links in the text.
+Films, series and surnames are found by reading each analysis once with your admin's text model; until an analysis has been read, only people link. Books, plays and other works it mentions stay plain text.
+
+In a **machine-translated** analysis most names are written in the translation's own alphabet and titles are translated, so they can't be linked where they stand. Under each section a **Named in this section** row lists the people and titles the original names there, each a link; **Show original** shows the links in the text.
 
 ### Spoiler stance
 

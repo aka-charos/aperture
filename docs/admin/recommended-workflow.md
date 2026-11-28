@@ -33,6 +33,7 @@ Jobs aren't chained, but these orderings are real constraints:
 | `refresh-recommendation-explanations` | Toggled explanations back on, or changed the text model — no re-scoring |
 | `rebuild-taste-profiles` | After embedding-model changes or large library imports |
 | `generate-title-analysis` | Batch-generate essays for the library (manual by default, schedulable) |
+| `link-analysis-mentions` | After a batch of analyses: read them for the films, series and people they name, so those link (manual by default, schedulable) |
 | `translate-title-synopses` / `translate-title-analyses` | Translate plots and analyses into the interface languages (manual by default, schedulable) |
 | `check-recommendation-explanations` | Check the written explanations with the [decision model](decision-model.md) |
 | `remove-legacy-libraries` | Once, when phasing out the legacy libraries |

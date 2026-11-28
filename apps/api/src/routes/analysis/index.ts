@@ -25,6 +25,7 @@ import {
   buildAnalysisSegments,
   createChildLogger,
   linkAnalysisSegments,
+  loadAnalysisMentions,
   loadAnalysisTitlePeople,
   resolveLocalizedAnalysis,
   describeAiError,
@@ -96,13 +97,16 @@ type AnalysisPayload = ReturnType<typeof analysisPayload>
 type LocalizedAnalysis = NonNullable<Awaited<ReturnType<typeof resolveLocalizedAnalysis>>>
 
 /**
- * The people each section names, linked for this viewer (core
- * analysis/personLinks.ts): ranges within each section's text, and under a
- * translation the original's names for the strip. Never fails the read — the
- * linker returns the sections unlinked on any error.
+ * The people and works each section names, linked for this viewer: people by
+ * rule (core analysis/personLinks.ts), works and surname-only people from the
+ * stored mentions the job read (analysis/mentionsLoad.ts, scope applied
+ * there). Ranges within each section's text, and under a translation the
+ * original's strip. Never fails the read — both readers return nothing on any
+ * error and the sections come back unlinked.
  */
 async function withPeopleLinks(
   request: FastifyRequest,
+  subject: { mediaType: 'movie' | 'series'; id: string },
   title: AnalysisTitlePeople,
   payload: AnalysisPayload,
   translation: LocalizedAnalysis | null
@@ -110,12 +114,9 @@ async function withPeopleLinks(
   if (payload.paragraphs.length === 0) {
     return { ...payload, translation: translation ?? undefined }
   }
-  const linked = linkAnalysisSegments(
-    await viewerScope(request),
-    title,
-    payload.paragraphs,
-    translation?.paragraphs ?? null
-  )
+  const scope = await viewerScope(request)
+  const mentions = await loadAnalysisMentions(subject.mediaType, subject.id, scope)
+  const linked = linkAnalysisSegments(scope, title, payload.paragraphs, translation?.paragraphs ?? null, mentions)
   return {
     ...payload,
     paragraphs: linked.original,
@@ -310,7 +311,13 @@ const analysisRoutes: FastifyPluginAsync = async (fastify) => {
           stored.analysis && request.user
             ? await resolveLocalizedAnalysis(mediaType, request.params.id, request.query.lang, request.user.id)
             : null
-        const payload = await withPeopleLinks(request, title, analysisPayload(stored, false, admin), translation)
+        const payload = await withPeopleLinks(
+          request,
+          { mediaType, id: request.params.id },
+          title,
+          analysisPayload(stored, false, admin),
+          translation
+        )
         return reply.send({ ...payload, generating, failure })
       } catch (err) {
         logger.error({ err, mediaType, id: request.params.id }, 'Failed to read title analysis')
@@ -386,7 +393,13 @@ const analysisRoutes: FastifyPluginAsync = async (fastify) => {
         // batch job queues stale rows behind every title never analysed at all.
         const existing = stored && !isAnalysisStale(stored.promptVersion) ? stored : null
         if (existing) {
-          return reply.send(await withPeopleLinks(request, title, analysisPayload(existing, false, admin), null))
+          return reply.send(await withPeopleLinks(
+              request,
+              { mediaType, id: request.params.id },
+              title,
+              analysisPayload(existing, false, admin),
+              null
+            ))
         }
 
         // Single-flight still holds, and a joiner is told to poll like anyone

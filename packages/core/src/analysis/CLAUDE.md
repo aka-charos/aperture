@@ -60,6 +60,7 @@ Order: general + curated search → `dropLowValueSources` → `cleanSources` (so
 
 - The rule is in the root CLAUDE.md (the entry after this folder's pointer); evidence F-212. The stored prose never carries links or markup, and `buildAnalysisSegments` stays link-free: the assistant, newsletters, grounding and the translator read it. Links are added per read, by the route, for the viewer.
 - Matching rules are each pinned by a case in `personLinks.test.ts`; a new rule gets one, measured on the library first (precision is the bar: a wrong link is worse than none).
+- Works and surname-only people come from the stored mentions (`mentionsJob.ts`, rule in the root CLAUDE.md, evidence F-213): the model only lists, code resolves. A change to extraction or resolution is replayed over stored answers (`resolveAnalysisMentions`) and read where the links LAND, not only what they point at.
 
 ## Versions (`prompt.ts`, `promptEditions.ts`)
 

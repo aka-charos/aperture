@@ -2,11 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   analysisPeople,
-  attachPeople,
   linkAnalysisPeople,
   linkSections,
   type PersonLinkContext,
 } from './personLinks.js'
+import { attachLinks } from './mentionLinks.js'
 
 /**
  * Each link as `surface -> person`, in order. `original` makes `text` a
@@ -283,15 +283,15 @@ test("a translation's sections carry the original's people in the same place, or
     ['Ο Mario Camerini τη σκηνοθέτησε.', 'Η Λία Φράνκα τραγουδά.'],
     context
   )
-  const aligned = attachPeople(original, [{ text: 'a' }, { text: 'b' }], linked)
+  const aligned = attachLinks(original, [{ text: 'a' }, { text: 'b' }], linked)
   assert.deepEqual(aligned.translation!.map((s) => s.people), [['Mario Camerini'], ['Lia Franca']])
-  assert.deepEqual(aligned.translation![0].links.map((l) => l.name), ['Mario Camerini'])
+  assert.deepEqual(aligned.translation![0].links.map((l) => (l.kind === 'person' ? l.name : l.kind)), ['Mario Camerini'])
   assert.deepEqual(aligned.translation![1].links, [])
 
-  const oneRun = attachPeople(original, [{ text: 'all of it' }], linkSections(original.map((s) => s.text), ['x'], context))
+  const oneRun = attachLinks(original, [{ text: 'all of it' }], linkSections(original.map((s) => s.text), ['x'], context))
   assert.deepEqual(oneRun.translation!.map((s) => s.people), [['Mario Camerini', 'Lia Franca']])
 
-  const none = attachPeople(original, null, linkSections(original.map((s) => s.text), null, context))
+  const none = attachLinks(original, null, linkSections(original.map((s) => s.text), null, context))
   assert.equal(none.translation, null)
   assert.deepEqual(none.original.map((s) => s.people), [['Mario Camerini'], ['Lia Franca']])
 })

@@ -1,0 +1,114 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  MAX_MENTIONS,
+  checkMentions,
+  extractionPrompt,
+  findSurface,
+  readExtraction,
+  type ExtractedMention,
+  type ExtractionSubject,
+} from './mentionExtraction.js'
+
+const film = (surface: string, more: Partial<ExtractedMention> = {}): ExtractedMention => ({
+  surface,
+  kind: 'film',
+  title: surface,
+  original: null,
+  year: null,
+  maker: null,
+  ...more,
+})
+
+const subject = (title: string, year: number | null, more: Partial<ExtractionSubject> = {}): ExtractionSubject => ({
+  mediaType: 'movie',
+  title,
+  originalTitle: null,
+  year,
+  makers: [],
+  ...more,
+})
+
+test('the prompt names the subject and its maker, and carries the text whole', () => {
+  const prompt = extractionPrompt(subject('Tabu', 2012, { makers: ['Miguel Gomes'] }), 'Gomes cites Murnau.')
+  assert.match(prompt, /the film "Tabu" \(2012\), directed by Miguel Gomes\./)
+  assert.match(prompt, /<<<\nGomes cites Murnau\.\n>>>/)
+  assert.match(prompt, /Leave out people it writes with their full name/)
+})
+
+test('an answer is read however it arrives, and made sane', () => {
+  const answer = [
+    { surface: ' Crash ', kind: 'film', title: 'Crash', original: '', year: '2004', maker: 'Paul Haggis' },
+    { surface: 'Murnau', kind: 'person', title: 'F. W. Murnau', year: 1922, maker: 'nobody' },
+    { surface: 'Ulysses', kind: 'novel', title: 'Ulysses' },
+    { surface: '   ' },
+    null,
+  ]
+  const fromList = readExtraction(answer)
+  assert.deepEqual(readExtraction({ mentions: answer }), fromList)
+  assert.deepEqual(fromList, [
+    { surface: 'Crash', kind: 'film', title: 'Crash', original: null, year: 2004, maker: 'Paul Haggis' },
+    { surface: 'Murnau', kind: 'person', title: 'F. W. Murnau', original: null, year: null, maker: null },
+    { surface: 'Ulysses', kind: 'other', title: 'Ulysses', original: null, year: null, maker: null },
+  ])
+  assert.deepEqual(readExtraction('not json'), [])
+  assert.deepEqual(readExtraction({ mentions: 'none' }), [])
+})
+
+test('a runaway list is cut at the ceiling', () => {
+  const many = Array.from({ length: MAX_MENTIONS + 20 }, (_, i) => ({ surface: `Film ${i}`, kind: 'film' }))
+  assert.equal(readExtraction({ mentions: many }).length, MAX_MENTIONS)
+})
+
+test('a surface is found as whole words, across line breaks, punctuation taken literally', () => {
+  const text = 'In Crashing, no. But Crash (2004)\nand Mad Max: Fury\nRoad do.'
+  assert.equal(findSurface(text, 'Crash'), text.indexOf('Crash ('))
+  assert.equal(findSurface(text, 'Mad Max: Fury Road'), text.indexOf('Mad Max'))
+  assert.equal(findSurface(text, 'Crash (2004)'), text.indexOf('Crash ('))
+  assert.equal(findSurface(text, 'Fury.Road'), -1)
+  assert.equal(findSurface('Amélie', 'Amé'), -1)
+  assert.equal(findSurface('anything', '  '), -1)
+})
+
+test('a mention not written in the text is dropped', () => {
+  const [checked] = checkMentions('Haggis wrote it.', subject('Crash', 2004), [film('Million Dollar Baby')])
+  assert.equal(checked.check, 'not-in-text')
+})
+
+test("the subject is not its own mention, but a namesake from another year is", () => {
+  const text = 'Gomes borrows from Tabu, and his Tabu answers it.'
+  const tabu = subject('Tabu', 2012)
+  const checks = (year: number | null) => checkMentions(text, tabu, [film('Tabu', { year })])[0].check
+  assert.equal(checks(1931), 'kept')
+  assert.equal(checks(2012), 'self')
+  assert.equal(checks(2011), 'self')
+  assert.equal(checks(null), 'self')
+  // The original title counts as the subject's name too.
+  const original = subject('Taboo', 2012, { originalTitle: 'Tabu' })
+  assert.equal(checkMentions(text, original, [film('Tabu', { year: 2012 })])[0].check, 'self')
+  // A person sharing the title is never the subject.
+  assert.equal(
+    checkMentions(text, tabu, [{ ...film('Tabu'), kind: 'person', title: 'Tabu Hashmi' }])[0].check,
+    'kept'
+  )
+})
+
+test('a title that is the tail of a longer name is dropped (the flight, not the film)', () => {
+  const text = 'The hijacking of United Airlines Flight 93 is told in real time.'
+  const [checked] = checkMentions(text, subject('United 93', 2006), [film('Flight 93', { year: 2006 })])
+  assert.equal(checked.check, 'runs-on')
+  const opening = 'Flight 93 came first, as a television film.'
+  assert.equal(checkMentions(opening, subject('United 93', 2006), [film('Flight 93')])[0].check, 'kept')
+})
+
+test('a surname first written inside the full name is still kept for its later use', () => {
+  const text = 'Sabrina Ferilli plays the mayor. Later Ferilli steals the film.'
+  const person = { ...film('Ferilli'), kind: 'person' as const, title: 'Sabrina Ferilli' }
+  assert.equal(checkMentions(text, subject('Omicidio all’Italiana', 2017), [person])[0].check, 'kept')
+})
+
+test('a title written both inside a longer name and on its own is kept', () => {
+  const text = 'The hijacking of United Airlines Flight 93 again. A TV dramatization called Flight 93 came first.'
+  const [checked] = checkMentions(text, subject('United 93', 2006), [film('Flight 93', { year: 2006 })])
+  assert.equal(checked.check, 'kept')
+})

@@ -62,7 +62,6 @@ export {
 export {
   linkAnalysisPeople,
   linkSections,
-  attachPeople,
   analysisPeople,
   type PersonLink,
   type PersonLinkContext,
@@ -76,6 +75,28 @@ export {
   type LinkedAnalysis,
   type LinkedAnalysisSegment,
 } from './personLinksLoad.js'
+
+// The works and people an analysis names, read once per analysis by a model
+// (mentionsJob.ts, job `link-analysis-mentions`), resolved by code
+// (workResolution.ts, pure) and laid as links per read (mentionLinks.ts, pure;
+// mentionsLoad.ts applies the viewer's scope). F-213.
+export {
+  attachLinks,
+  layMentionLinks,
+  type AnalysisLink,
+  type StripItem,
+  type VisibleMention,
+} from './mentionLinks.js'
+export { loadAnalysisMentions } from './mentionsLoad.js'
+export {
+  linkAnalysisMentions,
+  refreshStoredMentions,
+  DEFAULT_MAX_MENTION_TITLES_PER_RUN,
+  type MentionsJobOptions,
+  type MentionsJobResult,
+} from './mentionsJob.js'
+export { EXTRACTION_PROMPT_VERSION } from './mentionExtraction.js'
+export type { MentionTarget, ResolvedMention } from './workResolution.js'
 
 export {
   startComparison,

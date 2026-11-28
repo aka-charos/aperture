@@ -55,14 +55,12 @@ import {
   Chip,
   CircularProgress,
   Collapse,
-  Link,
   Paper,
   Tab,
   Tabs,
   Tooltip,
   Typography,
 } from '@mui/material'
-import { Link as RouterLink } from 'react-router-dom'
 import {
   ArrowForward as ArrowForwardIcon,
   AutoStories as AutoStoriesIcon,
@@ -73,10 +71,10 @@ import {
 import type { TFunction } from 'i18next'
 import { useAuth } from '../../../hooks/useAuth'
 import { pollOutcome } from '../analysisPoll'
-import { linkedParagraphs, type AnalysisPersonLink } from '../analysisLinks'
+import { linkedParagraphs, stripTargets, type AnalysisLink, type StripItem } from '../analysisLinks'
+import { AnalysisExternalHost, AnalysisStrip, AnalysisTargetLink } from './AnalysisLinks'
 import { describeProvenance, type AnalysisProvenance } from '../analysisProvenance'
 import { readMinutes, sectionHeading } from '../analysisText'
-import { personPath } from '../helpers'
 import type { MediaType } from '../types'
 
 interface AnalysisSource {
@@ -113,17 +111,17 @@ interface AnalysisSegment {
   text: string
   questions: AnalysisQuestionId[]
   /**
-   * The people this section names, as ranges within `text`, each to its
-   * person page (core analysis/personLinks.ts decides them). Absent from an
-   * older server: the section draws as plain text.
+   * What this section names, as ranges within `text`: people, library
+   * titles and titles the library lacks (core analysis/mentionLinks.ts decides
+   * them). Absent from an older server: the section draws as plain text.
    */
-  links?: AnalysisPersonLink[]
+  links?: AnalysisLink[]
   /**
-   * The original section's people. Shown as a strip under a TRANSLATION,
-   * whose names are mostly rewritten in its own script and so cannot be
-   * linked where they stand.
+   * What the original section names. Shown as a strip under a TRANSLATION,
+   * whose prose mostly respells names and translates titles, so they cannot
+   * be linked where they stand.
    */
-  people?: string[]
+  strip?: StripItem[]
 }
 
 /**
@@ -198,7 +196,16 @@ interface TitleAnalysisProps {
   mediaId: string
 }
 
-export function TitleAnalysis({ mediaType, mediaId }: TitleAnalysisProps) {
+/** The panel, inside the host of TMDb's dialog for the titles it names that the library lacks. */
+export function TitleAnalysis(props: TitleAnalysisProps) {
+  return (
+    <AnalysisExternalHost>
+      <TitleAnalysisPanel {...props} />
+    </AnalysisExternalHost>
+  )
+}
+
+function TitleAnalysisPanel({ mediaType, mediaId }: TitleAnalysisProps) {
   const { t, i18n } = useTranslation()
   const { user } = useAuth()
   // The language the page is displayed in rides along so the server can attach
@@ -673,16 +680,15 @@ export function TitleAnalysis({ mediaType, mediaId }: TitleAnalysisProps) {
                         questions={segment.questions}
                         reflow={reflow}
                         links={segment.links}
-                        // Under a translation only: the original's names,
+                        // Under a translation only: what the original names,
                         // which the translated prose mostly no longer spells.
-                        people={showingTranslation ? segment.people : undefined}
-                        // Each section lists its own people, so the heading
-                        // says "section" whenever there is more than one,
-                        // tabs or not.
-                        peopleHeadingKey={
+                        strip={showingTranslation ? segment.strip : undefined}
+                        // Each section lists its own, so the heading says
+                        // "section" whenever there is more than one, tabs or not.
+                        stripHeadingKey={
                           segments.length > 1
-                            ? 'mediaDetail.analysis.peopleInSection'
-                            : 'mediaDetail.analysis.peopleInAnalysis'
+                            ? 'mediaDetail.analysis.namedInSection'
+                            : 'mediaDetail.analysis.namedInAnalysis'
                         }
                         // A single tab already says what it is.
                         showHeading={activeTab === 'all'}
@@ -921,7 +927,7 @@ function AnalysisProse({
 }: {
   text: string
   reflow: boolean
-  links?: AnalysisPersonLink[]
+  links?: AnalysisLink[]
 }) {
   // A re-flowed row moves the words the server's ranges point at, so it is
   // drawn without links (analysisLinks.ts says why); every other row is cut on
@@ -942,10 +948,10 @@ function AnalysisProse({
       {linkedParagraphs(text, links).map((runs, i) => (
         <Typography key={i} variant="body2" sx={{ mb: 2, lineHeight: 1.75 }}>
           {runs.map((run, j) =>
-            run.person ? (
-              <Link key={j} component={RouterLink} to={personPath(run.person)} underline="hover">
+            run.target ? (
+              <AnalysisTargetLink key={j} target={run.target}>
                 {run.text}
-              </Link>
+              </AnalysisTargetLink>
             ) : (
               run.text
             )
@@ -953,34 +959,6 @@ function AnalysisProse({
         </Typography>
       ))}
     </>
-  )
-}
-
-/**
- * The people a section names, under a translation. One chip each, as the cast
- * and crew chips draw names, in the order the original names them.
- */
-function PeopleStrip({ people, headingKey }: { people: string[]; headingKey: string }) {
-  const { t } = useTranslation()
-  return (
-    <Box sx={{ mb: 2 }}>
-      <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.75 }}>
-        {t(headingKey)}
-      </Typography>
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-        {people.map((name) => (
-          <Chip
-            key={name}
-            label={name}
-            size="small"
-            variant="outlined"
-            component={RouterLink}
-            to={personPath(name)}
-            clickable
-          />
-        ))}
-      </Box>
-    </Box>
   )
 }
 
@@ -1005,20 +983,21 @@ function AnalysisSection({
   questions,
   reflow,
   links,
-  people,
-  peopleHeadingKey,
+  strip,
+  stripHeadingKey,
   showHeading = true,
 }: {
   text: string
   questions: AnalysisQuestionId[]
   reflow: boolean
-  links?: AnalysisPersonLink[]
-  people?: string[]
-  peopleHeadingKey: string
+  links?: AnalysisLink[]
+  strip?: StripItem[]
+  stripHeadingKey: string
   showHeading?: boolean
 }) {
   const { t } = useTranslation()
   const heading = sectionHeading(questions, (question) => questionLabel(t, question))
+  const named = stripTargets(strip)
 
   return (
     <Box sx={{ mb: 1 }}>
@@ -1033,7 +1012,7 @@ function AnalysisSection({
         </Typography>
       )}
       <AnalysisProse text={text} reflow={reflow} links={links} />
-      {people && people.length > 0 && <PeopleStrip people={people} headingKey={peopleHeadingKey} />}
+      {named.length > 0 && <AnalysisStrip items={named} headingKey={stripHeadingKey} />}
     </Box>
   )
 }

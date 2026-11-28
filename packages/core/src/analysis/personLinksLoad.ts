@@ -20,23 +20,28 @@ import { query } from '../lib/db.js'
 import { createChildLogger } from '../lib/logger.js'
 import { libraryScopeSql, type LibraryScope } from '../lib/libraryScope.js'
 import { personInView, viewIfBuilt } from '../trails/index.js'
-import { attachPeople, linkSections, type PersonLink, type PersonLinkContext } from './personLinks.js'
+import { linkSections, type PersonLinkContext } from './personLinks.js'
+import { attachLinks, type AnalysisLink, type StripItem, type VisibleMention } from './mentionLinks.js'
 import type { AnalysisSegment } from './segments.js'
 
 const logger = createChildLogger('analysis-person-links')
 
 /** A section of the analysis as the panel receives it. */
 export interface LinkedAnalysisSegment extends AnalysisSegment {
-  /** The people the section names, first mention of each, as ranges within `text`. */
-  links: PersonLink[]
+  /**
+   * What the section names, first mention of each, as ranges within `text`:
+   * people found by rule (phase 1) and the works and people the stored
+   * mentions add (`./mentionsLoad.ts`).
+   */
+  links: AnalysisLink[]
   /**
    * The people of the ORIGINAL section this one renders (for a translation,
    * the original's section in the same place, or the whole original when the
-   * two are cut differently): the strip the panel shows under a translation,
-   * whose names are mostly rewritten in another script and cannot be linked
-   * where they stand.
+   * two are cut differently). Kept for an older panel; `strip` supersedes it.
    */
   people: string[]
+  /** People and works, the same way: the strip the panel shows under a translation. */
+  strip: StripItem[]
 }
 
 export interface LinkedAnalysis {
@@ -96,18 +101,20 @@ export async function loadAnalysisTitlePeople(
 }
 
 const unlinked = (segments: readonly AnalysisSegment[]): LinkedAnalysisSegment[] =>
-  segments.map((segment) => ({ ...segment, links: [], people: [] }))
+  segments.map((segment) => ({ ...segment, links: [], people: [], strip: [] }))
 
 /**
- * The analysis's sections with the people each names, for this viewer. A
- * translation's sections are linked where a name survived in its own script,
- * and carry the original's people for the strip.
+ * The analysis's sections with the people and works each names, for this
+ * viewer. A translation's sections are linked where a name survived in its own
+ * script, and carry the original's strip. `mentions` are the stored mentions
+ * this viewer may open (`loadAnalysisMentions`); none links people alone.
  */
 export function linkAnalysisSegments(
   scope: LibraryScope,
   title: AnalysisTitlePeople,
   original: readonly AnalysisSegment[],
-  translation: readonly AnalysisSegment[] | null
+  translation: readonly AnalysisSegment[] | null,
+  mentions: readonly VisibleMention[] = []
 ): LinkedAnalysis {
   if (original.length === 0) {
     return { original: [], translation: translation ? unlinked(translation) : null }
@@ -123,7 +130,7 @@ export function linkAnalysisSegments(
       translation ? translation.map((segment) => segment.text) : null,
       context
     )
-    return attachPeople(original, translation, linked)
+    return attachLinks(original, translation, linked, mentions)
   } catch (err) {
     logger.warn({ err }, 'Could not link the people an analysis names; showing it without links')
     return { original: unlinked(original), translation: translation ? unlinked(translation) : null }

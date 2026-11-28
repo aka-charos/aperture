@@ -183,6 +183,11 @@ const UNDECOMPOSED: Readonly<Record<string, string>> = {
   ł: 'l', ø: 'o', đ: 'd', ð: 'd', ħ: 'h', ı: 'i', ŀ: 'l', æ: 'ae', œ: 'oe', ß: 'ss', þ: 'th',
 }
 
+/** A name's words, accents, case and the letters above folded: "Kieślowski" -> "kieslowski". */
+export function foldNameWords(name: string): string[] {
+  return wordsOf(name).flatMap((word) => word.split('-')).map(loose)
+}
+
 /** Accents, case and the letters above folded away: own credits only. */
 function loose(word: string): string {
   return word
@@ -252,20 +257,55 @@ function isOrdinaryWord(word: string, vocabulary: Vocabulary): boolean {
   return ORDINARY_WORDS.has(lower) || vocabulary.has(lower)
 }
 
+/** "Oscar-winning", "Cannes-born": capitalised, but an adjective, never part of a name. */
+const HYPHENATED_ADJECTIVE = /^\p{Lu}[\p{L}\p{M}]*-\p{Ll}/u
+
 /**
  * A capitalised word glued to the front of the run that makes it someone
  * else's name. A job in front is not part of the name; neither is an ordinary
- * word capitalised only because it opens the sentence.
+ * word capitalised only because it opens the sentence, nor an adjective such
+ * as "Oscar-winning".
  */
 function gluedBefore(text: string, tokens: readonly Token[], i: number, vocabulary: Vocabulary): boolean {
   const previous = tokens[i - 1]
   if (!previous || !joined(text, previous, tokens[i])) return false
   if (!isCapitalised(previous.word) || JOB_WORDS.has(previous.word)) return false
+  if (HYPHENATED_ADJECTIVE.test(previous.word)) return false
   return !(opensSentence(text, previous) && isOrdinaryWord(previous.word, vocabulary))
 }
 
+/**
+ * Whether the words starting at `start` in `text` run on from a capitalised
+ * word in front ("United Airlines Flight 93", "Royal Albert Hall"), so they
+ * are part of a longer name rather than the one a mention claims. Same rule as
+ * the people links, for the stored mentions (core analysis/mentionExtraction.ts
+ * and mentionLinks.ts). Built once per text: ask it about each occurrence.
+ */
+export function runsOnFromName(text: string, analysisTexts: readonly string[]): (start: number) => boolean {
+  const tokens = tokenize(text)
+  const vocabulary = vocabularyOf(analysisTexts.map(prepareText))
+  return (start) => {
+    const i = tokens.findIndex((token) => token.start === start)
+    return i > 0 && gluedBefore(text, tokens, i, vocabulary)
+  }
+}
+
+/**
+ * Whether the word at `start` opens a sentence and is an ordinary word there
+ * (one the analysis also writes in lower case, or `ORDINARY_WORDS`): "Taken
+ * together", "Gravity pulls". A one-word title is not linked at such a place.
+ */
+export function opensSentenceAsWord(text: string, analysisTexts: readonly string[]): (start: number) => boolean {
+  const tokens = tokenize(text)
+  const vocabulary = vocabularyOf(analysisTexts.map(prepareText))
+  return (start) => {
+    const token = tokens.find((t) => t.start === start)
+    return token != null && opensSentence(text, token) && isOrdinaryWord(token.word, vocabulary)
+  }
+}
+
 /** At most one letter added, dropped or changed: "Yuri" / "Yuriy", "Arthur" / "Artur", "Gang" / "Kang". */
-function withinOneEdit(a: string, b: string): boolean {
+export function withinOneEdit(a: string, b: string): boolean {
   if (Math.abs(a.length - b.length) > 1) return false
   let i = 0
   let j = 0
@@ -296,7 +336,7 @@ function withinOneEdit(a: string, b: string): boolean {
  * full; any other first name ("Piero" before a credited Giuseppe Tosi) is
  * someone else.
  */
-function sameFirstName(written: string, credit: string): boolean {
+export function sameFirstName(written: string, credit: string): boolean {
   const first = wordsOf(credit)[0]
   if (!first) return false
   const a = loose(written)
@@ -660,35 +700,5 @@ export function analysisPeople(sections: readonly SectionPeople[]): string[] {
   return [...new Set(sections.flatMap((section) => section.people))]
 }
 
-/** A section as the panel receives it: its links, and the people for the strip. */
-export type WithPeople<S> = S & { links: PersonLink[]; people: string[] }
-
-/**
- * The sections with their people attached. A translated section carries the
- * ORIGINAL's people in the same place for the strip under it, since its own
- * text mostly spells the names in another script; when the translation is
- * cut differently (translation/store.ts keeps the original's sections only
- * when the paragraphs line up), every translated section lists everyone.
- */
-export function attachPeople<S>(
-  original: readonly S[],
-  translation: readonly S[] | null,
-  linked: LinkedSections
-): { original: WithPeople<S>[]; translation: WithPeople<S>[] | null } {
-  const withOriginal = original.map((section, i) => ({
-    ...section,
-    links: linked.original[i]?.links ?? [],
-    people: linked.original[i]?.people ?? [],
-  }))
-  if (!translation) return { original: withOriginal, translation: null }
-  const aligned = translation.length === original.length
-  const everyone = analysisPeople(linked.original)
-  return {
-    original: withOriginal,
-    translation: translation.map((section, i) => ({
-      ...section,
-      links: linked.translation?.[i]?.links ?? [],
-      people: aligned ? (linked.original[i]?.people ?? []) : everyone,
-    })),
-  }
-}
+// Attaching these links (and the work links of ./mentionLinks.ts) to the
+// sections the panel receives is `attachLinks` in ./mentionLinks.ts.

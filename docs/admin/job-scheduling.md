@@ -28,6 +28,7 @@ Some jobs work through a list and stop after a set number of items, then pick up
 | Job | Unit | Default | Range |
 |-----|------|---------|-------|
 | `generate-title-analysis` | titles | 200 | 1–5,000 |
+| `link-analysis-mentions` | analyses | 200 | 1–5,000 |
 | `translate-title-synopses` | translations (title × language) | 300 | 1–20,000 |
 | `translate-title-analyses` | translations (analysis × language) | 100 | 1–5,000 |
 
@@ -46,7 +47,7 @@ A run that is still going when its next firing is due makes that firing skip, so
 | Daily | `backup-database` 02:00, `refresh-ratings` 02:30, `sync-lldap-emails` 03:15, `cleanup-auth-state` 03:30, `reconcile-discovery-requests` 04:30, `refresh-top-picks` 05:00, `enrich-studio-logos` 05:30, `sync-home-sections` 05:45, `generate-discovery-suggestions` 06:00, `enrich-mdblist` 07:00 |
 | Weekly, Sunday | `refresh-assistant-suggestions`, `refresh-ai-pricing` and `auto-request-top-picks` 00:00; `generate-movie-recommendations` and `generate-series-recommendations` 04:00 |
 | Manual only | `full-reset-movie-recommendations`, `full-reset-series-recommendations`, `refresh-library-gaps`, `refresh-series-gaps`, `rebuild-taste-profiles`, `refresh-embedding-centering`, `refresh-recommendation-explanations`, `check-recommendation-explanations`, `evaluate-recommender`, `remove-legacy-libraries` |
-| Manual by default, schedulable | `generate-title-analysis`, `translate-title-synopses`, `translate-title-analyses` (each one costs model calls, so a cadence is opted into) |
+| Manual by default, schedulable | `generate-title-analysis`, `link-analysis-mentions`, `translate-title-synopses`, `translate-title-analyses` (each one costs model calls, so a cadence is opted into) |
 
 The order within a night is deliberate: ratings refresh before the recommendation run, reconciling Seerr before the discovery run, and home rows after Top Picks. The jobs that read the media server start on different minutes, away from `sync-users` on :00 and :30, so they don't all ask your server at once. Effective schedules come from the `job_config` table, seeded with these defaults — once you change one, the table is what runs.
 

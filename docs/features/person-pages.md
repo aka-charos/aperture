@@ -5,7 +5,7 @@ Person pages cover anyone in your library's credits — actors, directors, write
 ## Accessing Person Pages
 
 1. **Click a name** — anywhere on a movie or series detail page: cast lists, director, writers, creator, cinematography, music, editing
-2. **A name in a film analysis** — the people an analysis names are links (see [Title Analysis](title-analysis.md#people-in-the-analysis))
+2. **A name in a film analysis** — the people an analysis names are links (see [Title Analysis](title-analysis.md#people-and-titles-in-the-analysis))
 3. **Watch Stats** — the Most Watched Actors / Directors breakdowns have a **Full filmography** link per person
 4. **Direct URL** — `/person/Person%20Name`
 

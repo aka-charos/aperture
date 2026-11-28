@@ -29,6 +29,7 @@ import DeleteSweepIcon from '@mui/icons-material/DeleteSweep'
 import FactCheckIcon from '@mui/icons-material/FactCheck'
 import SubtitlesIcon from '@mui/icons-material/Subtitles'
 import TranslateIcon from '@mui/icons-material/Translate'
+import LinkIcon from '@mui/icons-material/Link'
 import { JOB_DISPLAY_NAME_KEYS, titleCaseJobName } from './registry'
 import { getAppName } from '@/lib/branding'
 
@@ -69,6 +70,7 @@ export const JOB_ICONS: Record<string, React.ReactNode> = {
   'refresh-recommendation-explanations': <AutoAwesomeIcon />,
   'check-recommendation-explanations': <FactCheckIcon />,
   'generate-title-analysis': <TheatersIcon />,
+  'link-analysis-mentions': <LinkIcon />,
   'translate-title-synopses': <SubtitlesIcon />,
   'translate-title-analyses': <TranslateIcon />,
   'refresh-ratings': <StarHalfIcon />,
@@ -108,6 +110,7 @@ export const JOB_COLORS: Record<string, string> = {
   'refresh-recommendation-explanations': '#06b6d4',
   'check-recommendation-explanations': '#0ea5e9',
   'generate-title-analysis': '#e91e63',
+  'link-analysis-mentions': '#c2185b',
   'translate-title-synopses': '#0d9488',
   'translate-title-analyses': '#0d9488',
   'refresh-ratings': '#f97316',

@@ -44,6 +44,7 @@ The ratings job runs deliberately ahead of the recommendation run, so a regenera
 | Job | Default schedule | What it does |
 |-----|------------------|--------------|
 | `generate-title-analysis` | manual (schedulable) | Write critic-informed analyses for titles that have none, current recommendations first (each title costs a web search, a few page fetches, one model call). **Titles per run**: default 200, 1–5,000 |
+| `link-analysis-mentions` | manual (schedulable) | Read each stored analysis once with the Text Generation model for the films, series and people it names, so the analysis can link them: to the title or person page when the library holds them, to TMDb's details for a film or series it lacks (only when the title and its director or creator agree). One short call per analysis (about a fifth of a cent on a cheap model); an analysis is read again only after it is rewritten. Each run also re-checks earlier TMDb links against titles added since. **Analyses per run**: default 200, 1–5,000 |
 | `translate-title-synopses` | manual (schedulable) | Translate plots and full synopses into the enabled interface languages ([Synopsis translation](synopsis-translation.md)). **Translations per run**: default 300 |
 | `translate-title-analyses` | manual (schedulable) | Translate stored film analyses the same way. **Translations per run**: default 100 |
 

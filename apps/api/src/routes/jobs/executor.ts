@@ -40,6 +40,7 @@ import {
   getJobProgress,
   updateJobProgress,
   generateTitleAnalyses,
+  linkAnalysisMentions,
   generateTitleTranslations,
   generateAnalysisTranslations,
   getJobConfig,
@@ -402,6 +403,33 @@ async function executeJob(name: string, jobId: string, trigger: JobTrigger): Pro
         // it would flip a cancelled run to 'completed' — the exact double
         // transition `hasFinished` exists to refuse.
         if (!result.cancelled) {
+          completeJob(jobId, { ...result })
+        }
+        break
+      }
+      // The works and people each analysis names, read once per analysis text.
+      case 'link-analysis-mentions': {
+        createJobProgress(jobId, name, 1)
+        setJobStep(jobId, 0, 'Reading analyses for the titles and people they name')
+
+        const runLimit = jobDefinitions.find((j) => j.name === name)?.runLimit
+        const maxTitles = runLimit
+          ? resolveRunLimit(runLimit, (await getJobConfig(name)).maxItemsPerRun)
+          : undefined
+
+        const result = await linkAnalysisMentions({
+          maxTitles,
+          onLog: (level, message) => addLog(jobId, level, message),
+          shouldCancel: () => isJobCancelled(jobId),
+          onProgress: ({ processed, total, current }) =>
+            updateJobProgress(jobId, processed, total, current),
+        })
+        logger.info({ job: name, jobId, ...result }, `✅ Analysis mentions pass complete`)
+        // Stopped after five failed reads in a row: a provider problem, so the
+        // run reads as failed rather than completed.
+        if (result.stopped) {
+          failJob(jobId, 'Five analyses in a row could not be read; check the Text Generation role in Settings > AI')
+        } else if (!result.cancelled) {
           completeJob(jobId, { ...result })
         }
         break

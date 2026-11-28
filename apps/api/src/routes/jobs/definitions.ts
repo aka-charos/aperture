@@ -5,6 +5,7 @@
 
 import {
   DEFAULT_MAX_ANALYSIS_TRANSLATIONS_PER_RUN,
+  DEFAULT_MAX_MENTION_TITLES_PER_RUN,
   DEFAULT_MAX_TITLES_PER_RUN,
   DEFAULT_MAX_TRANSLATIONS_PER_RUN,
 } from '@aperture/core'
@@ -120,6 +121,21 @@ export const jobDefinitions: JobDefinition[] = [
       // the whole library, which a schedule reaches anyway by running again.
       max: 5000,
       unit: 'titles',
+    },
+  },
+  // Reads each stored analysis once for the films, series and people it names,
+  // so the panel can link them (core analysis/mentionsJob.ts, F-213). Seeded
+  // manual like the writer; the unit is an analysis, one short model call each.
+  {
+    name: 'link-analysis-mentions',
+    description:
+      'Reads each stored film analysis once and lists the films, series and people it names, so the analysis can link them: to the title or person page when the library holds them, to TMDb\'s page for a film or series it does not. A link is made only when the title and its director or creator agree. One short call to the Text Generation model per analysis; an analysis is read again only after it is rewritten. Also re-checks earlier links against titles added to the library since.',
+    cron: null,
+    runLimit: {
+      default: DEFAULT_MAX_MENTION_TITLES_PER_RUN,
+      min: 1,
+      max: 5000,
+      unit: 'analyses',
     },
   },
   // === Synopsis translation (per title and language, shared by all users) ===

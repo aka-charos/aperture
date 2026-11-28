@@ -2831,3 +2831,31 @@ The title misses are the expensive kind: the wrong film ("Haggis's Crash" → Cr
 
 Net over every analysis, the old matcher against the new: 297 links gone (wrong links dropped, and surnames that now link as the full name written beside them), 374 new. Median 6 people per analysis as before; 60 random links all right. Still open: "the Albert Hall" links an actor of that name. Measured, "the" before a library name is nearly always a person used as an adjective ("the Agatha Christie tradition", "the Roger Corman workshop": 28 of 30), so no rule was taken.
 
+
+## F-213
+
+**Films, series and surname-only people in an analysis link through one model read per analysis, resolved by code.** Measured 2026-11-28 on 50 random stored analyses (a pilot, then the shipped resolution code replayed over the pilot's stored answers against the live library and TMDb, no model calls in the replay).
+
+**The read.** One call per analysis on the Text Generation role at the short-text reasoning setting (`deepseek-v4.1-flash`, effort low): it lists every other work the analysis names and every person named by surname only, each with the surface as written, kind, English and original title, year and maker. 50 calls: 52,178 input and 142,062 output tokens, about $0.002 and 15 s each; none failed and none needed the plain-text fallback. Found: 160 people, 92 films, 11 series, 4 books, 3 plays, 3 other. At that rate the whole library (2,734 analyses) costs about $6 and, four calls at a time, about three hours.
+
+**Resolution is code, and refuses when unsure.** The model's year and maker are what make a title an identity (F-212: title text alone picks Cronenberg's *Crash* for Haggis's):
+
+| Step | Pilot | Rule |
+|---|---|---|
+| Library title: name match (original, English, surface) + year within one + maker surname | 67 links, 8 of them only through TMDb's id (alternate titles: Kusturica's *Underground*, *Mesrine*) | a maker the candidates do not share means another film; several candidates nothing separates link none |
+| TMDb title the library lacks: search + the maker on TMDb's credits | 29 links | maker required; an exact title and year stand in only when TMDb lists no maker at all |
+| Surname-only person: the model's full name against every library credit | 77 right of 77 | exact, or the same surname with a first-name variant or matching initials, one candidate only |
+
+Works 94 or 95 right of 96, people 77 of 77. The pilot's wrong links and what removed them: "United Airlines Flight 93" linked as the 2006 film *Flight 93* (a title written as the tail of a longer capitalised name is not linked there, `runsOnFromName`); *Celebrity Hunted* matched on title and year to the wrong edition (no TMDb link without a maker; this also drops one right link, the NSU trilogy). A namesake of the subject from another year is another work (Murnau's 1931 *Tabu* in an analysis of Gomes's 2012 one).
+
+**The replay found three placement faults the pilot's verdicts could not see**, since the pilot judged targets, not where a link lands:
+
+- Surname-only people were dropped wholesale: the first place a surname appears is usually inside the full name ("Sabrina Ferilli … Ferilli"), which reads as a longer name. Now a mention is dropped only when every occurrence runs on, and a link lands on the first occurrence that does not. This also restored the right *Flight 93* link ("a TV dramatization called Flight 93", the second occurrence).
+- A work linked again in each section, and a title word reused later often means something else: "The Predator himself is played by…" is the creature. Works now link once per analysis, where first named; people stay once per section.
+- "2001" (Kubrick's film) also matches years, so a title of digits alone never links; a one-word title that is an ordinary word is not linked where it opens a sentence ("Taken together").
+
+After them: 499 links drawn over the 50 analyses (216 people), against 507 before; the 8 removed were all repeats or the bare "2001". People linked by surname that the pilot missed (its index lacked the cast: Nikulin, Vitsin and Morgunov in *Kidnapping, Caucasian Style*) and authors credited in the library (Pennac, Chaucer) read right.
+
+**Storage and reads.** `title_analysis_mentions` (`0231`) keeps each read keyed to the md5 of the text it read and the prompt version, so a rewritten analysis is read again and a stored row is never applied to other text. Scope is applied per read (`mentionsLoad.ts`), since the row is shared. A failed TMDb call stores the mention unlinked with `retry`, and each run first re-asks those and turns TMDb links into library links once the library holds the title (`refreshStoredMentions`, no model call). Checked in a rolled-back transaction on the live database: 2,734 due, selection 0.7–3 s.
+
+**Rejected:** dictionary matching of titles (F-212); a link on every section's first occurrence (the Predator); a makerless TMDb fallback when the model gives no maker (wrong editions); linking books and plays (no page to open); a request button in the TMDb dialog (not in this change).
