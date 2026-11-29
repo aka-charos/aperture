@@ -112,7 +112,7 @@ export const jobDefinitions: JobDefinition[] = [
   {
     name: 'generate-title-analysis',
     description:
-      'Writes a critic-informed analysis for titles that have none, current recommendations first, up to the per-run limit set in this job\'s schedule. Each title costs a web search, a few page fetches and one model call — all self-hosted, so there is no quota, only time. With source weeding on (Settings > AI > Decision model), each title also makes one call to the decision model to choose which pages to keep, and the run log says so at the start. Needs the retrieval service configured in Settings > Integrations and the Title Analysis role in Settings > AI.',
+      'Writes a critic-informed analysis for titles that have none, current recommendations first, up to the per-run limit set in this job\'s schedule. Each title costs a web search, a few page fetches and one model call — all self-hosted, so there is no quota, only time. With source weeding on (Admin > AI models > Decision model), a title with pages to spare also makes one call to the decision model to choose which to keep, and the run log says so at the start. Needs the retrieval service configured in Settings > Integrations and the Title Analysis role in Settings > AI.',
     cron: null,
     runLimit: {
       default: DEFAULT_MAX_TITLES_PER_RUN,

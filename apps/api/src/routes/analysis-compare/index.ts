@@ -38,6 +38,7 @@ import {
   isDiscoverableProvider,
   resolveBenchEndpoint,
   createChildLogger,
+  withInferenceContext,
   type ComparisonModelRequest,
 } from '@aperture/core'
 
@@ -241,13 +242,12 @@ const analysisCompareRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       try {
-        const runId = await startComparison({
-          mediaType,
-          mediaId,
-          models,
-          promptVersions,
-          promptVariants,
-        })
+        // Tagged for the Spend page: the run outlives this request, and its
+        // writers and the decision model's source weeding all land here.
+        const runId = await withInferenceContext(
+          { feature: 'analysis.bench', userId: request.user?.id },
+          () => startComparison({ mediaType, mediaId, models, promptVersions, promptVariants })
+        )
         return reply.status(202).send({ runId })
       } catch (err) {
         // These are all operator-facing refusals with real sentences — the
@@ -423,11 +423,10 @@ const analysisCompareRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       try {
-        const runId = await replayComparison(request.params.runId, {
-          models,
-          promptVersions,
-          promptVariants,
-        })
+        const runId = await withInferenceContext(
+          { feature: 'analysis.bench', userId: request.user?.id },
+          () => replayComparison(request.params.runId, { models, promptVersions, promptVariants })
+        )
         return reply.status(202).send({ runId })
       } catch (err) {
         // Operator-facing refusals with real sentences, like the start route.

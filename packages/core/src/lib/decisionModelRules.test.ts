@@ -14,7 +14,9 @@ import {
   readSystemOneUsage,
   retryCatalogUnfiltered,
   sanitizeDecisionModelConfig,
+  sourceWeedingLogLine,
   sourceWeedingState,
+  sourceWeedingStatus,
   systemOneUrl,
   unfilteredModelsUrlFor,
   type SystemOneUsage,
@@ -185,10 +187,42 @@ test('a catalog that never mentions modality keeps every entry', () => {
   assert.deepEqual(parseDecisionCatalog(null), [])
 })
 
-test('source weeding is on only when both switches are on and the model can be called', () => {
-  assert.equal(sourceWeedingState({ enabled: true, filterAnalysisSources: true }, true), 'on')
-  assert.equal(sourceWeedingState({ enabled: true, filterAnalysisSources: true }, false), 'unavailable')
+test('source weeding is on only with both switches, a callable model and fastCRW retrieval', () => {
+  const on = { enabled: true, filterAnalysisSources: true }
+  assert.equal(sourceWeedingState(on, true, 'crw'), 'on')
+  assert.equal(sourceWeedingState(on, false, 'crw'), 'unavailable')
+  // Weeding runs only on pages fastCRW retrieved: grounding never calls it.
+  assert.equal(sourceWeedingState(on, true, 'grounding'), 'off')
+  assert.equal(sourceWeedingState(on, false, 'grounding'), 'off')
   // The weeding switch is a sub-switch: the main one off means no call at all.
-  assert.equal(sourceWeedingState({ enabled: false, filterAnalysisSources: true }, true), 'off')
-  assert.equal(sourceWeedingState({ enabled: true, filterAnalysisSources: false }, true), 'off')
+  assert.equal(sourceWeedingState({ enabled: false, filterAnalysisSources: true }, true, 'crw'), 'off')
+  assert.equal(sourceWeedingState({ enabled: true, filterAnalysisSources: false }, true, 'crw'), 'off')
+})
+
+test('the weeding status says who bills it and why it cannot run', () => {
+  const config = { enabled: true, filterAnalysisSources: true, model: 'typesafe/jev-1.13' }
+  const openrouter = sourceWeedingStatus({ ...config, source: 'openrouter' }, { ready: true, reason: null }, 'crw')
+  assert.deepEqual(openrouter, { state: 'on', model: 'typesafe/jev-1.13', metered: true, reason: null })
+  const own = sourceWeedingStatus({ ...config, source: 'custom' }, { ready: true, reason: null }, 'crw')
+  assert.equal(own.metered, false)
+  const blank = sourceWeedingStatus(
+    { ...config, model: '', source: 'openrouter' },
+    { ready: false, reason: 'No model is selected.' },
+    'crw'
+  )
+  assert.equal(blank.state, 'unavailable')
+  assert.equal(blank.reason, 'No model is selected.')
+})
+
+test('the job log line follows the status, never claiming a call that is not made', () => {
+  const base = { model: 'typesafe/jev-1.13', metered: true, reason: null }
+  assert.equal(sourceWeedingLogLine({ ...base, state: 'off' }), null)
+  const paid = sourceWeedingLogLine({ ...base, state: 'on' })
+  assert.equal(paid?.level, 'info')
+  assert.match(paid?.message ?? '', /typesafe\/jev-1\.13.*OpenRouter call/)
+  const free = sourceWeedingLogLine({ ...base, metered: false, state: 'on' })
+  assert.match(free?.message ?? '', /at no cost/)
+  const broken = sourceWeedingLogLine({ ...base, state: 'unavailable', reason: 'No model is selected.' })
+  assert.equal(broken?.level, 'warn')
+  assert.match(broken?.message ?? '', /every page is kept: No model is selected\./)
 })

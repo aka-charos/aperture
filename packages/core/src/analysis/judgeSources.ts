@@ -27,13 +27,18 @@
 import { createChildLogger } from '../lib/logger.js'
 import {
   callSystemOne,
+  checkDecisionModelReadiness,
   getDecisionModelConfig,
   resolveDecisionEndpoint,
+  type DecisionModelReadiness,
 } from '../lib/decisionModel.js'
 import {
   sanitizeDecisionModelConfig,
+  sourceWeedingStatus,
   type DecisionModelConfig,
+  type SourceWeedingStatus,
 } from '../lib/decisionModelRules.js'
+import { getRetrievalMode } from './mode.js'
 import { getCrwConfig } from '../lib/crw.js'
 import type { AnalysisSource, AnalysisSubject } from './prompt.js'
 import {
@@ -68,6 +73,24 @@ export interface SourceFilterResult {
 }
 
 /**
+ * Whether title analysis weeds its sources, for every place that says so: the
+ * Decision model route (drawn on the Title Analysis and fastCRW cards) and the
+ * job's opening log line. One answer, so they cannot disagree
+ * (`sourceWeedingStatus`, pure). The weeding is another call per title, set on
+ * another page, so the places analysis is set up and run state it.
+ *
+ * `config` and `readiness` may be passed by a caller that has them already.
+ */
+export async function getSourceWeedingStatus(
+  config?: DecisionModelConfig,
+  readiness?: DecisionModelReadiness
+): Promise<SourceWeedingStatus> {
+  const resolved = config ?? (await getDecisionModelConfig())
+  const ready = readiness ?? (await checkDecisionModelReadiness(resolved))
+  return sourceWeedingStatus(resolved, ready, await getRetrievalMode())
+}
+
+/**
  * Weed one title's retrieval.
  *
  * `sources` must be the CLEANED, deduplicated list - ./sourceCleanup.ts has to
@@ -75,32 +98,6 @@ export interface SourceFilterResult {
  * before cleaning that head is reliably a navigation menu, which would read as
  * noise for every page alike.
  */
-/**
- * What a job should say up front about source weeding: whether each title will
- * also ask the decision model, and which one. Null when weeding is off. The
- * weeding is a second paid call per title, set on another page (Decision
- * model), so a run that makes it says so rather than leaving it to the bill.
- */
-export async function describeSourceWeeding(): Promise<{ level: 'info' | 'warn'; message: string } | null> {
-  try {
-    const config = await getDecisionModelConfig()
-    if (!config.enabled || !config.filterAnalysisSources) return null
-    const resolved = await resolveDecisionEndpoint(config)
-    if (!resolved.ok) {
-      return {
-        level: 'warn',
-        message: `Source weeding is on (Admin > AI models > Decision model) but the decision model cannot be called, so every page is kept: ${resolved.reason}`,
-      }
-    }
-    return {
-      level: 'info',
-      message: `🧹 Source weeding is on: each title also asks the decision model (${config.model}) which retrieved pages to keep. Switch it off under Admin > AI models > Decision model.`,
-    }
-  } catch {
-    return null
-  }
-}
-
 export async function filterSourcesByJudgment(
   subject: AnalysisSubject,
   sources: AnalysisSource[],

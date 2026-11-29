@@ -29,7 +29,8 @@
 import { createChildLogger } from '../lib/logger.js'
 import { AnalysisCancelledError, analyseTitle } from './generate.js'
 import { checkModeReadiness } from './mode.js'
-import { describeSourceWeeding } from './judgeSources.js'
+import { getSourceWeedingStatus } from './judgeSources.js'
+import { sourceWeedingLogLine } from '../lib/decisionModelRules.js'
 import { countPendingAnalysis, selectPendingTitles } from './titles.js'
 import { totalAnalysisMs } from './timing.js'
 
@@ -179,10 +180,12 @@ export async function generateTitleAnalyses(
   )
   if (capped === 0) {
     say('info', 'Nothing pending — every title already has an analysis or a stored decline.')
-  } else if (readiness.mode === 'crw') {
-    // Weeding runs only on retrieved pages, so grounding mode never makes the call.
-    const weeding = await describeSourceWeeding()
-    if (weeding) say(weeding.level, weeding.message)
+  } else {
+    // The same answer the Title Analysis and fastCRW cards draw. A line that
+    // cannot be worked out is left out: it describes the run, it never gates it.
+    const status = await getSourceWeedingStatus().catch(() => null)
+    const line = status ? sourceWeedingLogLine(status) : null
+    if (line) say(line.level, line.message)
   }
 
   // Reset by any title that produces a row, so this only ever counts an

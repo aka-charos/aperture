@@ -343,18 +343,65 @@ export function isRetryableDecisionFailure(status: number | undefined): boolean 
 }
 
 /**
- * Whether title analysis will weed its sources, decided once for every card
- * that says so (Title Analysis, fastCRW): `on` = each title also asks the
- * decision model, `unavailable` = switched on but the model cannot be called
- * (every page is kept), `off` = no call. A second paid call per title, set on
- * another page, so the pages where analysis is set up state it.
+ * Whether title analysis will weed its sources, decided once for every place
+ * that says so (the Title Analysis and fastCRW cards, the job log): `on` = a
+ * title with pages to spare also asks the decision model, `unavailable` =
+ * switched on but the model cannot be called (every page is kept), `off` = no
+ * call. Weeding runs only on pages fastCRW retrieved, so grounding mode is
+ * `off` whatever the switches say. `ready` is `checkDecisionModelReadiness`'s.
  */
 export type SourceWeedingState = 'on' | 'unavailable' | 'off'
 
 export function sourceWeedingState(
   config: Pick<DecisionModelConfig, 'enabled' | 'filterAnalysisSources'>,
-  ready: boolean
+  ready: boolean,
+  retrievalMode: 'crw' | 'grounding'
 ): SourceWeedingState {
-  if (!config.enabled || !config.filterAnalysisSources) return 'off'
+  if (!config.enabled || !config.filterAnalysisSources || retrievalMode !== 'crw') return 'off'
   return ready ? 'on' : 'unavailable'
+}
+
+/** What the cards and the job log are told. */
+export interface SourceWeedingStatus {
+  state: SourceWeedingState
+  model: string
+  /** OpenRouter bills the call; a self-hosted server does not. */
+  metered: boolean
+  /** Why it cannot be called, when `unavailable`. */
+  reason: string | null
+}
+
+export function sourceWeedingStatus(
+  config: Pick<DecisionModelConfig, 'enabled' | 'filterAnalysisSources' | 'model' | 'source'>,
+  readiness: { ready: boolean; reason: string | null },
+  retrievalMode: 'crw' | 'grounding'
+): SourceWeedingStatus {
+  const state = sourceWeedingState(config, readiness.ready, retrievalMode)
+  return {
+    state,
+    model: config.model,
+    metered: config.source === 'openrouter',
+    reason: state === 'unavailable' ? readiness.reason : null,
+  }
+}
+
+const DECISION_MODEL_PLACE = 'Admin > AI models > Decision model'
+
+/** The job log's line for a run, or null when weeding is off. */
+export function sourceWeedingLogLine(
+  status: SourceWeedingStatus
+): { level: 'info' | 'warn'; message: string } | null {
+  if (status.state === 'off') return null
+  if (status.state === 'unavailable') {
+    const why = status.reason ? `: ${status.reason}` : ''
+    return {
+      level: 'warn',
+      message: `Source weeding is on (${DECISION_MODEL_PLACE}) but the decision model cannot be called, so every page is kept${why}`,
+    }
+  }
+  const cost = status.metered ? 'one more OpenRouter call' : 'one more call to your own server, at no cost'
+  return {
+    level: 'info',
+    message: `🧹 Source weeding is on: a title with pages to spare also asks the decision model (${status.model}) which to keep, ${cost}. Switch it off under ${DECISION_MODEL_PLACE}.`,
+  }
 }

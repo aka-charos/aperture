@@ -1823,9 +1823,12 @@ export {
   sanitizeDecisionModelConfig,
   systemOneUrl,
   sourceWeedingState,
+  sourceWeedingStatus,
+  sourceWeedingLogLine,
   type DecisionModelConfig,
   type DecisionModelSource,
   type SourceWeedingState,
+  type SourceWeedingStatus,
 } from './lib/decisionModelRules.js'
 export {
   judgeRunEvidence,
@@ -2127,6 +2130,7 @@ export {
   MIN_SUBSTANTIVE_AFTER_JUDGMENT,
   SOURCE_DROP_AT_OR_BELOW,
   testSourceFilter,
+  getSourceWeedingStatus,
 } from './analysis/index.js'
 
 // Synopsis translation (./translation) — overview and plot_full machine-

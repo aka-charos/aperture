@@ -37,7 +37,7 @@ import {
   runEvidenceBenchmark,
   sanitizeDecisionModelConfig,
   setDecisionModelConfig,
-  sourceWeedingState,
+  getSourceWeedingStatus,
   systemOneUrl,
   testEvidenceJudge,
   testSourceFilter,
@@ -236,7 +236,7 @@ export function registerDecisionModelHandlers(fastify: FastifyInstance) {
           config: toPublicConfig(config),
           readiness,
           sourceFilter: SOURCE_FILTER_FACTS,
-          sourceWeeding: sourceWeedingState(config, readiness.ready),
+          sourceWeeding: await getSourceWeedingStatus(config, readiness),
         })
       } catch (err) {
         fastify.log.error({ err }, 'Failed to get decision model config')
@@ -261,7 +261,7 @@ export function registerDecisionModelHandlers(fastify: FastifyInstance) {
           config: toPublicConfig(next),
           readiness,
           sourceFilter: SOURCE_FILTER_FACTS,
-          sourceWeeding: sourceWeedingState(next, readiness.ready),
+          sourceWeeding: await getSourceWeedingStatus(next, readiness),
         })
       } catch (err) {
         fastify.log.error({ err }, 'Failed to update decision model config')

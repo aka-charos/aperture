@@ -198,6 +198,7 @@ export {
 } from './sourceJudgment.js'
 export {
   filterSourcesByJudgment,
+  getSourceWeedingStatus,
   testSourceFilter,
   type SourceFilterResult,
   type SourceFilterTestResult,

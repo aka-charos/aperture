@@ -148,7 +148,7 @@ export function AISetupCardGrid({
           footer={
             <>
               {/* A second paid call per title, switched on the Decision model page. */}
-              <SourceWeedingNote sx={{ mt: 2 }} />
+              <SourceWeedingNote sx={{ mt: 2, mb: 2 }} />
               {config?.titleAnalysis?.provider === 'google' && (
                 <WebSearchUsagePanel role="titleAnalysis" />
               )}
