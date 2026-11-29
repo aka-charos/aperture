@@ -1574,6 +1574,8 @@
     "episodeEmbeddingsClearFailed": "Failed to delete episode embeddings",
     "cardTitleAnalysisTitle": "Google Gemini Title Analysis",
     "cardTitleAnalysisDesc": "Optional. Writes a grounded, critic-informed analysis of a film or show — how it was made, what its makers were attempting, where it sits, what critics argue about. Cached per title and shared by everyone. Give it a key from a separate Google project: it spends the same daily grounding quota as Web Search, and a batch of analyses would otherwise starve the assistant.",
+    "cardAnalysisLinksTitle": "Σύνδεσμοι ανάλυσης",
+    "cardAnalysisLinksDesc": "Προαιρετικό. Διαβάζει κάθε ανάλυση ταινίας μία φορά για τις ταινίες, τις σειρές και τα πρόσωπα που αναφέρει, ώστε να γίνουν σύνδεσμοι. Είναι ανάγνωση, όχι γραφή: ένα φθηνό μοντέλο χωρίς σκέψη το κάνει καλά. Αν μείνει κενό, χρησιμοποιείται το μοντέλο της Δημιουργίας κειμένου, με τη σκέψη του χαμηλωμένη για αυτή την εργασία.",
     "setReady": "Ready to use",
     "setEmpty": "Nothing stored",
     "setUnknown": "Coverage unknown",
@@ -2996,7 +2998,9 @@
     "upstreamRequired": "Required for this retrieval mode. The mode is sent as a request field, and OpenRouter picks an upstream per call — they do not all honour it, so leaving this automatic would embed your library as an unpredictable mixture of two different spaces, with nothing able to detect it afterwards.",
     "reasoningLabel": "Reasoning effort",
     "reasoningDefault": "Provider default",
+    "reasoningDefaultWeakest": "Το χαμηλότερο που προσφέρει το μοντέλο",
     "reasoningHelp": "Reasoning models bill their internal scratchpad from the same output budget as the answer, so a long think can crowd out the text and leave it cut short. Lowering this leaves more of the budget for the answer itself. Leave it on the provider default if you are unsure.",
+    "reasoningHelpWeakest": "Η εύρεση των ονομάτων σε μια ανάλυση δεν χρειάζεται σκέψη, οπότε από προεπιλογή αυτός ο ρόλος στέλνει το χαμηλότερο επίπεδο που προσφέρει το μοντέλο, συχνά το None. Η σκέψη χρεώνεται ως έξοδος, και ακόμη και το Low μπορεί να κοστίζει πολλές φορές την απάντηση. Διαλέξτε επίπεδο μόνο αν ένα μοντέλο χάνει ονόματα που θα έπρεπε να βρίσκει.",
     "reasoningOptions": {
       "minimal": "Minimal",
       "low": "Low",
@@ -3742,7 +3746,8 @@
     "unpricedBody": "We could not find pricing for {{models}}, so rows using them are left blank rather than counted as free. The totals below are an undercount.",
     "initialCaptionPending": "One-time cost to embed what is still missing. Library: {{movies}} movies, {{series}} series, {{episodes}} episodes.",
     "allEmbedded": "Everything is embedded — nothing left to pay for.",
-    "fnTitleAnalysis": "Title Analysis"
+    "fnTitleAnalysis": "Title Analysis",
+    "fnAnalysisLinks": "Σύνδεσμοι ανάλυσης"
   },
   "watchStats": {
     "errorLoadFailed": "Τα στατιστικά δεν φορτώθηκαν",

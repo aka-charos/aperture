@@ -380,7 +380,13 @@ export function resolveServiceTierDelivery(input: {
  * and Messages APIs, and an embedding set's identity would need to know about
  * it (F-093) for no measured gain. Not `webSearch`: it is Google-only.
  */
-export const ROLES_WITH_SERVICE_TIER = ['chat', 'textGeneration', 'exploration', 'titleAnalysis'] as const
+export const ROLES_WITH_SERVICE_TIER = [
+  'chat',
+  'textGeneration',
+  'exploration',
+  'titleAnalysis',
+  'analysisLinks',
+] as const
 
 export function roleReadsServiceTier(fn: string): boolean {
   return (ROLES_WITH_SERVICE_TIER as readonly string[]).includes(fn)

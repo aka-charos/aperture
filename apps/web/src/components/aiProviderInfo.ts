@@ -249,7 +249,18 @@ export const KNOWN_REASONING_EFFORTS: readonly string[] = [
  * The roles that read one, and therefore the only ones that may store one.
  * Mirrors core's `ROLES_WITH_REASONING_EFFORT`.
  */
-export const ROLES_WITH_REASONING_EFFORT: readonly string[] = ['textGeneration', 'titleAnalysis']
+export const ROLES_WITH_REASONING_EFFORT: readonly string[] = [
+  'textGeneration',
+  'titleAnalysis',
+  'analysisLinks',
+]
+
+/**
+ * The roles whose unset effort sends the weakest level the model offers rather
+ * than nothing (the provider default). Mirrors core's `analysisLinksEffort`;
+ * only the wording of the empty option and its help depends on it.
+ */
+export const ROLES_UNSET_EFFORT_IS_WEAKEST: readonly string[] = ['analysisLinks']
 
 /**
  * The roles that read sampling settings. Mirrors core's

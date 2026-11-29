@@ -35,7 +35,7 @@ The people, films and series an analysis names are **links**, the way an encyclo
 
 A name that could mean two people, or two films, stays plain text rather than link to the wrong one: a surname two of the title's credits share, a surname that is also a character's name, a name that runs into someone else's ("Herbert Zimmermann" when only a Verena Zimmermann is credited), a title written as part of a longer name (the flight in "United Airlines Flight 93" is not the film "Flight 93", and "Alien Resurrection" is not "Alien"), a title that is also one of the film's characters ("Predator" in an analysis of *Prey*), another film with the analysed film's own name, a name the analysis uses for two different things (Lem's novel and Tarkovsky's film, both "Solaris"), a director's two works of one name that nothing tells apart (the two parts of "Mesrine"), or a title made only of digits.
 
-Films, series and surnames are found by reading each analysis once with your admin's text model; until an analysis has been read, only people link. Books, plays and other works it mentions stay plain text.
+Films, series and surnames are found by reading each analysis once with a model your admin chose for it; until an analysis has been read, only people link. Books, plays and other works it mentions stay plain text.
 
 In a **machine-translated** analysis most names are written in the translation's own alphabet and titles are translated, so they can't be linked where they stand. Under each section a **Named in this section** row lists the people and titles the original names there, each a link; **Show original** shows the links in the text.
 

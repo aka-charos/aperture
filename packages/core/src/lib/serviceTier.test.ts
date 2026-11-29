@@ -325,12 +325,12 @@ test('the served tier is normalised, Google and Anthropic spellings included', (
 // ---------------------------------------------------------------------------
 
 test('every language role applies a tier; embeddings and web search do not', () => {
-  for (const role of ['chat', 'textGeneration', 'exploration', 'titleAnalysis']) {
+  for (const role of ['chat', 'textGeneration', 'exploration', 'titleAnalysis', 'analysisLinks']) {
     assert.equal(roleReadsServiceTier(role), true, role)
   }
   assert.equal(roleReadsServiceTier('embeddings'), false)
   assert.equal(roleReadsServiceTier('webSearch'), false)
-  assert.equal(ROLES_WITH_SERVICE_TIER.length, 4)
+  assert.equal(ROLES_WITH_SERVICE_TIER.length, 5)
 })
 
 // ---------------------------------------------------------------------------

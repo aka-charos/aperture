@@ -402,6 +402,8 @@ export interface AIConfig {
   exploration: ProviderConfig | null
   webSearch: ProviderConfig | null
   titleAnalysis: ProviderConfig | null
+  /** Absent on a config saved before the role existed, which reads as unset. */
+  analysisLinks?: ProviderConfig | null
   migratedAt?: string
   migratedFrom?: string
 }
@@ -464,6 +466,7 @@ export async function getAIConfig(): Promise<AIConfig> {
     exploration: null,
     webSearch: null,
     titleAnalysis: null,
+    analysisLinks: null,
   }
 }
 
@@ -575,6 +578,7 @@ async function migrateFromLegacyOpenAI(): Promise<AIConfig> {
     // own Google keys, so neither can be migrated from an OpenAI-only setup.
     webSearch: null,
     titleAnalysis: null,
+    analysisLinks: null,
     migratedAt: new Date().toISOString(),
     migratedFrom: 'openai_single_provider',
   }
@@ -947,7 +951,13 @@ async function resolveApiKeyForProvider(provider: ProviderType): Promise<string 
   // never lend. `titleAnalysis` qualifies because it can be switched to
   // Gemini's built-in search (core `analysis/mode.ts`).
   const config = await getAIConfig()
-  for (const fn of ['chat', 'embeddings', 'textGeneration', 'exploration'] as AIFunction[]) {
+  for (const fn of [
+    'chat',
+    'embeddings',
+    'textGeneration',
+    'exploration',
+    'analysisLinks',
+  ] as AIFunction[]) {
     const fnConfig = config[fn]
     if (fnConfig?.provider === provider && fnConfig.apiKey) return fnConfig.apiKey
   }
@@ -981,6 +991,7 @@ async function resolveBaseUrlForProvider(provider: ProviderType): Promise<string
     'exploration',
     'webSearch',
     'titleAnalysis',
+    'analysisLinks',
   ] as AIFunction[]) {
     const fnConfig = config[fn]
     if (fnConfig?.provider === provider && fnConfig.baseUrl) return fnConfig.baseUrl
@@ -2197,6 +2208,22 @@ export async function getExplorationModelInstance(): Promise<LanguageModel> {
     provider,
     resolved.model,
     await getServiceTierModelSettings(config, 'exploration')
+  )
+}
+
+/**
+ * The Analysis links role's model, or null when the role is not configured —
+ * its one caller then borrows Text Generation, so absence is not an error here.
+ */
+export async function getAnalysisLinksModelInstance(): Promise<LanguageModel | null> {
+  const config = await getFunctionConfig('analysisLinks')
+  if (!config) return null
+  const resolved = await withResolvedCredentials(config)
+  const provider = createProviderInstance(resolved, 'analysisLinks')
+  return instantiateLanguageModel(
+    provider,
+    resolved.model,
+    await getServiceTierModelSettings(config, 'analysisLinks')
   )
 }
 

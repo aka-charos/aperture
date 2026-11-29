@@ -375,16 +375,39 @@ export function resolveReasoningOptions(input: {
  * The roles that actually READ this, and therefore the only ones allowed to
  * store it.
  *
- * Both write short structured prose from data already assembled for them — the
- * shape of work needing the least deliberation, and the shape whose failure mode
- * is a truncated answer rather than a slow one. `chat` is deliberately absent:
- * it is interactive, a reader is watching, and thinking is often the point.
+ * The two writing roles write short structured prose from data already
+ * assembled for them — the shape of work needing the least deliberation, and
+ * the shape whose failure mode is a truncated answer rather than a slow one.
+ * `analysisLinks` only reads, and unlike them its unset effort is not "send
+ * nothing" but the weakest the model offers ({@link analysisLinksEffort}).
+ * `chat` is deliberately absent: it is interactive, a reader is watching, and
+ * thinking is often the point.
  *
  * A role that stored an effort nothing reads would be a setting an operator can
  * see, save and believe in while no request changes — the same fault the
  * mechanism check above refuses one level down.
  */
-export const ROLES_WITH_REASONING_EFFORT = ['textGeneration', 'titleAnalysis'] as const
+export const ROLES_WITH_REASONING_EFFORT = ['textGeneration', 'titleAnalysis', 'analysisLinks'] as const
+
+/**
+ * The effort the Analysis links role sends: the one the operator chose, else
+ * the weakest this model offers — `none` where it has one.
+ *
+ * A deliberate exception to "unset sends nothing" (F-099), for the same reason
+ * short text has its floor: the provider's default is often deep thinking, and
+ * finding the names in a paragraph needs none. Measured on DeepSeek V4.1 Flash,
+ * `low` still thought about 2,500 tokens per analysis, five times the cost of
+ * the answer, and `none` lost no link that mattered.
+ *
+ * `configured` is the role's OWN setting. When the job borrows Text Generation
+ * (the role is unset) pass undefined: that role's effort is chosen for prose.
+ */
+export function analysisLinksEffort(
+  configured: string | undefined,
+  offered: readonly string[]
+): string | undefined {
+  return configured ?? weakestEffortAtOrAbove(offered, KNOWN_REASONING_EFFORTS[0])
+}
 
 export function roleReadsReasoningEffort(fn: string): boolean {
   return (ROLES_WITH_REASONING_EFFORT as readonly string[]).includes(fn)

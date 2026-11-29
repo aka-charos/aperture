@@ -2,6 +2,7 @@ import { Box } from '@mui/material'
 import {
   AutoFixHigh as AutoFixHighIcon,
   HubOutlined as HubOutlinedIcon,
+  Link as LinkIcon,
   Memory as MemoryIcon,
   SmartToy as SmartToyIcon,
   Theaters as TheatersIcon,
@@ -19,6 +20,7 @@ export interface AISetupGridConfig {
   exploration: FunctionConfig | null
   webSearch?: FunctionConfig | null
   titleAnalysis?: FunctionConfig | null
+  analysisLinks?: FunctionConfig | null
 }
 
 interface AISetupCardGridProps {
@@ -147,6 +149,24 @@ export function AISetupCardGrid({
               <WebSearchUsagePanel role="titleAnalysis" />
             ) : undefined
           }
+        />
+      )}
+
+      {/* Analysis links reads each stored analysis once for the films, series
+          and people it names (job `link-analysis-mentions`). Reading, not
+          writing, so a cheap model with reasoning off does it; unset, the job
+          borrows the Text Generation model. Settings only, like the two above. */}
+      {variant === 'settings' && (
+        <AIFunctionCard
+          functionType="analysisLinks"
+          title={t(`${keyPrefix}.cardAnalysisLinksTitle`)}
+          description={t(`${keyPrefix}.cardAnalysisLinksDesc`)}
+          icon={<LinkIcon />}
+          iconColor="#795548"
+          config={config?.analysisLinks ?? null}
+          onSave={(c) => onSave('analysisLinks', c)}
+          compact={isSetup}
+          isSetup={isSetup}
         />
       )}
     </Box>

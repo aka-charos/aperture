@@ -55,6 +55,8 @@ interface AIPricing {
   exploration: FunctionPricing | null
   webSearch: FunctionPricing | null
   titleAnalysis: FunctionPricing | null
+  /** Absent from an API older than the role. */
+  analysisLinks?: FunctionPricing | null
 }
 
 /** How to present a role's money: a real price, genuinely free, or unknown. */
@@ -419,6 +421,7 @@ export function CostEstimatorSection() {
       { key: 'exploration', labelKey: 'fnExploration' },
       { key: 'webSearch', labelKey: 'fnWebSearch' },
       { key: 'titleAnalysis', labelKey: 'fnTitleAnalysis' },
+      { key: 'analysisLinks', labelKey: 'fnAnalysisLinks' },
     ]
     return roles.flatMap(({ key, labelKey }) => {
       const rolePricing = pricing?.[key]

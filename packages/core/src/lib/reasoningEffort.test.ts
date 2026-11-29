@@ -14,6 +14,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
 import {
+  analysisLinksEffort,
   GLM_REASONING_EFFORTS,
   isGlmReasoningModel,
   KNOWN_REASONING_EFFORTS,
@@ -389,9 +390,10 @@ test('every GLM word already has a label', () => {
 // ---------------------------------------------------------------------------
 
 test('only the batch writing roles read an effort', () => {
-  assert.deepEqual([...ROLES_WITH_REASONING_EFFORT], ['textGeneration', 'titleAnalysis'])
+  assert.deepEqual([...ROLES_WITH_REASONING_EFFORT], ['textGeneration', 'titleAnalysis', 'analysisLinks'])
   assert.ok(roleReadsReasoningEffort('textGeneration'))
   assert.ok(roleReadsReasoningEffort('titleAnalysis'))
+  assert.ok(roleReadsReasoningEffort('analysisLinks'))
   // chat is interactive — a reader is watching and thinking is often the point.
   assert.ok(!roleReadsReasoningEffort('chat'))
   assert.ok(!roleReadsReasoningEffort('embeddings'))
@@ -459,4 +461,27 @@ test('the chosen word is always one the resolver will send', () => {
     effort: weakestEffortAtOrAbove(reasoningEffortsFor(googleModel)),
   })
   assert.deepEqual(gemini.providerOptions, { google: { thinkingConfig: { thinkingLevel: 'low' } } })
+})
+
+// ---------------------------------------------------------------------------
+// Analysis links: the chosen effort, else the weakest offered (none included)
+// ---------------------------------------------------------------------------
+
+test('analysis links sends the weakest effort the model offers, none included', () => {
+  // deepseek/deepseek-v4.1-flash as OpenRouter lists it: low still thought
+  // about 2,500 tokens per analysis.
+  assert.equal(analysisLinksEffort(undefined, ['max', 'high', 'low', 'none']), 'none')
+  assert.equal(analysisLinksEffort(undefined, OPENROUTER.gemini), 'minimal')
+  assert.equal(analysisLinksEffort(undefined, OPENROUTER.claude), 'low')
+  assert.equal(analysisLinksEffort(undefined, OPENROUTER.fugu), 'high')
+})
+
+test('analysis links honours an effort the operator chose', () => {
+  assert.equal(analysisLinksEffort('high', OPENROUTER.gpt), 'high')
+})
+
+test('analysis links sends nothing to a model with no effort vocabulary', () => {
+  assert.equal(analysisLinksEffort(undefined, []), undefined)
+  // An unrecognised word has no rank, so it is never called the weakest.
+  assert.equal(analysisLinksEffort(undefined, ['turbo']), undefined)
 })

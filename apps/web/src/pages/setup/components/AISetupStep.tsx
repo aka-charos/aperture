@@ -43,11 +43,13 @@ export function AISetupStep({ wizard }: AISetupStepProps) {
     chat: null,
     textGeneration: null,
     exploration: null,
-    // Neither is offered in the wizard — Web Search needs its own Google key,
-    // Title Analysis needs a retrieval backend — but the map is keyed by every
-    // AIFunction, so both have to appear here.
+    // None of these is offered in the wizard — Web Search needs its own Google
+    // key, Title Analysis needs a retrieval backend, Analysis links has nothing
+    // to read before there are analyses — but the map is keyed by every
+    // AIFunction, so all three have to appear here.
     webSearch: null,
     titleAnalysis: null,
+    analysisLinks: null,
   })
 
   // Fetch current AI config from each function endpoint (setup-safe)

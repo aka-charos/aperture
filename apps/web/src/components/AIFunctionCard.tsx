@@ -51,6 +51,7 @@ import {
   PROVIDERS_WITH_INPUT_TYPE,
   providerHasRateLimit,
   ROLES_WITH_REASONING_EFFORT,
+  ROLES_UNSET_EFFORT_IS_WEAKEST,
   ROLES_WITH_GENERATION_PARAMS,
   SUGGESTED_GENERATION_PARAMS,
   GENERATION_PARAM_RANGES,
@@ -85,6 +86,7 @@ export type AIFunction =
   | 'exploration'
   | 'webSearch'
   | 'titleAnalysis'
+  | 'analysisLinks'
 
 export interface ModelInfo {
   id: string
@@ -702,6 +704,8 @@ export function AIFunctionCard({
   const offersReasoningEffort =
     ROLES_WITH_REASONING_EFFORT.includes(functionType) &&
     ((modelEfforts?.length ?? 0) > 0 || storedReasoningEffort !== '')
+  // Unset means "the weakest this model offers" here, not the provider default.
+  const unsetEffortIsWeakest = ROLES_UNSET_EFFORT_IS_WEAKEST.includes(functionType)
 
   // Same shape as the effort above, and keyed on the SELECTED MODEL for the
   // same measured reason: a provider-level gate would offer temperature for
@@ -1901,7 +1905,13 @@ export function AIFunctionCard({
                 label={t('aiFunctionCard.reasoningLabel')}
                 onChange={(e) => setReasoningEffort(e.target.value)}
               >
-                <MenuItem value="">{t('aiFunctionCard.reasoningDefault')}</MenuItem>
+                <MenuItem value="">
+                  {t(
+                    unsetEffortIsWeakest
+                      ? 'aiFunctionCard.reasoningDefaultWeakest'
+                      : 'aiFunctionCard.reasoningDefault'
+                  )}
+                </MenuItem>
                 {reasoningEffortOptions(modelEfforts, reasoningEffort).map((value) => {
                   // A word OpenRouter adds after this ships has no translation.
                   // Rendering the vendor's own English name beats rendering a
@@ -1915,7 +1925,13 @@ export function AIFunctionCard({
                 })}
               </Select>
             </FormControl>
-            <FormHelperText>{t('aiFunctionCard.reasoningHelp')}</FormHelperText>
+            <FormHelperText>
+              {t(
+                unsetEffortIsWeakest
+                  ? 'aiFunctionCard.reasoningHelpWeakest'
+                  : 'aiFunctionCard.reasoningHelp'
+              )}
+            </FormHelperText>
           </Box>
         )}
 

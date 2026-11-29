@@ -6,7 +6,7 @@ Configure every AI capability in one place. AI is organized by **role** — each
 
 Admin console → **AI models** → **Providers & roles** (`/admin/ai/roles`).
 
-## The Six Roles
+## The Seven Roles
 
 | Role | What it does |
 |------|--------------|
@@ -16,8 +16,9 @@ Admin console → **AI models** → **Providers & roles** (`/admin/ai/roles`).
 | **Exploration** | The semantic graph (Media Graph) |
 | **Google Gemini Web Search** | Web grounding for the assistant's discovery turns — **Google only** (a second Gemini key is recommended; see quota below) |
 | **Title Analysis** | The grounded critical essays on detail pages — the only role with **fallback models** and request pacing |
+| **Analysis links** | Reads each stored analysis once for the films, series and people it names, so they link (job `link-analysis-mentions`). Reading, not writing: a cheap model with reasoning off is enough. Unset, the job uses the Text Generation model |
 
-The setup wizard requires the first four to be configured before it will finish; the other two are optional features that unlock when configured.
+The setup wizard requires the first four to be configured before it will finish; the other three are optional and appear only in the admin console.
 
 ## Per-Role Cards
 
@@ -26,8 +27,8 @@ Each card holds **provider → model → API key**, plus whatever that role and 
 - **API keys** are entered per card, and a role without a key of its own borrows the key of another role on the same provider. The Web Search and Title Analysis keys are never lent out, because they can spend Google grounding quota you may want kept on a separate project.
 - **Spare API keys** (Web Search and Title Analysis) rotate in, in order, when the key above runs out of quota. For Google each must come from a different Google project, since keys in one project share one limit.
 - **Custom models**: **Add Custom Model…** registers a model keyed to *(provider, role)*, so custom entries do not carry across roles. For LM Studio and Unsloth Studio it lists the models on the server; for an embeddings model it measures the vector width and picks the matching table. A model cannot be added until it tests successfully.
-- **Reasoning effort** on the Text Generation and Title Analysis cards, when the chosen model offers it. The levels listed are the ones that model accepts; **Provider default** sends nothing. A reasoning model bills its scratchpad from the same output budget as the answer, so lowering this can stop answers being cut short.
-- **Service tier** on the language roles (Chat, Text Generation, Exploration, Title Analysis) when the provider is OpenRouter: **Flex** is cheaper and slower and is never moved to standard capacity, so when the provider is busy a flex call fails rather than costing more. The card says whether the model has a flex endpoint.
+- **Reasoning effort** on the Text Generation, Title Analysis and Analysis links cards, when the chosen model offers it. The levels listed are the ones that model accepts; **Provider default** sends nothing. A reasoning model bills its scratchpad from the same output budget as the answer, so lowering this can stop answers being cut short. Analysis links is the exception: unset, it sends the **lowest level this model offers** (often None), because finding names needs no thinking and even Low cost about five times the answer on DeepSeek V4.1 Flash. While that card is empty the job borrows the Text Generation model at that lowest level too, never Text Generation's own setting.
+- **Service tier** on the language roles (Chat, Text Generation, Exploration, Title Analysis, Analysis links) when the provider is OpenRouter: **Flex** is cheaper and slower and is never moved to standard capacity, so when the provider is busy a flex call fails rather than costing more. The card says whether the model has a flex endpoint.
 - **Temperature** and **Top P** on the Title Analysis card, and only when the chosen model's catalogue entry declares them — many OpenRouter models do not accept temperature at all, so the fields appear per model rather than per provider. Empty means the provider default. The number in a grey field is a suggestion, not a stored value; move one of the two at a time, or a change cannot be attributed.
 - **Fallback models** and **call spacing** on the Title Analysis card: models tried in order when the first fails, and a pause between calls for a rate-limited free plan (hidden for LM Studio, Unsloth Studio and Ollama, which have no rate limit).
 - **Retrieval mode** (and, for a mode on OpenRouter, a pinned **upstream**) on the Embeddings card, for models that support one. Each mode is a separate set of vectors; see [Embedding models](embedding-models.md).

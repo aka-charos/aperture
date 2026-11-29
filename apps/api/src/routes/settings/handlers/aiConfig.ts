@@ -233,6 +233,7 @@ export function registerAiConfigHandlers(fastify: FastifyInstance) {
         baseUrl?: string
         fallbackApiKeys?: string[]
       }
+      analysisLinks?: { provider: ProviderType; model: string; apiKey?: string; baseUrl?: string }
     }
   }>('/api/settings/ai', { preHandler: requireAdmin, schema: { tags: ['settings'] } }, async (request, reply) => {
     try {
@@ -256,6 +257,10 @@ export function registerAiConfigHandlers(fastify: FastifyInstance) {
         titleAnalysis: updates.titleAnalysis
           ? { ...currentConfig.titleAnalysis, ...updates.titleAnalysis }
           : currentConfig.titleAnalysis,
+        // Rebuilt like the others, or a save through this route would drop it.
+        analysisLinks: updates.analysisLinks
+          ? { ...currentConfig.analysisLinks, ...updates.analysisLinks }
+          : (currentConfig.analysisLinks ?? null),
       }
 
       await setAIConfig(newConfig)

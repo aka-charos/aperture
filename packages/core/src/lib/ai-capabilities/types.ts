@@ -208,6 +208,12 @@ export interface ProviderMetadata {
  * asked for its providers and models and got `400 Bad Request` — which the web
  * reads as "no models available", for every provider, with the "add a custom
  * model" escape hatch rejected by the same rule. Derive, never retype.
+ *
+ * `analysisLinks` reads stored analyses for the films, series and people they
+ * name (job `link-analysis-mentions`). It is its own role because that is
+ * reading, not writing: a cheap model with its reasoning off does it, and
+ * borrowing the Text Generation model billed thousands of thinking tokens per
+ * analysis.
  */
 export const AI_FUNCTIONS = [
   'embeddings',
@@ -216,6 +222,7 @@ export const AI_FUNCTIONS = [
   'exploration',
   'webSearch',
   'titleAnalysis',
+  'analysisLinks',
 ] as const
 
 export type AIFunction = (typeof AI_FUNCTIONS)[number]

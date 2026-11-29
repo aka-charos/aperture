@@ -69,7 +69,11 @@ export function getProvidersForFunction(fn: AIFunction): ProviderMetadata[] {
     // support and deliberately admits the local providers — a self-hosted model
     // is the point, since a per-day grounding cap is what made a library-wide
     // pass impossible.
-    if (fn === 'textGeneration' || fn === 'titleAnalysis') return p.supportsTextGeneration
+    // Analysis links reads an analysis and answers a list as JSON, with a text
+    // fallback for a model that cannot answer to a schema, so any writing model
+    // qualifies.
+    if (fn === 'textGeneration' || fn === 'titleAnalysis' || fn === 'analysisLinks')
+      return p.supportsTextGeneration
     if (fn === 'exploration') return p.supportsExploration
     // Web Search still grounds through the provider, so it stays Google-only.
     if (fn === 'webSearch') return p.id === 'google' && p.chatModels.length > 0
@@ -90,7 +94,8 @@ export function getModelsForFunction(providerId: string, fn: AIFunction): ModelM
   if (fn === 'exploration') {
     return pool.filter((m) => m.capabilities.supportsObjectGeneration)
   }
-  // Embeddings, textGeneration and titleAnalysis take the pool as it stands.
+  // Embeddings, textGeneration, titleAnalysis and analysisLinks take the pool as
+  // it stands.
   return pool
 }
 

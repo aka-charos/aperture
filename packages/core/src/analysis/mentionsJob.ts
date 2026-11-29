@@ -5,10 +5,10 @@
  * `./mentionExtraction.ts` (prompt, checks), `./workResolution.ts` (where a
  * mention links), `./mentionsPending.ts` (what is due). Evidence: F-213.
  *
- * One model call per analysis, on the Text Generation role at the short-text
- * reasoning setting (`getShortTextWriter`): extraction needs no deep thinking,
- * and the role's own setting would bill a long scratchpad on every call.
- * Measured on 50 analyses: about $0.002 and 15 s each.
+ * One model call per analysis, on the Analysis links role (Text Generation
+ * while that is unset), with reasoning at the weakest the model offers unless
+ * the role says otherwise (`./mentionsWriter.ts`). Measured on DeepSeek V4.1
+ * Flash: about $0.002 an analysis at reasoning `low`, $0.0004 at `none`.
  *
  * Library lookups and TMDb are code, not the model. A mention TMDb could not
  * be asked about is stored unlinked with `retry`, and every run first tries
@@ -20,7 +20,7 @@
 import { generateObject, generateText } from 'ai'
 import { query } from '../lib/db.js'
 import { createChildLogger } from '../lib/logger.js'
-import { getShortTextWriter, type ShortTextWriter } from '../lib/shortText.js'
+import { getMentionsWriter, type MentionsWriter } from './mentionsWriter.js'
 import { parseModelJson } from '../lib/modelJson.js'
 import { describeAiError } from '../lib/aiErrors.js'
 import { searchTmdbTitles, tmdbTitleMakers } from '../tmdb/titleSearch.js'
@@ -103,7 +103,7 @@ async function pendingAnalyses(limit: number): Promise<PendingRow[]> {
 // ---------------------------------------------------------------- the model
 
 async function extract(
-  writer: ShortTextWriter,
+  writer: MentionsWriter,
   subject: ExtractionSubject,
   text: string
 ): Promise<ExtractedMention[]> {
@@ -495,14 +495,18 @@ export async function linkAnalysisMentions(
   if (result.refreshed > 0)
     log('info', `Updated ${result.refreshed} stored analyses without a model call (TMDb asked again)`)
 
-  const writer = await getShortTextWriter()
+  const writer = await getMentionsWriter()
   const model = `${writer.provider}:${writer.modelId}`
   const pending = await pendingAnalyses(
     Math.max(1, options.maxTitles ?? DEFAULT_MAX_MENTION_TITLES_PER_RUN)
   )
+  const notes = [
+    writer.effort ? `reasoning ${writer.effort}` : null,
+    writer.role === 'textGeneration' ? 'borrowed from Text Generation: Analysis links is not set' : null,
+  ].filter(Boolean)
   log(
     'info',
-    `${pending.length} analyses to read with ${model}${writer.effort ? ` (reasoning ${writer.effort})` : ''}`
+    `${pending.length} analyses to read with ${model}${notes.length ? ` (${notes.join('; ')})` : ''}`
   )
 
   let next = 0

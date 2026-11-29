@@ -267,6 +267,7 @@ export {
   THINKING_LEVELS,
   ROLES_WITH_REASONING_EFFORT,
   roleReadsReasoningEffort,
+  analysisLinksEffort,
   isThinkingLevel,
   reasoningEffortsFor,
   orderReasoningEfforts,
