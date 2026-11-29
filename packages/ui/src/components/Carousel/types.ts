@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 
 export interface CarouselProps {
-  /** Carousel title */
-  title: string
+  /** Carousel title (a node, so a loading row can show a skeleton in its place) */
+  title: ReactNode
   /** Optional subtitle/description */
   subtitle?: string
   /** Loading state - shows skeletons */

@@ -23,6 +23,8 @@ The biography, dates and birthplace come from your media server's record of the 
 
 Header chips summarize the person's footprint in your library: **"12 as Actor"**, **"3 as Director"**, **"20 Movies"**, **"4 Series"**.
 
+The page opens at once with the name. The photo, dates and biography fill in as they arrive, then the titles, then the TMDb section below. A placeholder holds each part's place until then.
+
 ### Filmography From Your Library
 
 Everything of theirs your library holds, in poster carousels **grouped by media type and role** — the same grouping as the TMDb section below: *Movies · Acting*, *Movies · Director*, *TV Series · Creator*, and so on. A title they both acted in and directed appears in both rows. A film's camera, music and editing credits have rows of their own: *Movies · Cinematography*, *Movies · Music*, *Movies · Editing*.

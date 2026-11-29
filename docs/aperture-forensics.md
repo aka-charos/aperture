@@ -2870,3 +2870,16 @@ After them: 499 links drawn over the 50 analyses (216 people), against 507 befor
 What the replay lost: Mesrine and Nymphomaniac (arbitrary part picks, right to go); Assayas's *Carlos* in an analysis of a film with a character Carlos Buesa, and *Predator* in an analysis of *Prey*, whose cast lists the Predator. Both of those were right, but only because the film was named before the character. Refusing a character's name is the rule that also keeps "The Predator himself is played by…" off the film.
 
 **Rejected:** dictionary matching of titles (F-212); a link on every section's first occurrence (the Predator); a makerless TMDb fallback when the model gives no maker (wrong editions); linking books and plays (no page to open); a request button in the TMDb dialog (not in this change).
+
+
+## F-214
+
+**The person page waited seconds on one query, and drew nothing until every part had answered.** Measured 2026-11-29 on a production library with a five-figure film count. Each visit's main request took 6–12 s in the access log, warm caches included; its TMDb side (`credits-gap`, asked at the same time) took about 2 s. The page showed a spinner until the main request finished.
+
+**Where the time went.** The name match compared `lower()` of every cast name (a few dozen per film, up to 200) and of each crew array against the name, row by row. No index serves that, so every visit read and unpacked the cast of every film: the film half alone took 4.1 s cold (the cast lives in TOAST, mostly read from disk) and 1.7 s warm. When the media server's record of the person was not cached, `findPersonMediaServerItemIdForName` scanned every cast again, with ILIKE.
+
+**The fix.** `credited_name_keys` (`0232`): every name a row credits, through the same `lower()`, as a stored generated column with a GIN index, compared `@> ARRAY[lower($1)]`. On a copy of the film credits the match took 1.9 ms instead of 4.1 s, and found the same titles for seven names checked (a crew-only composer among them, a name stored in two cases, a family-name-first spelling that matches nothing either way). Adding the column and index to the copy took about 20 s, paid once while the API starts. The migration was run twice, written to after, and restored from `pg_dump` (empty `search_path`) in scratch databases: the keys were recomputed each time.
+
+**The page draws its parts as they arrive.** It asks for the person's profile (`/profile`: portrait, biography, dates) and their titles separately. The header (name, back button) is drawn from the address at once, and each part holds a placeholder until its answer lands. The TMDb section waits for the library rows, so it never lands above them and moves when they arrive.
+
+**Rejected:** an expression index without a stored column (every query must repeat the indexed expression exactly or the planner ignores the index); `lower(actors::text) LIKE '%name%'` (3.3 s warm, and it matches inside longer names); a third request so the media server's facts show before TMDb's (TMDb is consulted for nearly everyone, since a living person has no death date, and its answers are cached).

@@ -156,6 +156,9 @@ export {
   type LibraryTitleRef,
 } from './personTmdbCredits.js'
 
+// Whether a title credits a person by name, in any role (stored keys, 0232)
+export { creditedNameSql, CREDITED_NAME_COLUMNS } from './personNameMatch.js'
+
 // Person portrait push (media server item id from sync)
 export { findPersonMediaServerItemIdForName } from './personPortraitPush.js'
 

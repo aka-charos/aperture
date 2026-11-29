@@ -1487,6 +1487,9 @@ export {
   type TmdbTitleCredit,
   type TmdbCreditMedia,
   type LibraryTitleRef,
+  // Whether a title credits a person by name, in any role
+  creditedNameSql,
+  CREDITED_NAME_COLUMNS,
   // Media server person metadata (bio, birth/death, birthplace)
   getPersonMediaServerDetails,
   type PersonMediaServerDetails,

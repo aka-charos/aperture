@@ -14,6 +14,7 @@ import {
   InputLabel,
   MenuItem,
   Select,
+  Skeleton,
 } from '@mui/material'
 import { alpha, useTheme } from '@mui/material/styles'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
@@ -42,7 +43,6 @@ import {
   TmdbExternalDetailModal,
   type TmdbExternalDetailPayload,
 } from '../components/TmdbExternalDetailModal'
-import { withServerMessageDetail } from '../lib/withServerMessageDetail'
 
 interface ContentItem {
   id: string
@@ -57,7 +57,8 @@ interface ContentItem {
   credits?: string[]
 }
 
-interface PersonData {
+/** Who the person is (`GET /api/discover/person/:name/profile`). */
+interface PersonProfile {
   name: string
   imageUrl: string | null
   tmdbFallbackImageUrl?: string | null
@@ -65,6 +66,11 @@ interface PersonData {
   birthDate?: string | null
   deathDate?: string | null
   birthPlace?: string | null
+}
+
+/** What the library holds of theirs (`GET /api/discover/person/:name`). */
+interface PersonTitles {
+  name: string
   movies: ContentItem[]
   series: ContentItem[]
   stats: {
@@ -148,9 +154,13 @@ export function PersonDetailPage() {
   const { getRating, setRating } = useUserRatings()
   const { isWatched, getEpisodeProgress } = useWatchStatus()
   const { isWatching, toggleWatching } = useWatching()
-  const [data, setData] = useState<PersonData | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  // The header draws at once from the name in the address; its facts and the
+  // library's titles arrive separately and each fills its own part.
+  const [profile, setProfile] = useState<PersonProfile | null>(null)
+  const [profileLoading, setProfileLoading] = useState(true)
+  const [titles, setTitles] = useState<PersonTitles | null>(null)
+  const [titlesLoading, setTitlesLoading] = useState(true)
+  const [titlesFailed, setTitlesFailed] = useState(false)
   const [creditsGap, setCreditsGap] = useState<CreditsGapResponse | null>(null)
   const [creditsGapLoading, setCreditsGapLoading] = useState(false)
   const [seerrStatuses, setSeerrStatuses] = useState<
@@ -181,44 +191,60 @@ export function PersonDetailPage() {
   const { submitRequest, fetchTVDetails, isRequesting } = useSeerrRequest()
 
   useEffect(() => {
-    const fetchPerson = async () => {
-      if (!name) return
+    if (!name) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const base = `/api/discover/person/${encodeURIComponent(name)}`
+    setProfile(null)
+    setProfileLoading(true)
+    setTitles(null)
+    setTitlesLoading(true)
+    setTitlesFailed(false)
 
-      try {
-        setLoading(true)
-        setError(null)
-        const response = await fetch(`/api/discover/person/${encodeURIComponent(name)}`, {
-          credentials: 'include',
-        })
+    // Without a profile the header keeps the name and the initial: nothing
+    // else on the page depends on it.
+    void fetch(`${base}/profile`, { credentials: 'include', signal })
+      .then((r) => (r.ok ? (r.json() as Promise<PersonProfile>) : null))
+      .then((result) => {
+        if (!signal.aborted) setProfile(result)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!signal.aborted) setProfileLoading(false)
+      })
 
-        if (!response.ok) {
-          throw new Error(t('personDetail.errorLoad'))
-        }
+    void fetch(base, { credentials: 'include', signal })
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+        return r.json() as Promise<PersonTitles>
+      })
+      .then((result) => {
+        if (!signal.aborted) setTitles(result)
+      })
+      .catch(() => {
+        if (!signal.aborted) setTitlesFailed(true)
+      })
+      .finally(() => {
+        if (!signal.aborted) setTitlesLoading(false)
+      })
 
-        const result = await response.json()
-        setData(result)
-      } catch (err) {
-        setError(
-          err instanceof Error
-            ? withServerMessageDetail(t, err.message)
-            : t('personDetail.errorGeneric'),
-        )
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    fetchPerson()
-  }, [name, t])
+    return () => controller.abort()
+  }, [name])
 
   useEffect(() => {
     if (!name) return
+    const controller = new AbortController()
+    const { signal } = controller
+    setCreditsGap(null)
+    setSeerrStatuses({})
     setCreditsGapLoading(true)
     void fetch(`/api/discover/person/${encodeURIComponent(name)}/credits-gap`, {
       credentials: 'include',
+      signal,
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((g: CreditsGapResponse | null) => {
+        if (signal.aborted) return
         setCreditsGap(g)
         const flatMissing = g?.missing.flatMap((gr) => gr.rows) ?? []
         if (g?.tmdbPersonId != null && flatMissing.length > 0) {
@@ -231,22 +257,31 @@ export function PersonDetailPage() {
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ items }),
+            signal,
           })
             .then((r) => r.json())
             .then((d: { statuses?: Record<number, SeerrBatchStatus> }) => {
-              if (d?.statuses) setSeerrStatuses(d.statuses)
+              if (d?.statuses && !signal.aborted) setSeerrStatuses(d.statuses)
             })
             .catch(() => {})
 
           const probe = flatMissing[0]
           const mt = probe.mediaType === 'movie' ? 'movie' : 'tv'
-          void fetch(`/api/seerr/status/${mt}/${probe.tmdbId}`, { credentials: 'include' })
+          void fetch(`/api/seerr/status/${mt}/${probe.tmdbId}`, { credentials: 'include', signal })
             .then((r) => r.json())
-            .then((d: { canRequest?: boolean }) => setCanRequestSeerr(d.canRequest === true))
-            .catch(() => setCanRequestSeerr(false))
+            .then((d: { canRequest?: boolean }) => {
+              if (!signal.aborted) setCanRequestSeerr(d.canRequest === true)
+            })
+            .catch(() => {
+              if (!signal.aborted) setCanRequestSeerr(false)
+            })
         }
       })
-      .finally(() => setCreditsGapLoading(false))
+      .catch(() => {})
+      .finally(() => {
+        if (!signal.aborted) setCreditsGapLoading(false)
+      })
+    return () => controller.abort()
   }, [name])
 
   useEffect(() => {
@@ -259,8 +294,8 @@ export function PersonDetailPage() {
 
   const { displaySrc: avatarSrc, onImageError: handleAvatarError } = usePersonPortrait({
     personName: decodedName,
-    mediaImageUrl: data?.imageUrl,
-    tmdbImageUrl: data?.tmdbFallbackImageUrl,
+    mediaImageUrl: profile?.imageUrl,
+    tmdbImageUrl: profile?.tmdbFallbackImageUrl,
   })
 
   useEffect(() => {
@@ -269,19 +304,19 @@ export function PersonDetailPage() {
 
   // Collect backdrop URLs from movies and series (must be before early returns)
   const backdropUrls = useMemo(() => {
-    if (!data) return []
-    const movieBackdrops = data.movies.map(m => m.backdropUrl)
-    const seriesBackdrops = data.series.map(s => s.backdropUrl)
+    if (!titles) return []
+    const movieBackdrops = titles.movies.map(m => m.backdropUrl)
+    const seriesBackdrops = titles.series.map(s => s.backdropUrl)
     return [...movieBackdrops, ...seriesBackdrops]
-  }, [data])
+  }, [titles])
 
   // Library titles by medium and role, like the TMDb section below. TMDb's
   // roles join once the credits lookup lands; until then the media server's.
   const libraryCreditGroups = useMemo(() => {
-    if (!data) return []
+    if (!titles) return []
     const tmdbInLibrary = (creditsGap?.inLibrary ?? []).flatMap((group) => group.rows)
-    return groupLibraryCredits(data.movies, data.series, tmdbInLibrary)
-  }, [data, creditsGap?.inLibrary])
+    return groupLibraryCredits(titles.movies, titles.series, tmdbInLibrary)
+  }, [titles, creditsGap?.inLibrary])
 
   const creditsMissingGroupsFiltered = useMemo(() => {
     if (!creditsGap?.missing) return []
@@ -296,27 +331,15 @@ export function PersonDetailPage() {
       .filter((g): g is CreditsGapGroup => g != null)
   }, [creditsGap?.missing, creditsMediaFilter, creditsRoleFilter])
 
-  if (loading) {
-    return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', py: 8 }}>
-        <CircularProgress />
-      </Box>
-    )
-  }
-
-  if (error || !data) {
-    return (
-      <Box sx={{ p: 3 }}>
-        <Alert severity="error">{error || t('personDetail.notFound')}</Alert>
-      </Box>
-    )
-  }
-
-  const birthDateText = data.birthDate ? formatPersonDate(data.birthDate, i18n.language) : null
-  const deathDateText = data.deathDate ? formatPersonDate(data.deathDate, i18n.language) : null
-  const currentAge = data.birthDate && !data.deathDate ? calcAge(data.birthDate) : null
-  const ageAtDeath = data.birthDate && data.deathDate ? calcAge(data.birthDate, data.deathDate) : null
-  const bioNeedsClamp = (data.overview?.length ?? 0) > BIO_CLAMP_THRESHOLD
+  const birthDate = profile?.birthDate ?? null
+  const deathDate = profile?.deathDate ?? null
+  const birthPlace = profile?.birthPlace ?? null
+  const overview = profile?.overview ?? null
+  const birthDateText = birthDate ? formatPersonDate(birthDate, i18n.language) : null
+  const deathDateText = deathDate ? formatPersonDate(deathDate, i18n.language) : null
+  const currentAge = birthDate && !deathDate ? calcAge(birthDate) : null
+  const ageAtDeath = birthDate && deathDate ? calcAge(birthDate, deathDate) : null
+  const bioNeedsClamp = (overview?.length ?? 0) > BIO_CLAMP_THRESHOLD
 
   const markCreditsRowRequested = (tmdbId: number) => {
     setSeerrStatuses((prev) => ({
@@ -492,8 +515,9 @@ export function PersonDetailPage() {
           minHeight: 200,
         }}
       >
-        {/* Rotating fanart backdrop */}
-        <RotatingBackdrop backdropUrls={backdropUrls} />
+        {/* Rotating fanart backdrop: mounted once the titles are in, since it
+            reads its list once. */}
+        {titles && <RotatingBackdrop key={decodedName} backdropUrls={backdropUrls} />}
 
         {/* Content overlay */}
         <Box sx={{ position: 'relative', zIndex: 2 }}>
@@ -552,6 +576,9 @@ export function PersonDetailPage() {
                 {decodedName}
               </Typography>
 
+              {profileLoading && (
+                <Skeleton variant="text" width={240} sx={{ fontSize: '0.875rem' }} />
+              )}
               {birthDateText && (
                 <Typography
                   variant="body2"
@@ -560,15 +587,15 @@ export function PersonDetailPage() {
                   {currentAge != null
                     ? t('personDetail.bornAge', { date: birthDateText, age: currentAge })
                     : t('personDetail.born', { date: birthDateText })}
-                  {data.birthPlace ? ` · ${data.birthPlace}` : ''}
+                  {birthPlace ? ` · ${birthPlace}` : ''}
                 </Typography>
               )}
-              {!birthDateText && data.birthPlace && (
+              {!birthDateText && birthPlace && (
                 <Typography
                   variant="body2"
                   sx={{ textShadow: (t) => t.palette.surface.heroTextShadow, opacity: 0.9 }}
                 >
-                  {data.birthPlace}
+                  {birthPlace}
                 </Typography>
               )}
               {deathDateText && (
@@ -586,36 +613,44 @@ export function PersonDetailPage() {
                 display="flex"
                 flexWrap="wrap"
                 gap={1}
-                mt={birthDateText || data.birthPlace || deathDateText ? 1 : 0}
+                mt={profileLoading || birthDateText || birthPlace || deathDateText ? 1 : 0}
               >
-                {data.stats.asActor > 0 && (
+                {titlesLoading &&
+                  [0, 1, 2].map((i) => (
+                    <Skeleton key={i} variant="rounded" width={88} height={24} sx={{ borderRadius: 4 }} />
+                  ))}
+                {titles && titles.stats.asActor > 0 && (
                   <Chip
                     icon={<PersonIcon />}
-                    label={`${data.stats.asActor} as Actor`}
+                    label={`${titles.stats.asActor} as Actor`}
                     size="small"
                     sx={{ bgcolor: alpha(theme.palette.primary.main, 0.6), backdropFilter: 'blur(4px)' }}
                   />
                 )}
-                {data.stats.asDirector > 0 && (
+                {titles && titles.stats.asDirector > 0 && (
                   <Chip
                     icon={<VideocamIcon />}
-                    label={`${data.stats.asDirector} as Director`}
+                    label={`${titles.stats.asDirector} as Director`}
                     size="small"
                     sx={{ bgcolor: alpha(theme.palette.secondary.main, 0.6), backdropFilter: 'blur(4px)' }}
                   />
                 )}
-                <Chip
-                  icon={<MovieIcon />}
-                  label={`${data.stats.totalMovies} Movies`}
-                  size="small"
-                  sx={{ bgcolor: (t) => alpha(t.palette.background.paper, 0.6), backdropFilter: 'blur(4px)' }}
-                />
-                <Chip
-                  icon={<TvIcon />}
-                  label={`${data.stats.totalSeries} Series`}
-                  size="small"
-                  sx={{ bgcolor: (t) => alpha(t.palette.background.paper, 0.6), backdropFilter: 'blur(4px)' }}
-                />
+                {titles && (
+                  <>
+                    <Chip
+                      icon={<MovieIcon />}
+                      label={`${titles.stats.totalMovies} Movies`}
+                      size="small"
+                      sx={{ bgcolor: (t) => alpha(t.palette.background.paper, 0.6), backdropFilter: 'blur(4px)' }}
+                    />
+                    <Chip
+                      icon={<TvIcon />}
+                      label={`${titles.stats.totalSeries} Series`}
+                      size="small"
+                      sx={{ bgcolor: (t) => alpha(t.palette.background.paper, 0.6), backdropFilter: 'blur(4px)' }}
+                    />
+                  </>
+                )}
               </Box>
             </Box>
           </Box>
@@ -625,7 +660,15 @@ export function PersonDetailPage() {
       {/* Content */}
       <Box sx={{ px: { xs: 0, sm: 3 }, py: 4 }}>
         {/* Biography */}
-        {data.overview && (
+        {profileLoading && (
+          <Box mb={4} maxWidth="120ch">
+            <Skeleton variant="text" width={140} sx={{ fontSize: '1.25rem', mb: 0.5 }} />
+            <Skeleton variant="text" />
+            <Skeleton variant="text" />
+            <Skeleton variant="text" width="60%" />
+          </Box>
+        )}
+        {overview && (
           <Box mb={4} maxWidth="120ch">
             <Typography variant="h6" fontWeight={600} gutterBottom>
               {t('personDetail.biography')}
@@ -645,7 +688,7 @@ export function PersonDetailPage() {
                   : {}),
               }}
             >
-              {data.overview}
+              {overview}
             </Typography>
             {bioNeedsClamp && (
               <Button
@@ -660,6 +703,18 @@ export function PersonDetailPage() {
         )}
 
         {/* In the library, by medium and role */}
+        {titlesLoading && (
+          <Box mb={4}>
+            <BaseCarousel title={<Skeleton variant="text" width={220} />} loading fitItems>
+              {null}
+            </BaseCarousel>
+          </Box>
+        )}
+        {titlesFailed && (
+          <Alert severity="error" sx={{ mb: 4 }}>
+            {t('personDetail.errorLoad')}
+          </Alert>
+        )}
         {libraryCreditGroups.map((group) => (
           <Box key={group.groupKey} mb={4}>
             <BaseCarousel
@@ -713,13 +768,14 @@ export function PersonDetailPage() {
           </Box>
         ))}
 
-        {creditsGapLoading && (
+        {creditsGapLoading && !titlesLoading && (
           <Box display="flex" justifyContent="center" py={2}>
             <CircularProgress size={28} />
           </Box>
         )}
 
         {!creditsGapLoading &&
+          !titlesLoading &&
           creditsGap?.tmdbPersonId != null &&
           creditsGap.missing.some((g) => g.rows.length > 0) && (
             <Box mb={4}>
@@ -819,7 +875,7 @@ export function PersonDetailPage() {
           )}
 
         {/* Empty state */}
-        {data.movies.length === 0 && data.series.length === 0 && (
+        {titles && titles.movies.length === 0 && titles.series.length === 0 && (
           <Alert severity="info">
             No content found for {decodedName} in your library.
           </Alert>

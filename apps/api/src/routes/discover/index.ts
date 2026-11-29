@@ -8,13 +8,7 @@ import {
   displayRatingSql,
   listPeopleForBrowse,
   resolveTmdbPersonProfileImageUrl,
-  getCachedOrFetchCombinedCredits,
-  getCachedOrFetchPersonDetails,
-  tmdbCreditsByTitle,
-  tmdbPersonAgreesWithLibrary,
-  tmdbTitleKey,
   getPersonCreditsGap,
-  getPersonMediaServerDetails,
   findPersonMediaServerItemIdForName,
   pushImageToMediaServer,
   resolveStudioLogo,
@@ -28,30 +22,8 @@ import { requireAuth, requireAdmin } from '../../plugins/auth.js'
 import { scopeClause, viewerScope } from '../../lib/viewerScope.js'
 import { discoverSchemas, getPeopleListSchema } from './schemas.js'
 import { registerTmdbExternalDetailRoutes } from './tmdbExternalDetail.js'
-import {
-  personCreditItem,
-  personCreditStats,
-  sortPersonCredits,
-  tmdbIdsThatAddTitles,
-  type ContentItem,
-  type PersonCreditRow,
-  type PersonCreditStats,
-} from './personCredits.js'
-
-interface PersonResponse {
-  name: string
-  imageUrl: string | null
-  /** TMDb profile URL when media server has no portrait (optional eager load). */
-  tmdbFallbackImageUrl?: string | null
-  /** Person metadata from the media server (null when it has none). */
-  overview: string | null
-  birthDate: string | null
-  deathDate: string | null
-  birthPlace: string | null
-  movies: ContentItem[]
-  series: ContentItem[]
-  stats: PersonCreditStats
-}
+import { type ContentItem } from './personCredits.js'
+import { loadPersonProfile, loadPersonTitles } from './personPage.js'
 
 interface StudioResponse {
   name: string
@@ -210,201 +182,33 @@ const discoverRoutes: FastifyPluginAsync = async (fastify) => {
   )
 
   /**
+   * GET /api/discover/person/:name/profile
+   * Who the person is: portrait, biography, dates, birthplace. Asked beside the
+   * titles below, so the page's header fills in without waiting for them
+   * (personPage.ts).
+   */
+  fastify.get<{ Params: { name: string } }>(
+    '/api/discover/person/:name/profile',
+    { preHandler: requireAuth, schema: { tags: ['discovery'] } },
+    async (request, reply) => {
+      // Already decoded once by the router; a second decode breaks names with a %.
+      const name = request.params.name
+      return reply.send(await loadPersonProfile(await viewerScope(request), name, request.log))
+    }
+  )
+
+  /**
    * GET /api/discover/person/:name
-   * Get all movies and series featuring a person (actor or director)
+   * The library's movies and series crediting a person, in any role, with the
+   * header counts. Only titles this viewer may open (lib/viewerScope.ts).
    */
   fastify.get<{ Params: { name: string } }>(
     '/api/discover/person/:name',
-    { preHandler: requireAuth, schema: { tags: ["discovery"] } },
+    { preHandler: requireAuth, schema: { tags: ['discovery'] } },
     async (request, reply) => {
-      const { name } = request.params
       // Already decoded once by the router; a second decode breaks names with a %.
-      const decodedName = name
-
-      // Only titles this viewer may open (lib/viewerScope.ts).
-      const scope = await viewerScope(request)
-      const movieParams: unknown[] = [decodedName]
-      const moviesInScope = scopeClause(scope, 'm', movieParams)
-      const seriesParams: unknown[] = [decodedName]
-      const seriesInScope = scopeClause(scope, 's', seriesParams)
-
-      // Titles where the person is credited, with HOW: the page groups them by
-      // medium and role, the way its "Not in your library" section groups TMDb's.
-      // The media server records cast, directors and writers; a show's creators
-      // come from TMDb in their own column (series.directors is empty for nearly
-      // every show — see CLAUDE.md, creators rule). A film's cinematographers,
-      // composers and editors come from TMDb enrichment: they are searched too,
-      // or a person credited only that way (the title page links every crew
-      // chip here, and so do analyses) gets a page with no titles at all, since
-      // TMDb's own credits are trusted only after a name match (core
-      // discover/personTmdbCredits.ts). Shows carry no such columns.
-      //
-      // A person is one person whatever case a credit was stored in: the
-      // credits index (core trails/rules.ts `normalizeName`) folds case, and
-      // the links it makes (analyses, Next from here) carry whichever spelling
-      // it met first, so a case-sensitive match showed only the titles spelled
-      // that way. Accents still count, as they do there. `lower() = lower()`
-      // rather than ILIKE, which reads a `_` or `%` in a name as a wildcard.
-      const named = (column: string) =>
-        `EXISTS (SELECT 1 FROM unnest(COALESCE(${column}, '{}')) AS credited(name) WHERE lower(credited.name) = lower($1))`
-      const castNamed = (alias: 'm' | 's') =>
-        `EXISTS (SELECT 1 FROM jsonb_array_elements(${alias}.actors) AS a WHERE lower(a->>'name') = lower($1))`
-      const creditColumns = (alias: 'm' | 's') => `
-          ${alias}.id,
-          ${alias}.tmdb_id::text AS tmdb_id,
-          ${alias}.title,
-          ${alias}.year,
-          ${alias}.poster_url,
-          ${alias}.backdrop_url,
-          ${alias}.genres,
-          ${displayRatingSql(alias)} AS community_rating,
-          ${castNamed(alias)} AS is_actor,
-          ${
-            // A show's directors column is the media server's Director AND
-            // Creator people in one list (both mappers), and at series level
-            // those are its creators; it is read as Creator, with TMDb's.
-            alias === 's'
-              ? `false AS is_director,
-          (${named('s.directors')} OR ${named('s.tmdb_creators')}) AS is_creator,
-          false AS is_cinematographer,
-          false AS is_composer,
-          false AS is_editor,`
-              : `${named('m.directors')} AS is_director,
-          false AS is_creator,
-          ${named('m.cinematographers')} AS is_cinematographer,
-          ${named('m.composers')} AS is_composer,
-          ${named('m.editors')} AS is_editor,`
-          }
-          ${named(`${alias}.writers`)} AS is_writer,
-          (
-            SELECT a->>'role' FROM jsonb_array_elements(${alias}.actors) AS a
-            WHERE lower(a->>'name') = lower($1)
-            LIMIT 1
-          ) AS role`
-      const creditedWhere = (alias: 'm' | 's') => `(
-          ${castNamed(alias)}
-          OR ${named(`${alias}.directors`)}
-          OR ${named(`${alias}.writers`)}
-          ${
-            alias === 's'
-              ? `OR ${named('s.tmdb_creators')}`
-              : `OR ${named('m.cinematographers')}
-          OR ${named('m.composers')}
-          OR ${named('m.editors')}`
-          }
-        )`
-
-      const [movieResults, seriesResults, tmdbProfile, personDetails] = await Promise.all([
-        query<PersonCreditRow>(
-          `SELECT ${creditColumns('m')}
-           FROM movies m
-           WHERE ${creditedWhere('m')} AND ${moviesInScope}`,
-          movieParams
-        ),
-        query<PersonCreditRow>(
-          `SELECT ${creditColumns('s')}
-           FROM series s
-           WHERE ${creditedWhere('s')} AND ${seriesInScope}`,
-          seriesParams
-        ),
-        resolveTmdbPersonProfileImageUrl(decodedName),
-        getPersonMediaServerDetails(decodedName),
-      ])
-
-      // TMDb's credits fill in library titles the media server credits the
-      // person on under another spelling or not at all, and TMDb's biography
-      // fills what the media server's Person metadata leaves empty: both only
-      // once TMDb's person agrees with the library on a title the media server
-      // already credits by name (core discover/personTmdbCredits.ts).
-      const tmdbPersonId = tmdbProfile.tmdbPersonId
-      const tmdbCredits =
-        tmdbPersonId != null
-          ? await getCachedOrFetchCombinedCredits(decodedName, tmdbPersonId).catch((err: unknown) => {
-              request.log.warn({ err, tmdbPersonId }, 'TMDb person credits lookup failed')
-              return null
-            })
-          : null
-      const creditsByTitle = tmdbCredits ? tmdbCreditsByTitle(tmdbCredits) : null
-      const agreedCredits =
-        creditsByTitle != null &&
-        tmdbPersonAgreesWithLibrary(creditsByTitle, [
-          ...movieResults.rows.map((r) => ({ media: 'movie' as const, tmdbId: r.tmdb_id })),
-          ...seriesResults.rows.map((r) => ({ media: 'tv' as const, tmdbId: r.tmdb_id })),
-        ])
-          ? creditsByTitle
-          : null
-
-      // Library titles TMDb credits the person on that the name match missed.
-      const tmdbOnlyRows = async (
-        alias: 'm' | 's',
-        found: PersonCreditRow[]
-      ): Promise<PersonCreditRow[]> => {
-        if (!agreedCredits) return []
-        const tmdbIds = tmdbIdsThatAddTitles(agreedCredits, alias === 'm' ? 'movie' : 'tv')
-        if (tmdbIds.length === 0) return []
-        const params: unknown[] = [decodedName]
-        const inScope = scopeClause(scope, alias, params)
-        params.push(tmdbIds)
-        const idsParam = `$${params.length}`
-        params.push(found.map((r) => r.id))
-        const foundParam = `$${params.length}`
-        // Trimmed as the agreement check and the "Not in your library" list
-        // read a stored id, so a title counted as held is also found.
-        const result = await query<PersonCreditRow>(
-          `SELECT ${creditColumns(alias)}
-           FROM ${alias === 'm' ? 'movies' : 'series'} ${alias}
-           WHERE trim(${alias}.tmdb_id) = ANY(${idsParam}::text[])
-             AND NOT (${alias}.id = ANY(${foundParam}::uuid[]))
-             AND ${inScope}`,
-          params
-        )
-        return result.rows
-      }
-
-      // TMDb's details are asked for only for the person the library agreed
-      // on, and only when the media server leaves a field empty.
-      const needsTmdbDetails =
-        !personDetails?.overview?.trim() ||
-        !personDetails?.birthDate ||
-        !personDetails?.deathDate ||
-        !personDetails?.birthPlace?.trim()
-      const [extraMovies, extraSeries, tmdbBio] = await Promise.all([
-        tmdbOnlyRows('m', movieResults.rows),
-        tmdbOnlyRows('s', seriesResults.rows),
-        agreedCredits && tmdbPersonId != null && needsTmdbDetails
-          ? getCachedOrFetchPersonDetails(decodedName, tmdbPersonId).catch((err: unknown) => {
-              request.log.warn({ err, tmdbPersonId }, 'TMDb person details lookup failed')
-              return null
-            })
-          : Promise.resolve(null),
-      ])
-
-      const itemFor = (media: 'movie' | 'tv') => (r: PersonCreditRow) =>
-        personCreditItem(
-          r,
-          r.tmdb_id ? agreedCredits?.get(tmdbTitleKey(media, r.tmdb_id)) : undefined
-        )
-      const movies = sortPersonCredits([...movieResults.rows, ...extraMovies].map(itemFor('movie')))
-      const series = sortPersonCredits([...seriesResults.rows, ...extraSeries].map(itemFor('tv')))
-
-      // Build person image URL through our proxy
-      const imageUrl = `/api/media/images/Persons/${encodeURIComponent(decodedName)}/Images/Primary`
-
-      // A field the media server leaves empty takes TMDb's, field by field.
-      const response: PersonResponse = {
-        name: decodedName,
-        imageUrl,
-        tmdbFallbackImageUrl: tmdbProfile.imageUrl,
-        overview: personDetails?.overview?.trim() || tmdbBio?.biography || null,
-        birthDate: personDetails?.birthDate || tmdbBio?.birthday || null,
-        deathDate: personDetails?.deathDate || tmdbBio?.deathday || null,
-        birthPlace: personDetails?.birthPlace?.trim() || tmdbBio?.placeOfBirth || null,
-        movies,
-        series,
-        stats: personCreditStats(movies, series),
-      }
-
-      return reply.send(response)
+      const name = request.params.name
+      return reply.send(await loadPersonTitles(await viewerScope(request), name, request.log))
     }
   )
 
