@@ -49,6 +49,25 @@ interface MediaInfoCardProps {
 /** Cast shown before the count takes over. */
 const CAST_SHOWN = 12
 
+/**
+ * Below this width every row puts its label on a line of its own and gives
+ * the values the whole width.
+ *
+ * Beside the label, the values of a phone-width card got what the 7rem gutter
+ * left over — about 60% of the card — so the cast ran one name per line and
+ * the studios wrapped twice as often as they needed to, beside a gutter that
+ * held one word and then nothing for the rest of the list. EVERY row stacks,
+ * short ones included: a date or a single language left beside its label
+ * would start its value 136px in while the lists below start at the edge,
+ * and a card with two value rails reads as misaligned.
+ *
+ * Measured on CardContent, whose container size is its content box, so the
+ * card itself is about 2rem wider than this (CardContent's padding) when rows
+ * start to stack. A container query, not a breakpoint: the assistant dock and
+ * MediaDetailModal narrow the card at any window width.
+ */
+const INFO_CARD_NARROW = '@container infoCard (max-width: 30rem)'
+
 /** One half of the languages/countries line: the label gutter and its chips. */
 const FACT_CELL = {
   display: 'flex',
@@ -61,6 +80,9 @@ const FACT_CELL = {
   // array entry — "France, Belgium, Canada, United Kingdom, Latvia, United
   // States" — and one of those in a 300px column overflowed the card by 81px.
   maxWidth: '100%',
+  // Narrow: each cell takes a line of its own, so its label (FactLabel) can
+  // take the whole line above its values, like every other row.
+  [INFO_CARD_NARROW]: { flexBasis: '100%', rowGap: 1 },
 } as const
 
 function getActors(media: Media): Actor[] {
@@ -72,19 +94,6 @@ function getStudios(media: Media): StudioItem[] {
 }
 
 /**
- * Below this card width a list row puts its label on a line of its own and
- * gives the values the whole width.
- *
- * Beside the label, the values of a phone-width card got what the 7rem gutter
- * left over — about 60% of the card — so the cast ran one name per line and
- * the studios wrapped twice as often as they needed to, beside a gutter that
- * held one word and then nothing for the rest of the list. A container query,
- * not a breakpoint: the assistant dock and MediaDetailModal narrow the card at
- * any window width.
- */
-const INFO_CARD_NARROW = '@container infoCard (max-width: 30rem)'
-
-/**
  * One metadata group: a label in a fixed gutter, its values beside it — or,
  * on a narrow card, above them (`INFO_CARD_NARROW`).
  *
@@ -92,19 +101,14 @@ const INFO_CARD_NARROW = '@container infoCard (max-width: 30rem)'
  * above it and a chip row below — three lines and a rule to show, in the worst
  * case, a single name. Ten of those stacked was most of the card's height and
  * all of its noise.
- *
- * `short` rows (one name or a date) stay beside their label at every width:
- * the value fits there, and a line of its own would only add height.
  */
 function FactRow({
   icon,
   label,
-  short = false,
   children,
 }: {
   icon: ReactNode
   label: string
-  short?: boolean
   children: ReactNode
 }) {
   return (
@@ -120,43 +124,58 @@ function FactRow({
         columnGap: 3,
         rowGap: 0.5,
         py: 1,
-        ...(!short && { [INFO_CARD_NARROW]: { rowGap: 1 } }),
+        [INFO_CARD_NARROW]: { rowGap: 1 },
       }}
     >
-      <FactLabel icon={icon} label={label} stack={!short} />
+      <FactLabel icon={icon} label={label} />
       <Box sx={{ flex: '1 1 14rem', minWidth: 0 }}>{children}</Box>
     </Box>
   )
 }
 
 /**
- * The label half of a row, on its own so two of them can share one line.
+ * A row's label: icon and caption.
  *
- * Always the same 7rem gutter, wherever it appears. That is what lets the
- * values line up down a single rail: when languages and countries stack on a
- * narrow container, "English" and "Argentina" start at the same x, and a label
- * that sized itself to its own text put them 26px apart instead.
+ * `gutter` (the default) is the label half of a row, on its own so two of them
+ * can share one line. Always the same 7rem gutter on a wide card. That is what
+ * lets the values line up down a single rail: "English" and "Argentina" start
+ * at the same x as the keywords above them, where a label that sized itself to
+ * its own text put them 26px apart. On a narrow card (`INFO_CARD_NARROW`) it
+ * takes the whole line instead, and every row's values start at the card edge.
  *
  * `minHeight` is one chip tall. Rows align their label to the TOP of the block
  * it names — a "Countries" that centred itself against twelve countries ended
  * up beside the seventh one, naming nothing — and without a floor the caption
- * would sit 3px high against a first row of chips.
+ * would sit 3px high against a first row of chips. Above its values the floor
+ * has nothing to line up with, so it goes.
  *
- * `stack`: on a narrow card the label takes the whole line, so the values wrap
- * under it at full width (`INFO_CARD_NARROW`).
+ * `above` is a heading over its values at every width (the crew groups).
  */
-function FactLabel({ icon, label, stack = false }: { icon: ReactNode; label: string; stack?: boolean }) {
+function FactLabel({
+  icon,
+  label,
+  placement = 'gutter',
+}: {
+  icon: ReactNode
+  label: string
+  placement?: 'gutter' | 'above'
+}) {
   return (
     <Box
       sx={{
-        flex: '0 0 7rem',
-        ...(stack && { [INFO_CARD_NARROW]: { flexBasis: '100%', minHeight: 0 } }),
-        minHeight: 24,
         display: 'flex',
         alignItems: 'center',
         gap: 0.75,
         color: 'text.secondary',
         '& .MuiSvgIcon-root': { fontSize: 16 },
+        ...(placement === 'gutter'
+          ? {
+              flex: '0 0 7rem',
+              minHeight: 24,
+              // After the base values on purpose: this is the override.
+              [INFO_CARD_NARROW]: { flexBasis: '100%', minHeight: 0 },
+            }
+          : { mb: 0.75 }),
       }}
     >
       {icon}
@@ -332,7 +351,7 @@ export function MediaInfoCard({ media }: MediaInfoCardProps) {
     <Card sx={{ backgroundColor: 'background.paper', borderRadius: 2 }}>
       <CardContent sx={{ containerType: 'inline-size', containerName: 'infoCard' }}>
         {isMovie(media) && media.collection_name && (
-          <FactRow short icon={<CollectionsIcon />} label={t('mediaDetail.infoCard.partOfCollection')}>
+          <FactRow icon={<CollectionsIcon />} label={t('mediaDetail.infoCard.partOfCollection')}>
             {/* The page lists every part: what is on the server and what is
                 missing, with requests. Addressed by the TMDb id, so a title
                 enriched before collection ids were stored stays plain text. */}
@@ -386,9 +405,11 @@ export function MediaInfoCard({ media }: MediaInfoCardProps) {
             apart with nothing between them — the two-column minimum was doing
             the separating, and once the values are two chips long there is
             nothing left for it to separate. Content-sized cells sit next to
-            each other at any width and wrap when they run out of room, and
-            each keeps the card's 7rem gutter, so stacked they put "English"
-            and "Argentina" on the same rail as "Keywords" above them. */}
+            each other and wrap when they run out of room, and each keeps the
+            card's 7rem gutter, so wrapped they put "English" and "Argentina"
+            on the same rail as "Keywords" above them. On a narrow card each
+            cell is a row of its own, label above, like every other row
+            (FACT_CELL, INFO_CARD_NARROW). */}
         {(hasLanguages || hasCountries) && (
           <Box
             sx={{
@@ -399,6 +420,9 @@ export function MediaInfoCard({ media }: MediaInfoCardProps) {
               columnGap: 5,
               rowGap: 1.5,
               py: 1,
+              // Narrow: the two cells are rows, spaced as two FactRows are
+              // (py 1 each side).
+              [INFO_CARD_NARROW]: { rowGap: 2 },
             }}
           >
             {hasLanguages && (
@@ -484,21 +508,7 @@ export function MediaInfoCard({ media }: MediaInfoCardProps) {
             >
               {crewGroups.map(({ id, icon, label, names }) => (
                 <Box key={id}>
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 0.75,
-                      mb: 0.75,
-                      color: 'text.secondary',
-                      '& .MuiSvgIcon-root': { fontSize: 16 },
-                    }}
-                  >
-                    {icon}
-                    <Typography variant="caption" color="text.secondary">
-                      {label}
-                    </Typography>
-                  </Box>
+                  <FactLabel placement="above" icon={icon} label={label} />
                   <Stack direction="row" flexWrap="wrap" gap={0.5}>
                     {names.map((name) => (
                       <Chip
@@ -576,7 +586,7 @@ export function MediaInfoCard({ media }: MediaInfoCardProps) {
             import would date the whole library to one afternoon). Absent until
             a library sync has read the server's date. */}
         {dates.added && (
-          <FactRow short icon={<EventIcon />} label={t('mediaDetail.infoCard.dateAdded')}>
+          <FactRow icon={<EventIcon />} label={t('mediaDetail.infoCard.dateAdded')}>
             <Typography variant="body2">{dates.added}</Typography>
           </FactRow>
         )}
@@ -584,7 +594,7 @@ export function MediaInfoCard({ media }: MediaInfoCardProps) {
         {/* Series: when the server last added an episode (a new season), shown
             only on a later day than Added (addedDates.ts). */}
         {dates.updated && (
-          <FactRow short icon={<UpdateIcon />} label={t('mediaDetail.infoCard.dateUpdated')}>
+          <FactRow icon={<UpdateIcon />} label={t('mediaDetail.infoCard.dateUpdated')}>
             <Typography variant="body2">{dates.updated}</Typography>
           </FactRow>
         )}
