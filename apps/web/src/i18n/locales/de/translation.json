@@ -2438,8 +2438,6 @@
   },
   "personDetail": {
     "errorLoad": "Personendaten konnten nicht geladen werden",
-    "errorGeneric": "Ein Fehler ist aufgetreten",
-    "notFound": "Person nicht gefunden",
     "moviesCarousel": "Filme",
     "seriesCarousel": "Serien",
     "failedLoadDetails": "Details konnten nicht geladen werden",

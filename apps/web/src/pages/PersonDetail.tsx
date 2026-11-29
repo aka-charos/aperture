@@ -43,6 +43,7 @@ import {
   TmdbExternalDetailModal,
   type TmdbExternalDetailPayload,
 } from '../components/TmdbExternalDetailModal'
+import { withServerMessageDetail } from '../lib/withServerMessageDetail'
 
 interface ContentItem {
   id: string
@@ -137,6 +138,16 @@ function calcAge(birthIso: string, untilIso?: string | null): number | null {
   return age >= 0 ? age : null
 }
 
+/** Read by screen readers, not drawn. */
+const visuallyHidden = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  whiteSpace: 'nowrap',
+} as const
+
 function preloadImage(src: string): Promise<void> {
   return new Promise((resolve) => {
     const img = new Image()
@@ -147,20 +158,29 @@ function preloadImage(src: string): Promise<void> {
 }
 
 export function PersonDetailPage() {
+  const { name } = useParams<{ name: string }>()
+  // One mount per person: nothing of the previous person's page (answers,
+  // filters, dialogs, the backdrop) is painted under this one's name.
+  return <PersonDetailView key={name ?? ''} name={name ?? ''} />
+}
+
+function PersonDetailView({ name }: { name: string }) {
   const { t, i18n } = useTranslation()
   const theme = useTheme()
-  const { name } = useParams<{ name: string }>()
   const navigate = useNavigate()
   const { getRating, setRating } = useUserRatings()
   const { isWatched, getEpisodeProgress } = useWatchStatus()
   const { isWatching, toggleWatching } = useWatching()
-  // The header draws at once from the name in the address; its facts and the
-  // library's titles arrive separately and each fills its own part.
+  // The header draws at once from the name in the address. The media server's
+  // record of the person (the quick profile), the full profile (TMDb filling
+  // what that record leaves empty) and the library's titles arrive separately,
+  // each filling its own part.
   const [profile, setProfile] = useState<PersonProfile | null>(null)
-  const [profileLoading, setProfileLoading] = useState(true)
+  const [quickPending, setQuickPending] = useState(true)
+  const [fullPending, setFullPending] = useState(true)
   const [titles, setTitles] = useState<PersonTitles | null>(null)
   const [titlesLoading, setTitlesLoading] = useState(true)
-  const [titlesFailed, setTitlesFailed] = useState(false)
+  const [titlesError, setTitlesError] = useState<string | null>(null)
   const [creditsGap, setCreditsGap] = useState<CreditsGapResponse | null>(null)
   const [creditsGapLoading, setCreditsGapLoading] = useState(false)
   const [seerrStatuses, setSeerrStatuses] = useState<
@@ -195,34 +215,42 @@ export function PersonDetailPage() {
     const controller = new AbortController()
     const { signal } = controller
     const base = `/api/discover/person/${encodeURIComponent(name)}`
-    setProfile(null)
-    setProfileLoading(true)
-    setTitles(null)
-    setTitlesLoading(true)
-    setTitlesFailed(false)
 
-    // Without a profile the header keeps the name and the initial: nothing
-    // else on the page depends on it.
-    void fetch(`${base}/profile`, { credentials: 'include', signal })
-      .then((r) => (r.ok ? (r.json() as Promise<PersonProfile>) : null))
-      .then((result) => {
-        if (!signal.aborted) setProfile(result)
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!signal.aborted) setProfileLoading(false)
-      })
+    // Without a profile the header keeps the name and the initial. The full
+    // answer holds everything the quick one does, so a quick answer arriving
+    // after it is dropped.
+    let fullArrived = false
+    const readProfile = (quick: boolean) =>
+      fetch(`${base}/profile${quick ? '?quick=true' : ''}`, { credentials: 'include', signal })
+        .then((r) => (r.ok ? (r.json() as Promise<PersonProfile>) : null))
+        .catch(() => null)
+    void readProfile(true).then((result) => {
+      if (signal.aborted) return
+      if (result && !fullArrived) setProfile(result)
+      setQuickPending(false)
+    })
+    void readProfile(false).then((result) => {
+      if (signal.aborted) return
+      if (result) {
+        fullArrived = true
+        setProfile(result)
+      }
+      setFullPending(false)
+    })
 
-    void fetch(base, { credentials: 'include', signal })
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`)
+    void fetch(`${base}/titles`, { credentials: 'include', signal })
+      .then(async (r) => {
+        if (!r.ok) {
+          const body = (await r.json().catch(() => null)) as { message?: string; error?: string } | null
+          throw new Error(body?.message || body?.error || `HTTP ${r.status}`)
+        }
         return r.json() as Promise<PersonTitles>
       })
       .then((result) => {
         if (!signal.aborted) setTitles(result)
       })
-      .catch(() => {
-        if (!signal.aborted) setTitlesFailed(true)
+      .catch((err: unknown) => {
+        if (!signal.aborted) setTitlesError(err instanceof Error ? err.message : String(err))
       })
       .finally(() => {
         if (!signal.aborted) setTitlesLoading(false)
@@ -235,8 +263,6 @@ export function PersonDetailPage() {
     if (!name) return
     const controller = new AbortController()
     const { signal } = controller
-    setCreditsGap(null)
-    setSeerrStatuses({})
     setCreditsGapLoading(true)
     void fetch(`/api/discover/person/${encodeURIComponent(name)}/credits-gap`, {
       credentials: 'include',
@@ -282,12 +308,6 @@ export function PersonDetailPage() {
         if (!signal.aborted) setCreditsGapLoading(false)
       })
     return () => controller.abort()
-  }, [name])
-
-  useEffect(() => {
-    setCreditsMediaFilter('all')
-    setCreditsRoleFilter('actor')
-    setBioExpanded(false)
   }, [name])
 
   const decodedName = useMemo(() => decodeURIComponent(name || ''), [name])
@@ -340,6 +360,15 @@ export function PersonDetailPage() {
   const currentAge = birthDate && !deathDate ? calcAge(birthDate) : null
   const ageAtDeath = birthDate && deathDate ? calcAge(birthDate, deathDate) : null
   const bioNeedsClamp = (overview?.length ?? 0) > BIO_CLAMP_THRESHOLD
+
+  // A part holds its placeholder until no answer still on its way could fill
+  // it: the quick profile shows what the media server holds, and the full one
+  // may add what it lacks. The library rows wait for the biography above them,
+  // so nothing lands above a row once it is drawn.
+  const profileKnown = !quickPending || !fullPending
+  const datesPending = !profileKnown || (fullPending && !birthDate && !birthPlace)
+  const bioPending = !profileKnown || (fullPending && !overview)
+  const rowsReady = !titlesLoading && !bioPending
 
   const markCreditsRowRequested = (tmdbId: number) => {
     setSeerrStatuses((prev) => ({
@@ -517,7 +546,7 @@ export function PersonDetailPage() {
       >
         {/* Rotating fanart backdrop: mounted once the titles are in, since it
             reads its list once. */}
-        {titles && <RotatingBackdrop key={decodedName} backdropUrls={backdropUrls} />}
+        {titles && <RotatingBackdrop backdropUrls={backdropUrls} />}
 
         {/* Content overlay */}
         <Box sx={{ position: 'relative', zIndex: 2 }}>
@@ -576,7 +605,7 @@ export function PersonDetailPage() {
                 {decodedName}
               </Typography>
 
-              {profileLoading && (
+              {datesPending && (
                 <Skeleton variant="text" width={240} sx={{ fontSize: '0.875rem' }} />
               )}
               {birthDateText && (
@@ -613,7 +642,7 @@ export function PersonDetailPage() {
                 display="flex"
                 flexWrap="wrap"
                 gap={1}
-                mt={profileLoading || birthDateText || birthPlace || deathDateText ? 1 : 0}
+                mt={datesPending || birthDateText || birthPlace || deathDateText ? 1 : 0}
               >
                 {titlesLoading &&
                   [0, 1, 2].map((i) => (
@@ -660,7 +689,7 @@ export function PersonDetailPage() {
       {/* Content */}
       <Box sx={{ px: { xs: 0, sm: 3 }, py: 4 }}>
         {/* Biography */}
-        {profileLoading && (
+        {bioPending && (
           <Box mb={4} maxWidth="120ch">
             <Skeleton variant="text" width={140} sx={{ fontSize: '1.25rem', mb: 0.5 }} />
             <Skeleton variant="text" />
@@ -703,19 +732,33 @@ export function PersonDetailPage() {
         )}
 
         {/* In the library, by medium and role */}
-        {titlesLoading && (
+        {!rowsReady && (
           <Box mb={4}>
-            <BaseCarousel title={<Skeleton variant="text" width={220} />} loading fitItems>
+            <BaseCarousel
+              title={
+                <>
+                  <Box component="span" sx={visuallyHidden}>
+                    {t('common.loading')}
+                  </Box>
+                  <Skeleton variant="text" width={220} aria-hidden />
+                </>
+              }
+              loading
+              fitItems
+            >
               {null}
             </BaseCarousel>
           </Box>
         )}
-        {titlesFailed && (
+        {rowsReady && titlesError && (
           <Alert severity="error" sx={{ mb: 4 }}>
             {t('personDetail.errorLoad')}
+            <Typography variant="body2" component="div" sx={{ mt: 0.5 }}>
+              {withServerMessageDetail(t, titlesError)}
+            </Typography>
           </Alert>
         )}
-        {libraryCreditGroups.map((group) => (
+        {rowsReady && libraryCreditGroups.map((group) => (
           <Box key={group.groupKey} mb={4}>
             <BaseCarousel
               title={t('personDetail.creditGroup.title', {
@@ -768,14 +811,14 @@ export function PersonDetailPage() {
           </Box>
         ))}
 
-        {creditsGapLoading && !titlesLoading && (
+        {creditsGapLoading && rowsReady && (
           <Box display="flex" justifyContent="center" py={2}>
             <CircularProgress size={28} />
           </Box>
         )}
 
         {!creditsGapLoading &&
-          !titlesLoading &&
+          rowsReady &&
           creditsGap?.tmdbPersonId != null &&
           creditsGap.missing.some((g) => g.rows.length > 0) && (
             <Box mb={4}>
@@ -875,7 +918,7 @@ export function PersonDetailPage() {
           )}
 
         {/* Empty state */}
-        {titles && titles.movies.length === 0 && titles.series.length === 0 && (
+        {rowsReady && titles && titles.movies.length === 0 && titles.series.length === 0 && (
           <Alert severity="info">
             No content found for {decodedName} in your library.
           </Alert>

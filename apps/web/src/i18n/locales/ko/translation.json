@@ -2438,8 +2438,6 @@
   },
   "personDetail": {
     "errorLoad": "개인 데이터를 로드하지 못했습니다.",
-    "errorGeneric": "오류가 발생했습니다",
-    "notFound": "사람을 찾을 수 없습니다",
     "moviesCarousel": "영화 산업",
     "seriesCarousel": "TV 시리즈",
     "failedLoadDetails": "세부정보를 로드하지 못했습니다.",

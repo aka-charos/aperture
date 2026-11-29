@@ -187,11 +187,30 @@ export interface ResolveTmdbPersonProfileResult {
 
 /**
  * Resolve profile image URL from cache or TMDb search; upserts cache row.
+ *
+ * The person page asks for this three times at once (its profile, its titles
+ * and the credits-gap request): concurrent callers for one name share one
+ * read, so a first visit makes one TMDb search, not three.
  */
-export async function resolveTmdbPersonProfileImageUrl(
+export function resolveTmdbPersonProfileImageUrl(
   decodedName: string
 ): Promise<ResolveTmdbPersonProfileResult> {
   const nameKey = normalizePersonNameKey(decodedName)
+  const pending = profileLookupsInFlight.get(nameKey)
+  if (pending) return pending
+  const read = readOrSearchPersonProfile(decodedName, nameKey).finally(() => {
+    profileLookupsInFlight.delete(nameKey)
+  })
+  profileLookupsInFlight.set(nameKey, read)
+  return read
+}
+
+const profileLookupsInFlight = new Map<string, Promise<ResolveTmdbPersonProfileResult>>()
+
+async function readOrSearchPersonProfile(
+  decodedName: string,
+  nameKey: string
+): Promise<ResolveTmdbPersonProfileResult> {
   const cached = await getPersonTmdbCacheRow(nameKey)
 
   if (notFoundStillTrusted(cached)) {

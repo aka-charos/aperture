@@ -2438,8 +2438,6 @@
   },
   "personDetail": {
     "errorLoad": "व्यक्ति डेटा लोड करने में विफल",
-    "errorGeneric": "एक त्रुटि पाई गई",
-    "notFound": "व्यक्ति नहीं मिला",
     "moviesCarousel": "चलचित्र",
     "seriesCarousel": "टीवी श्रृंखला",
     "failedLoadDetails": "विवरण लोड करने में विफल",

@@ -2438,8 +2438,6 @@
   },
   "personDetail": {
     "errorLoad": "個人データのロードに失敗しました",
-    "errorGeneric": "エラーが発生しました",
-    "notFound": "人が見つかりません",
     "moviesCarousel": "映画",
     "seriesCarousel": "連続テレビ番組",
     "failedLoadDetails": "詳細のロードに失敗しました",

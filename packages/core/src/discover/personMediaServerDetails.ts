@@ -91,16 +91,34 @@ async function upsertCacheRow(
 /**
  * Resolve person metadata from cache or the media server; upserts the cache row.
  * Returns null when the person has no Person item on the server (also cached).
+ *
+ * The person page asks for this twice at once (its quick and its full
+ * profile): concurrent callers for one name share one read, so a first visit
+ * asks the media server once.
  */
-export async function getPersonMediaServerDetails(
+export function getPersonMediaServerDetails(
   decodedName: string
 ): Promise<PersonMediaServerDetails | null> {
   const name = decodedName.trim()
   if (!name) {
-    return null
+    return Promise.resolve(null)
   }
   const nameKey = normalizePersonNameKey(name)
+  const pending = detailsInFlight.get(nameKey)
+  if (pending) return pending
+  const read = readOrFetchDetails(name, nameKey).finally(() => {
+    detailsInFlight.delete(nameKey)
+  })
+  detailsInFlight.set(nameKey, read)
+  return read
+}
 
+const detailsInFlight = new Map<string, Promise<PersonMediaServerDetails | null>>()
+
+async function readOrFetchDetails(
+  name: string,
+  nameKey: string
+): Promise<PersonMediaServerDetails | null> {
   const cached = await getCacheRow(nameKey)
   if (cached && Date.now() - new Date(cached.updated_at).getTime() < PERSON_MEDIA_SERVER_CACHE_TTL_MS) {
     return rowToDetails(cached)

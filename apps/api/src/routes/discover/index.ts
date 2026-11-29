@@ -183,24 +183,40 @@ const discoverRoutes: FastifyPluginAsync = async (fastify) => {
 
   /**
    * GET /api/discover/person/:name/profile
-   * Who the person is: portrait, biography, dates, birthplace. Asked beside the
-   * titles below, so the page's header fills in without waiting for them
-   * (personPage.ts).
+   * Who the person is: portrait, biography, dates, birthplace. With
+   * `quick=true`, the media server's record alone (no TMDb call), so the page
+   * can show what it holds before TMDb fills the rest (personPage.ts).
    */
-  fastify.get<{ Params: { name: string } }>(
+  fastify.get<{ Params: { name: string }; Querystring: { quick?: string } }>(
     '/api/discover/person/:name/profile',
     { preHandler: requireAuth, schema: { tags: ['discovery'] } },
     async (request, reply) => {
       // Already decoded once by the router; a second decode breaks names with a %.
       const name = request.params.name
-      return reply.send(await loadPersonProfile(await viewerScope(request), name, request.log))
+      const quick = request.query.quick === 'true'
+      return reply.send(await loadPersonProfile(await viewerScope(request), name, request.log, { quick }))
+    }
+  )
+
+  /**
+   * GET /api/discover/person/:name/titles
+   * The library's movies and series crediting a person, in any role, with the
+   * header counts. Only titles this viewer may open (lib/viewerScope.ts).
+   */
+  fastify.get<{ Params: { name: string } }>(
+    '/api/discover/person/:name/titles',
+    { preHandler: requireAuth, schema: { tags: ['discovery'] } },
+    async (request, reply) => {
+      // Already decoded once by the router; a second decode breaks names with a %.
+      const name = request.params.name
+      return reply.send(await loadPersonTitles(await viewerScope(request), name, request.log))
     }
   )
 
   /**
    * GET /api/discover/person/:name
-   * The library's movies and series crediting a person, in any role, with the
-   * header counts. Only titles this viewer may open (lib/viewerScope.ts).
+   * The profile and the titles in one answer, the shape this route has always
+   * had; the person page asks for the two halves separately.
    */
   fastify.get<{ Params: { name: string } }>(
     '/api/discover/person/:name',
@@ -208,7 +224,12 @@ const discoverRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       // Already decoded once by the router; a second decode breaks names with a %.
       const name = request.params.name
-      return reply.send(await loadPersonTitles(await viewerScope(request), name, request.log))
+      const scope = await viewerScope(request)
+      const [profile, titles] = await Promise.all([
+        loadPersonProfile(scope, name, request.log),
+        loadPersonTitles(scope, name, request.log),
+      ])
+      return reply.send({ ...profile, ...titles })
     }
   )
 

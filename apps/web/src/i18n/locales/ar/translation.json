@@ -2454,8 +2454,6 @@
   },
   "personDetail": {
     "errorLoad": "فشل تحميل بيانات الشخص",
-    "errorGeneric": "حدث خطأ",
-    "notFound": "لم يتم العثور على الشخص",
     "moviesCarousel": "أفلام",
     "seriesCarousel": "مسلسل تلفزيوني",
     "failedLoadDetails": "فشل تحميل التفاصيل",

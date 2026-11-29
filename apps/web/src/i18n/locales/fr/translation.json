@@ -2442,8 +2442,6 @@
   },
   "personDetail": {
     "errorLoad": "Échec du chargement des données personnelles",
-    "errorGeneric": "Une erreur s'est produite",
-    "notFound": "Personne introuvable",
     "moviesCarousel": "Films",
     "seriesCarousel": "Séries TV",
     "failedLoadDetails": "Échec du chargement des détails",

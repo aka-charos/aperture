@@ -9,6 +9,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { CREDITED_NAME_COLUMNS } from '@aperture/core'
+import { profileFrom } from './personPage.js'
 
 const SOURCE = readFileSync(new URL('./personPage.ts', import.meta.url), 'utf8')
 
@@ -41,4 +42,43 @@ test('every credit column the page reads is folded into credited_name_keys', () 
 test('the name match goes through the stored keys, never a scan of every cast', () => {
   assert.match(SOURCE, /WHERE \$\{creditedNameSql\(alias, '\$1'\)\} AND \$\{inScope\}/)
   assert.doesNotMatch(SOURCE, /creditedWhere/)
+})
+
+const SERVER = {
+  itemId: 'p1',
+  overview: 'From the media server.',
+  birthDate: '1959-11-14T00:00:00.000Z',
+  deathDate: null,
+  birthPlace: '   ',
+}
+const TMDB_BIO = {
+  biography: 'From TMDb.',
+  birthday: '1959-11-15',
+  deathday: '2020-01-01',
+  placeOfBirth: 'Liverpool',
+}
+
+test('the media server answers first and TMDb fills only what it leaves empty', () => {
+  const profile = profileFrom('Paul McGann', SERVER, { imageUrl: 'https://tmdb/p.jpg', bio: TMDB_BIO })
+  assert.equal(profile.overview, 'From the media server.')
+  assert.equal(profile.birthDate, SERVER.birthDate)
+  assert.equal(profile.deathDate, '2020-01-01')
+  // A blank field is empty, so TMDb's fills it.
+  assert.equal(profile.birthPlace, 'Liverpool')
+  assert.equal(profile.tmdbFallbackImageUrl, 'https://tmdb/p.jpg')
+})
+
+test('without TMDb (quick, or a person TMDb did not agree on) nothing of TMDb appears, portrait included', () => {
+  const profile = profileFrom('Paul McGann', SERVER, null)
+  assert.equal(profile.tmdbFallbackImageUrl, null)
+  assert.equal(profile.deathDate, null)
+  assert.equal(profile.birthPlace, null)
+  assert.equal(profile.overview, 'From the media server.')
+})
+
+test('the portrait goes through the proxy with the name encoded once', () => {
+  assert.equal(
+    profileFrom('Zoë 100%', null, null).imageUrl,
+    '/api/media/images/Persons/Zo%C3%AB%20100%25/Images/Primary'
+  )
 })

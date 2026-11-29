@@ -2442,8 +2442,6 @@
   },
   "personDetail": {
     "errorLoad": "No se pudieron cargar los datos de la persona",
-    "errorGeneric": "Se produjo un error",
-    "notFound": "Persona no encontrada",
     "moviesCarousel": "Cine",
     "seriesCarousel": "Series de TV",
     "failedLoadDetails": "No se pudieron cargar los detalles",

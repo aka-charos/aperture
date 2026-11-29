@@ -2438,8 +2438,6 @@
   },
   "personDetail": {
     "errorLoad": "无法加载人员数据",
-    "errorGeneric": "发生错误",
-    "notFound": "找不到人",
     "moviesCarousel": "电影",
     "seriesCarousel": "电视剧",
     "failedLoadDetails": "无法加载详细信息",

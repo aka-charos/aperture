@@ -1129,8 +1129,6 @@
   },
   "personDetail": {
     "errorLoad": "Τα στοιχεία του προσώπου δεν φορτώθηκαν",
-    "errorGeneric": "Παρουσιάστηκε σφάλμα",
-    "notFound": "Το πρόσωπο δεν βρέθηκε",
     "moviesCarousel": "Ταινίες",
     "seriesCarousel": "Σειρές",
     "failedLoadDetails": "Οι λεπτομέρειες δεν φορτώθηκαν",

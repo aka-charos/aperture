@@ -2293,8 +2293,6 @@
   },
   "personDetail": {
     "errorLoad": "Failed to load person data",
-    "errorGeneric": "An error occurred",
-    "notFound": "Person not found",
     "moviesCarousel": "Movies",
     "seriesCarousel": "TV Series",
     "creditGroup": {
