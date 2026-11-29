@@ -401,12 +401,16 @@ export const ROLES_WITH_REASONING_EFFORT = ['textGeneration', 'titleAnalysis', '
  *
  * `configured` is the role's OWN setting. When the job borrows Text Generation
  * (the role is unset) pass undefined: that role's effort is chosen for prose.
+ * A setting the model does not offer (the model was changed after it was
+ * saved) gives the weakest too, never nothing: nothing is the provider's
+ * default, often its deepest thinking.
  */
 export function analysisLinksEffort(
   configured: string | undefined,
   offered: readonly string[]
 ): string | undefined {
-  return configured ?? weakestEffortAtOrAbove(offered, KNOWN_REASONING_EFFORTS[0])
+  if (configured != null && offered.includes(configured)) return configured
+  return weakestEffortAtOrAbove(offered, KNOWN_REASONING_EFFORTS[0])
 }
 
 export function roleReadsReasoningEffort(fn: string): boolean {

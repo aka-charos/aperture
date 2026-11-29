@@ -480,6 +480,13 @@ test('analysis links honours an effort the operator chose', () => {
   assert.equal(analysisLinksEffort('high', OPENROUTER.gpt), 'high')
 })
 
+test('analysis links falls back to the weakest when the saved effort is not offered', () => {
+  // Saved as none, then the role was pointed at a model without it: sending
+  // nothing would mean the provider default, often its deepest thinking.
+  assert.equal(analysisLinksEffort('none', OPENROUTER.claude), 'low')
+  assert.equal(analysisLinksEffort('none', []), undefined)
+})
+
 test('analysis links sends nothing to a model with no effort vocabulary', () => {
   assert.equal(analysisLinksEffort(undefined, []), undefined)
   // An unrecognised word has no rank, so it is never called the weakest.

@@ -2034,6 +2034,8 @@ export {
   type PersonLink,
   loadAnalysisMentions,
   linkAnalysisMentions,
+  mentionsRoleLabel,
+  type MentionsRole,
   DEFAULT_MAX_MENTION_TITLES_PER_RUN,
   type AnalysisLink,
   type StripItem,

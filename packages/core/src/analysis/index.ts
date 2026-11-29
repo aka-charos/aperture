@@ -95,6 +95,7 @@ export {
   type MentionsJobOptions,
   type MentionsJobResult,
 } from './mentionsJob.js'
+export { mentionsRoleLabel, type MentionsRole } from './mentionsWriterRules.js'
 export { EXTRACTION_PROMPT_VERSION } from './mentionExtraction.js'
 export type { MentionTarget, ResolvedMention } from './workResolution.js'
 

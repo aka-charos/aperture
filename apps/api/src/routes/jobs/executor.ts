@@ -41,6 +41,7 @@ import {
   updateJobProgress,
   generateTitleAnalyses,
   linkAnalysisMentions,
+  mentionsRoleLabel,
   generateTitleTranslations,
   generateAnalysisTranslations,
   getJobConfig,
@@ -428,7 +429,10 @@ async function executeJob(name: string, jobId: string, trigger: JobTrigger): Pro
         // Stopped after five failed reads in a row: a provider problem, so the
         // run reads as failed rather than completed.
         if (result.stopped) {
-          failJob(jobId, 'Five analyses in a row could not be read; check the Text Generation role in Settings > AI')
+          failJob(
+            jobId,
+            `Five analyses in a row could not be read; check ${result.role ? mentionsRoleLabel(result.role) : 'the Analysis links role'} in Admin > AI`
+          )
         } else if (!result.cancelled) {
           completeJob(jobId, { ...result })
         }

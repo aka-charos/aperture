@@ -17,10 +17,14 @@ import { generateText, type JSONValue, type LanguageModel } from 'ai'
 import { createChildLogger } from './logger.js'
 import {
   getChatModelInstance,
+  getChosenReasoningFor,
   getFunctionConfig,
-  getShortTextReasoningFor,
   getTextGenerationModelInstance,
+  type ChosenReasoning,
+  type ProviderConfig,
 } from './ai-provider.js'
+import type { AIFunction } from './ai-capabilities/types.js'
+import { weakestEffortAtOrAbove } from './reasoningEffort.js'
 import { describeAiFailure } from './aiFailure.js'
 import { describeAiError } from './aiErrors.js'
 import { SHORT_TEXT_MAX_OUTPUT_TOKENS, shortTextFailure } from './shortTextPolicy.js'
@@ -62,19 +66,37 @@ export async function getShortTextWriter(
   const model =
     role === 'chat' ? await getChatModelInstance() : await getTextGenerationModelInstance()
 
-  // The cap is an optimisation, so failing to look it up (a cold OpenRouter catalogue that will
-  // not answer) must not fail the call: it runs as before, with the ceiling as the safety net.
-  let reasoning: Awaited<ReturnType<typeof getShortTextReasoningFor>> = {}
+  const reasoning = await resolveWriterReasoning(
+    config,
+    role,
+    (offered) => weakestEffortAtOrAbove(offered),
+    'short text'
+  )
+  return { role, provider: config.provider, modelId: config.model, model, ...reasoning }
+}
+
+/**
+ * The reasoning a writer sends: the effort `choose` picks from what the role's model offers.
+ *
+ * Shared by the short-text writer and the analysis-links reader (`analysis/mentionsWriter.ts`).
+ * The effort is an optimisation, so failing to look it up (a cold OpenRouter catalogue that will
+ * not answer) must not fail the call: it is sent nothing and runs at the provider's default.
+ */
+export async function resolveWriterReasoning(
+  config: Pick<ProviderConfig, 'provider' | 'model'>,
+  role: AIFunction,
+  choose: (offered: readonly string[]) => string | undefined,
+  purpose: string
+): Promise<ChosenReasoning> {
   try {
-    reasoning = await getShortTextReasoningFor(config.provider, config.model, role)
+    return await getChosenReasoningFor(config.provider, config.model, role, choose)
   } catch (err) {
     logger.warn(
-      { err, provider: config.provider, model: config.model },
-      'Could not resolve a reasoning cap for short text; sending none'
+      { err, provider: config.provider, model: config.model, role },
+      `Could not resolve a reasoning effort for ${purpose}; sending none`
     )
+    return {}
   }
-
-  return { role, provider: config.provider, modelId: config.model, model, ...reasoning }
 }
 
 /**

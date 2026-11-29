@@ -382,6 +382,9 @@ export const ADMIN_ENTRIES: readonly AdminEntry[] = [
       'input type',
       'semantic similarity',
       'task type',
+      // The Analysis links card (the model link-analysis-mentions reads with).
+      'analysis links',
+      'mentions',
     ],
   },
   {

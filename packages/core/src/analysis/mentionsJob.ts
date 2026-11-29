@@ -21,6 +21,7 @@ import { generateObject, generateText } from 'ai'
 import { query } from '../lib/db.js'
 import { createChildLogger } from '../lib/logger.js'
 import { getMentionsWriter, type MentionsWriter } from './mentionsWriter.js'
+import type { MentionsRole } from './mentionsWriterRules.js'
 import { parseModelJson } from '../lib/modelJson.js'
 import { describeAiError } from '../lib/aiErrors.js'
 import { searchTmdbTitles, tmdbTitleMakers } from '../tmdb/titleSearch.js'
@@ -81,6 +82,8 @@ export interface MentionsJobResult {
   refreshed: number
   cancelled: boolean
   stopped: boolean
+  /** The role the run read with; absent when it stopped before choosing one. */
+  role?: MentionsRole
 }
 
 /** An analysis due for a read, with what the prompt and the checks need to know about its title. */
@@ -496,6 +499,7 @@ export async function linkAnalysisMentions(
     log('info', `Updated ${result.refreshed} stored analyses without a model call (TMDb asked again)`)
 
   const writer = await getMentionsWriter()
+  result.role = writer.role
   const model = `${writer.provider}:${writer.modelId}`
   const pending = await pendingAnalyses(
     Math.max(1, options.maxTitles ?? DEFAULT_MAX_MENTION_TITLES_PER_RUN)

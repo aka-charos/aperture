@@ -1462,12 +1462,32 @@ export async function getShortTextReasoningFor(
   provider: string,
   modelId: string,
   fn: AIFunction
-): Promise<{
+): Promise<ChosenReasoning> {
+  return getChosenReasoningFor(provider, modelId, fn, (offered) => weakestEffortAtOrAbove(offered))
+}
+
+/** An effort picked from a model's own list, and the options that send it. */
+export interface ChosenReasoning {
   effort?: string
   providerOptions?: Record<string, Record<string, JSONValue>>
-}> {
+}
+
+/**
+ * The reasoning options for an effort `choose` picks from what this model
+ * offers (weakest first). Both undefined when it picks nothing or the model
+ * publishes no vocabulary, and the call is then sent nothing.
+ *
+ * `choose` should return a word from the list it is given: a word the model
+ * does not offer would be undeliverable and is sent as nothing.
+ */
+export async function getChosenReasoningFor(
+  provider: string,
+  modelId: string,
+  fn: AIFunction,
+  choose: (offered: readonly string[]) => string | undefined
+): Promise<ChosenReasoning> {
   const model = await getReasoningModelFacts(provider, modelId, fn)
-  const effort = weakestEffortAtOrAbove(reasoningEffortsFor(model))
+  const effort = choose(orderReasoningEfforts(reasoningEffortsFor(model)))
   if (!effort) return {}
 
   // Chosen from the model's own list, so this cannot be undeliverable for the
@@ -2212,18 +2232,20 @@ export async function getExplorationModelInstance(): Promise<LanguageModel> {
 }
 
 /**
- * The Analysis links role's model, or null when the role is not configured —
- * its one caller then borrows Text Generation, so absence is not an error here.
+ * A language model for a role config the caller has already read, so a caller
+ * that decides between roles reads the config once. Builds it the way the
+ * role getters above do (credentials borrowed, service tier attached).
  */
-export async function getAnalysisLinksModelInstance(): Promise<LanguageModel | null> {
-  const config = await getFunctionConfig('analysisLinks')
-  if (!config) return null
+export async function getRoleLanguageModel(
+  config: ProviderConfig,
+  role: AIFunction
+): Promise<LanguageModel> {
   const resolved = await withResolvedCredentials(config)
-  const provider = createProviderInstance(resolved, 'analysisLinks')
+  const provider = createProviderInstance(resolved, role)
   return instantiateLanguageModel(
     provider,
     resolved.model,
-    await getServiceTierModelSettings(config, 'analysisLinks')
+    await getServiceTierModelSettings(config, role)
   )
 }
 
