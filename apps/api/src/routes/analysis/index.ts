@@ -29,6 +29,7 @@ import {
   loadAnalysisTitlePeople,
   resolveLocalizedAnalysis,
   describeAiError,
+  withInferenceContext,
   type AnalysisTitlePeople,
   type StoredAnalysis,
 } from '@aperture/core'
@@ -236,11 +237,17 @@ function startGeneration(
   mediaType: 'movie' | 'series',
   id: string,
   subject: NonNullable<Awaited<ReturnType<typeof loadAnalysisSubject>>>,
-  key: string
+  key: string,
+  userId: string | undefined
 ): Promise<StoredAnalysis> {
   lastFailure.delete(key)
 
-  const work = analyseTitle(mediaType, id, subject)
+  // Labelled for the Spend page, as a job's calls are (`job:<name>`): the
+  // writer's call and the decision model's source weeding both land under
+  // this feature instead of reading as unattributed.
+  const work = withInferenceContext({ feature: 'analysis.title', userId }, () =>
+    analyseTitle(mediaType, id, subject)
+  )
     .catch((err: unknown) => {
       // Summarised, not raw: pino copies an APICallError's enumerable own
       // properties in declaration order, and `requestBodyValues` -- the whole
@@ -412,7 +419,7 @@ const analysisRoutes: FastifyPluginAsync = async (fastify) => {
         const subject = await loadAnalysisSubject(mediaType, id)
         if (!subject) return reply.status(404).send({ error: 'Title not found' })
 
-        startGeneration(mediaType, id, subject, key)
+        startGeneration(mediaType, id, subject, key, request.user?.id)
 
         // THE REQUESTER IS FREE TO LEAVE, which is the point. The old handler
         // logged a disconnect here and carried on regardless, because

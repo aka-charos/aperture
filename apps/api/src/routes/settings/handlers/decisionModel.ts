@@ -37,6 +37,7 @@ import {
   runEvidenceBenchmark,
   sanitizeDecisionModelConfig,
   setDecisionModelConfig,
+  sourceWeedingState,
   systemOneUrl,
   testEvidenceJudge,
   testSourceFilter,
@@ -231,7 +232,12 @@ export function registerDecisionModelHandlers(fastify: FastifyInstance) {
       try {
         const config = await getDecisionModelConfig()
         const readiness = await checkDecisionModelReadiness(config)
-        return reply.send({ config: toPublicConfig(config), readiness, sourceFilter: SOURCE_FILTER_FACTS })
+        return reply.send({
+          config: toPublicConfig(config),
+          readiness,
+          sourceFilter: SOURCE_FILTER_FACTS,
+          sourceWeeding: sourceWeedingState(config, readiness.ready),
+        })
       } catch (err) {
         fastify.log.error({ err }, 'Failed to get decision model config')
         return reply.status(500).send({ error: 'Failed to get decision model configuration' })
@@ -251,7 +257,12 @@ export function registerDecisionModelHandlers(fastify: FastifyInstance) {
 
         await setDecisionModelConfig(next)
         const readiness = await checkDecisionModelReadiness(next)
-        return reply.send({ config: toPublicConfig(next), readiness, sourceFilter: SOURCE_FILTER_FACTS })
+        return reply.send({
+          config: toPublicConfig(next),
+          readiness,
+          sourceFilter: SOURCE_FILTER_FACTS,
+          sourceWeeding: sourceWeedingState(next, readiness.ready),
+        })
       } catch (err) {
         fastify.log.error({ err }, 'Failed to update decision model config')
         return reply.status(500).send({ error: 'Failed to update decision model configuration' })

@@ -1822,8 +1822,10 @@ export {
   isDecisionModelSource,
   sanitizeDecisionModelConfig,
   systemOneUrl,
+  sourceWeedingState,
   type DecisionModelConfig,
   type DecisionModelSource,
+  type SourceWeedingState,
 } from './lib/decisionModelRules.js'
 export {
   judgeRunEvidence,

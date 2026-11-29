@@ -11,6 +11,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { AIFunctionCard, type AIFunction } from './AIFunctionCard'
 import { WebSearchUsagePanel } from './WebSearchUsagePanel'
+import { SourceWeedingNote } from './SourceWeedingNote'
 import type { FunctionConfig } from './aiProviderInfo'
 
 export interface AISetupGridConfig {
@@ -145,9 +146,13 @@ export function AISetupCardGrid({
           supportsFallbackModels
           promptVariants={promptVariants}
           footer={
-            config?.titleAnalysis?.provider === 'google' ? (
-              <WebSearchUsagePanel role="titleAnalysis" />
-            ) : undefined
+            <>
+              {/* A second paid call per title, switched on the Decision model page. */}
+              <SourceWeedingNote sx={{ mt: 2 }} />
+              {config?.titleAnalysis?.provider === 'google' && (
+                <WebSearchUsagePanel role="titleAnalysis" />
+              )}
+            </>
           }
         />
       )}

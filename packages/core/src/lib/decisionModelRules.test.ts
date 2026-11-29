@@ -14,6 +14,7 @@ import {
   readSystemOneUsage,
   retryCatalogUnfiltered,
   sanitizeDecisionModelConfig,
+  sourceWeedingState,
   systemOneUrl,
   unfilteredModelsUrlFor,
   type SystemOneUsage,
@@ -182,4 +183,12 @@ test('a catalog that never mentions modality keeps every entry', () => {
     ]
   )
   assert.deepEqual(parseDecisionCatalog(null), [])
+})
+
+test('source weeding is on only when both switches are on and the model can be called', () => {
+  assert.equal(sourceWeedingState({ enabled: true, filterAnalysisSources: true }, true), 'on')
+  assert.equal(sourceWeedingState({ enabled: true, filterAnalysisSources: true }, false), 'unavailable')
+  // The weeding switch is a sub-switch: the main one off means no call at all.
+  assert.equal(sourceWeedingState({ enabled: false, filterAnalysisSources: true }, true), 'off')
+  assert.equal(sourceWeedingState({ enabled: true, filterAnalysisSources: false }, true), 'off')
 })

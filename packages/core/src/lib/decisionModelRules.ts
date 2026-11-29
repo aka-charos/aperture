@@ -341,3 +341,20 @@ export function isSystemicDecisionFailure(status: number | undefined): boolean {
 export function isRetryableDecisionFailure(status: number | undefined): boolean {
   return status === 429 || status === 529 || (status !== undefined && status >= 500)
 }
+
+/**
+ * Whether title analysis will weed its sources, decided once for every card
+ * that says so (Title Analysis, fastCRW): `on` = each title also asks the
+ * decision model, `unavailable` = switched on but the model cannot be called
+ * (every page is kept), `off` = no call. A second paid call per title, set on
+ * another page, so the pages where analysis is set up state it.
+ */
+export type SourceWeedingState = 'on' | 'unavailable' | 'off'
+
+export function sourceWeedingState(
+  config: Pick<DecisionModelConfig, 'enabled' | 'filterAnalysisSources'>,
+  ready: boolean
+): SourceWeedingState {
+  if (!config.enabled || !config.filterAnalysisSources) return 'off'
+  return ready ? 'on' : 'unavailable'
+}

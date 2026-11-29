@@ -75,6 +75,32 @@ export interface SourceFilterResult {
  * before cleaning that head is reliably a navigation menu, which would read as
  * noise for every page alike.
  */
+/**
+ * What a job should say up front about source weeding: whether each title will
+ * also ask the decision model, and which one. Null when weeding is off. The
+ * weeding is a second paid call per title, set on another page (Decision
+ * model), so a run that makes it says so rather than leaving it to the bill.
+ */
+export async function describeSourceWeeding(): Promise<{ level: 'info' | 'warn'; message: string } | null> {
+  try {
+    const config = await getDecisionModelConfig()
+    if (!config.enabled || !config.filterAnalysisSources) return null
+    const resolved = await resolveDecisionEndpoint(config)
+    if (!resolved.ok) {
+      return {
+        level: 'warn',
+        message: `Source weeding is on (Admin > AI models > Decision model) but the decision model cannot be called, so every page is kept: ${resolved.reason}`,
+      }
+    }
+    return {
+      level: 'info',
+      message: `🧹 Source weeding is on: each title also asks the decision model (${config.model}) which retrieved pages to keep. Switch it off under Admin > AI models > Decision model.`,
+    }
+  } catch {
+    return null
+  }
+}
+
 export async function filterSourcesByJudgment(
   subject: AnalysisSubject,
   sources: AnalysisSource[],

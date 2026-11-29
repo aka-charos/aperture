@@ -46,6 +46,7 @@ Order: general + curated search → `dropLowValueSources` → `cleanSources` (so
 - `judgmentExcerpt` = head + middle window (60/40); whole doc under 2× the sample; slices under `MIN_SAMPLE_SLICE_CHARS` → contiguous; the jump is described in the question. Changing what the judge sees moves every score: re-argue the bar, never tune it first.
 - Both title names reach the judge. `retrieveSources` passes `shouldCancel`, checked just before the call; the call has a deadline.
 - Own Test: `testSourceFilter` (real request at the configured ceiling; runs only when the switch is on).
+- It is a second paid call per title, switched on another page, so it is stated where analysis is set up: the Decision model route ships a decided `sourceWeeding` (`sourceWeedingState`, pure, pinned), drawn by web `components/SourceWeedingNote.tsx` on the Title Analysis and fastCRW cards; `generate-title-analysis` logs `describeSourceWeeding` at the start of a run in crw mode.
 - Reports: retrieval log (every score, drops with domain/chars and URL, `floored`) and `analysis_comparison_runs.judged_sources` (`0195`; NULL = not asked), validated by `readJudgedSourceReport`; replays copy it. Card numbers ship as `SOURCE_FILTER_FACTS`.
 - Open: a thin retrieval should go back for more; nothing does.
 

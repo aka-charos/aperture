@@ -69,7 +69,7 @@ With **Also weed the title-analysis retrieval** on, before each [title analysis]
 - it never leaves fewer than 4 pages, or too few substantial ones to write from;
 - a page it could not judge is kept, and if the call fails everything is kept.
 
-This is a different bill from the evidence heading: that asks a few dozen questions per recommendation run, this asks one question per retrieved page for every title analysed. Every page's score, kept and dropped alike, is written to the API's log for each title, and to the [Analysis bench](analysis-bench.md) report for a bench run.
+While it is on, the [fastCRW](crw.md) card and the Title Analysis card on the [AI roles](ai-providers.md) page say so, as does the start of each `generate-title-analysis` run's log, since it is a cost set here rather than where analyses are set up. On the [Spend](ai-spend.md) page its calls appear under the `decisionModel` role, with the feature `job:generate-title-analysis` for a job run or `analysis.title` for an analysis started from a title page. This is a different bill from the evidence heading: that asks a few dozen questions per recommendation run, this asks one question per retrieved page for every title analysed. Every page's score, kept and dropped alike, is written to the API's log for each title, and to the [Analysis bench](analysis-bench.md) report for a bench run.
 
 ## Troubleshooting
 

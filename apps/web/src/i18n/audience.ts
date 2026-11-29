@@ -64,6 +64,8 @@ export const ADMIN_SURFACE_PATHS: readonly string[] = [
   'components/AIFallbackModels.tsx',
   'components/AIFunctionCard.tsx',
   'components/AISetupCardGrid.tsx',
+  // Drawn only on the Title Analysis card and the fastCRW card, both admin pages.
+  'components/SourceWeedingNote.tsx',
   'components/aiProviderInfo.ts',
   'components/WebSearchUsagePanel.tsx',
   'components/ImageUpload.tsx',

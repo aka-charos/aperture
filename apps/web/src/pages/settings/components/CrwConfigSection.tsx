@@ -40,6 +40,7 @@ import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import SaveIcon from '@mui/icons-material/Save'
 import SyncIcon from '@mui/icons-material/Sync'
+import { SourceWeedingNote } from '../../../components/SourceWeedingNote'
 
 type RetrievalMode = 'crw' | 'grounding'
 
@@ -356,6 +357,8 @@ export function CrwConfigSection() {
             {t('settingsCrw.learnMoreLink')}
           </Link>
         </Typography>
+
+        <SourceWeedingNote sx={{ mb: 2 }} />
 
         {error && (
           <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>

@@ -31,7 +31,7 @@ Admin console → **AI models** → **Spend** (`/admin/ai/spend`). The page **re
 
 ## Under the Hood
 
-Every LLM call writes to the `llm_inference_calls` ledger (pruned after **120 days**) — capture happens in the provider layer, so no call site needs instrumenting. Job- and chat-scoped attribution rides the execution context; unwrapped work records as `unattributed`.
+Every LLM call writes to the `llm_inference_calls` ledger (pruned after **120 days**) — capture happens in the provider layer, so no call site needs instrumenting. Job- and chat-scoped attribution rides the execution context (`job:<name>` for a job, `assistant.chat` for the chat, `analysis.title` for an analysis started from a title page); unwrapped work records as `unattributed`.
 
 ---
 

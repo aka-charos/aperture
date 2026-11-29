@@ -29,6 +29,7 @@
 import { createChildLogger } from '../lib/logger.js'
 import { AnalysisCancelledError, analyseTitle } from './generate.js'
 import { checkModeReadiness } from './mode.js'
+import { describeSourceWeeding } from './judgeSources.js'
 import { countPendingAnalysis, selectPendingTitles } from './titles.js'
 import { totalAnalysisMs } from './timing.js'
 
@@ -178,6 +179,10 @@ export async function generateTitleAnalyses(
   )
   if (capped === 0) {
     say('info', 'Nothing pending — every title already has an analysis or a stored decline.')
+  } else if (readiness.mode === 'crw') {
+    // Weeding runs only on retrieved pages, so grounding mode never makes the call.
+    const weeding = await describeSourceWeeding()
+    if (weeding) say(weeding.level, weeding.message)
   }
 
   // Reset by any title that produces a row, so this only ever counts an
