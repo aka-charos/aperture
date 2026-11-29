@@ -72,25 +72,39 @@ function getStudios(media: Media): StudioItem[] {
 }
 
 /**
- * One metadata group: a label in a fixed gutter, its values beside it.
+ * Below this card width a list row puts its label on a line of its own and
+ * gives the values the whole width.
+ *
+ * Beside the label, the values of a phone-width card got what the 7rem gutter
+ * left over — about 60% of the card — so the cast ran one name per line and
+ * the studios wrapped twice as often as they needed to, beside a gutter that
+ * held one word and then nothing for the rest of the list. A container query,
+ * not a breakpoint: the assistant dock and MediaDetailModal narrow the card at
+ * any window width.
+ */
+const INFO_CARD_NARROW = '@container infoCard (max-width: 30rem)'
+
+/**
+ * One metadata group: a label in a fixed gutter, its values beside it — or,
+ * on a narrow card, above them (`INFO_CARD_NARROW`).
  *
  * Every group here used to be a `subtitle1` heading with an icon, a divider
  * above it and a chip row below — three lines and a rule to show, in the worst
  * case, a single name. Ten of those stacked was most of the card's height and
  * all of its noise.
  *
- * The gutter is a flex basis rather than a breakpoint, so the values drop
- * under the label when the *container* is narrow — which is what a phone does,
- * and also what the assistant dock and MediaDetailModal do at full window
- * width.
+ * `short` rows (one name or a date) stay beside their label at every width:
+ * the value fits there, and a line of its own would only add height.
  */
 function FactRow({
   icon,
   label,
+  short = false,
   children,
 }: {
   icon: ReactNode
   label: string
+  short?: boolean
   children: ReactNode
 }) {
   return (
@@ -106,9 +120,10 @@ function FactRow({
         columnGap: 3,
         rowGap: 0.5,
         py: 1,
+        ...(!short && { [INFO_CARD_NARROW]: { rowGap: 1 } }),
       }}
     >
-      <FactLabel icon={icon} label={label} />
+      <FactLabel icon={icon} label={label} stack={!short} />
       <Box sx={{ flex: '1 1 14rem', minWidth: 0 }}>{children}</Box>
     </Box>
   )
@@ -126,12 +141,16 @@ function FactRow({
  * it names — a "Countries" that centred itself against twelve countries ended
  * up beside the seventh one, naming nothing — and without a floor the caption
  * would sit 3px high against a first row of chips.
+ *
+ * `stack`: on a narrow card the label takes the whole line, so the values wrap
+ * under it at full width (`INFO_CARD_NARROW`).
  */
-function FactLabel({ icon, label }: { icon: ReactNode; label: string }) {
+function FactLabel({ icon, label, stack = false }: { icon: ReactNode; label: string; stack?: boolean }) {
   return (
     <Box
       sx={{
         flex: '0 0 7rem',
+        ...(stack && { [INFO_CARD_NARROW]: { flexBasis: '100%', minHeight: 0 } }),
         minHeight: 24,
         display: 'flex',
         alignItems: 'center',
@@ -311,9 +330,9 @@ export function MediaInfoCard({ media }: MediaInfoCardProps) {
 
   return (
     <Card sx={{ backgroundColor: 'background.paper', borderRadius: 2 }}>
-      <CardContent>
+      <CardContent sx={{ containerType: 'inline-size', containerName: 'infoCard' }}>
         {isMovie(media) && media.collection_name && (
-          <FactRow icon={<CollectionsIcon />} label={t('mediaDetail.infoCard.partOfCollection')}>
+          <FactRow short icon={<CollectionsIcon />} label={t('mediaDetail.infoCard.partOfCollection')}>
             {/* The page lists every part: what is on the server and what is
                 missing, with requests. Addressed by the TMDb id, so a title
                 enriched before collection ids were stored stays plain text. */}
@@ -557,7 +576,7 @@ export function MediaInfoCard({ media }: MediaInfoCardProps) {
             import would date the whole library to one afternoon). Absent until
             a library sync has read the server's date. */}
         {dates.added && (
-          <FactRow icon={<EventIcon />} label={t('mediaDetail.infoCard.dateAdded')}>
+          <FactRow short icon={<EventIcon />} label={t('mediaDetail.infoCard.dateAdded')}>
             <Typography variant="body2">{dates.added}</Typography>
           </FactRow>
         )}
@@ -565,7 +584,7 @@ export function MediaInfoCard({ media }: MediaInfoCardProps) {
         {/* Series: when the server last added an episode (a new season), shown
             only on a later day than Added (addedDates.ts). */}
         {dates.updated && (
-          <FactRow icon={<UpdateIcon />} label={t('mediaDetail.infoCard.dateUpdated')}>
+          <FactRow short icon={<UpdateIcon />} label={t('mediaDetail.infoCard.dateUpdated')}>
             <Typography variant="body2">{dates.updated}</Typography>
           </FactRow>
         )}
