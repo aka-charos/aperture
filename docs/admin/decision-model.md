@@ -22,6 +22,9 @@ A decision model answers typed yes/no questions with a probability and writes no
 | **Model** | — | Pick from the list or type an id. Use a **versioned** id such as `typesafe/jev-1.13`, never an alias, so verdicts from two models are never mixed. The list loads with the page for OpenRouter; for a self-hosted server, press the refresh button after entering its URL. |
 | **Timeout per call** | 20 s (2–120) | A slow answer counts as no answer, and that pick keeps the similarity threshold |
 | **Calls at once** | 4 (1–16) | A recommendation run asks once per recommendation, a few dozen calls at most |
+| **Requests per minute** | 0 = no limit | The most requests the model above gets each minute, spaced evenly, for a free model whose provider refuses past a rate. OpenRouter's free models allow 20. |
+| **Requests per day** | 0 = no limit | The most it gets each UTC day (when OpenRouter's free quota refills); past it the fallback answers. OpenRouter's free models allow 1,000 once the account holds credit. The field shows how many were used today. |
+| **Fallback model** | None | Asked when the model above can't answer: its day is spent, it is rate-limited, it times out or fails. A malformed question or a refused key is not retried there, since it would fail the same. Same source and key. Each verdict records the model that answered, so a run judged partly by each stays separable. **Test** and **Benchmark** always ask the model above, never the fallback. |
 
 ## Testing
 

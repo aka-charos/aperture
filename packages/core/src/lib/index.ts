@@ -95,6 +95,7 @@ export {
   getReasoningModelFacts,
   getSupportedReasoningEfforts,
   getSupportedServiceTiers,
+  getUpstreamOptions,
   withServiceTierFacts,
   type EmbeddingInvocation,
   getChatModelInstance,

@@ -30,7 +30,7 @@
 import { query } from '../lib/db.js'
 import { createChildLogger } from '../lib/logger.js'
 import { getActiveEmbeddingModelId, getActiveEmbeddingTableName } from '../lib/ai-provider.js'
-import { callSystemOne, resolveDecisionEndpoint, DecisionModelError } from '../lib/decisionModel.js'
+import { askDecisionModel, resolveDecisionEndpoint, DecisionModelError } from '../lib/decisionModel.js'
 import {
   isSystemicDecisionFailure,
   sanitizeDecisionModelConfig,
@@ -329,11 +329,12 @@ export async function runEvidenceBenchmark(
 
         const request = buildEvidenceJudgmentRequest(pickFacts, [watchedFacts], task.mediaType)
         try {
-          const answer = await callSystemOne(
+          const answer = await askDecisionModel(
+            config,
             endpoint.endpoint,
-            { model: config.model, state: request.state, questions: request.questions },
+            { state: request.state, questions: request.questions },
             Math.min(config.timeoutMs, remaining),
-            deadline
+            { deadline, fallback: false }
           )
           const verdicts = readEvidenceJudgments(answer.answers, request.keys)
           if (!verdicts) throw new DecisionModelError('The answer was missing a verdict')

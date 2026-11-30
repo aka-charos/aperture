@@ -21,7 +21,7 @@
 import { query } from '../lib/db.js'
 import { createChildLogger } from '../lib/logger.js'
 import {
-  callSystemOne,
+  askDecisionModel,
   getDecisionModelConfig,
   resolveDecisionEndpoint,
   DecisionModelError,
@@ -291,9 +291,10 @@ async function askForPicks(
         mediaType
       )
       try {
-        const answer = await callSystemOne(
+        const answer = await askDecisionModel(
+          config,
           endpoint,
-          { model: config.model, state: request.state, questions: request.questions },
+          { state: request.state, questions: request.questions },
           config.timeoutMs
         )
         const verdicts = readEvidenceJudgments(answer.answers, request.keys)
@@ -386,10 +387,12 @@ export async function testEvidenceJudge(
 
   const request = buildEvidenceJudgmentRequest(TEST_PICK, [TEST_RELATED, TEST_UNRELATED], 'movie')
   try {
-    const answer = await callSystemOne(
+    const answer = await askDecisionModel(
+      config,
       resolved.endpoint,
-      { model: config.model, state: request.state, questions: request.questions },
-      config.timeoutMs
+      { state: request.state, questions: request.questions },
+      config.timeoutMs,
+      { fallback: false }
     )
     const verdicts = readEvidenceJudgments(answer.answers, request.keys)
     if (!verdicts) {

@@ -1,5 +1,6 @@
 import type { ReasoningMechanism } from '../reasoningEffort.js'
 import type { FlexSummary } from '../serviceTier.js'
+import type { UpstreamOption } from '../upstreamPin.js'
 
 export interface ModelCapabilities {
   supportsToolCalling: boolean
@@ -157,6 +158,12 @@ export interface ModelMetadata {
    * `../serviceTier.ts`.
    */
   flexTier?: FlexSummary
+  /**
+   * The upstreams this model can be pinned to (`ProviderConfig.providerOnly`),
+   * from the same endpoints listing; null = the listing could not be read.
+   * Stamped by `withServiceTierFacts` for the settings models route only.
+   */
+  upstreams?: UpstreamOption[] | null
 
   description?: string
   quality?: 'budget' | 'standard' | 'premium'

@@ -26,7 +26,7 @@
  */
 import { createChildLogger } from '../lib/logger.js'
 import {
-  callSystemOne,
+  askDecisionModel,
   checkDecisionModelReadiness,
   getDecisionModelConfig,
   resolveDecisionEndpoint,
@@ -136,9 +136,10 @@ export async function filterSourcesByJudgment(
 
     const request = buildSourceJudgmentRequest(subject, sources)
     const startedAt = Date.now()
-    const answer = await callSystemOne(
+    const answer = await askDecisionModel(
+      config,
       resolved.endpoint,
-      { model: config.model, state: request.state, questions: request.questions },
+      { state: request.state, questions: request.questions },
       config.timeoutMs,
       // A DEADLINE, so the worst case is ONE timeout rather than a timeout plus
       // a full-length retry. Mid-call abort is deliberately not plumbed:
@@ -146,7 +147,7 @@ export async function filterSourcesByJudgment(
       // cancellation signal means a poller per call, which is
       // `startStreamStallGuard`-shaped machinery for a twenty-second request.
       // Bounding the total is proportionate; the long half is above this line.
-      startedAt + config.timeoutMs
+      { deadline: startedAt + config.timeoutMs }
     )
     const scores = readSourceJudgments(answer.answers, request.keys)
     const outcome = decideJudgedSources(sources.map((source, i) => ({ source, score: scores[i] })))
@@ -259,11 +260,12 @@ export async function testSourceFilter(
 
   const startedAt = Date.now()
   try {
-    const answer = await callSystemOne(
+    const answer = await askDecisionModel(
+      config,
       resolved.endpoint,
-      { model: config.model, state: request.state, questions: request.questions },
+      { state: request.state, questions: request.questions },
       config.timeoutMs,
-      startedAt + config.timeoutMs
+      { deadline: startedAt + config.timeoutMs, fallback: false }
     )
     const scores = readSourceJudgments(answer.answers, request.keys)
     const [article, noise] = scores

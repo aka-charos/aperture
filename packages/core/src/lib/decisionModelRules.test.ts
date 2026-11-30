@@ -5,7 +5,12 @@ import {
   DEFAULT_DECISION_MODEL_CONFIG,
   DECISION_CONCURRENCY_MAX,
   DECISION_TIMEOUT_MIN_MS,
+  dayBudgetLeft,
+  decisionDayKey,
   decisionOpenRouterKey,
+  decisionSpacingMs,
+  fallbackAfter,
+  nextDecisionDay,
   isRetryableDecisionFailure,
   isSystemicDecisionFailure,
   modelsUrlFor,
@@ -225,4 +230,49 @@ test('the job log line follows the status, never claiming a call that is not mad
   const broken = sourceWeedingLogLine({ ...base, state: 'unavailable', reason: 'No model is selected.' })
   assert.equal(broken?.level, 'warn')
   assert.match(broken?.message ?? '', /every page is kept: No model is selected\./)
+})
+
+test('limits and the fallback are absent on a config stored before them, and mean none', () => {
+  const old = sanitizeDecisionModelConfig({ enabled: true, model: 'typesafe/jev-1.13' })
+  assert.equal(old.requestsPerMinute, 0)
+  assert.equal(old.requestsPerDay, 0)
+  assert.equal(old.fallbackModel, '')
+  // Absence is checked before coercion: null is no limit, never the minimum.
+  const nulls = sanitizeDecisionModelConfig({ requestsPerMinute: null, requestsPerDay: null } as never)
+  assert.equal(nulls.requestsPerMinute, 0)
+  assert.equal(nulls.requestsPerDay, 0)
+  const set = sanitizeDecisionModelConfig({ requestsPerMinute: 20, requestsPerDay: 1000, fallbackModel: ' respan/span-02 ' })
+  assert.deepEqual([set.requestsPerMinute, set.requestsPerDay, set.fallbackModel], [20, 1000, 'respan/span-02'])
+})
+
+test('a fallback naming the primary itself is no fallback', () => {
+  const same = sanitizeDecisionModelConfig({ model: 'respan/span-02', fallbackModel: 'respan/span-02' })
+  assert.equal(same.fallbackModel, '')
+})
+
+test('a per-minute limit spaces requests evenly, and none spaces nothing', () => {
+  assert.equal(decisionSpacingMs(0), 0)
+  assert.equal(decisionSpacingMs(20), 3000)
+  // Rounded up, never down: rounding down would send the limit plus one a minute.
+  assert.equal(decisionSpacingMs(7), 8572)
+})
+
+test('the day is the UTC date, and refills at the next UTC midnight', () => {
+  // 23:30 in Athens on 29 Nov is still 29 Nov in UTC until 02:00 local.
+  const lateAthens = Date.UTC(2026, 10, 29, 21, 30)
+  assert.equal(decisionDayKey(lateAthens), '2026-11-29')
+  assert.equal(nextDecisionDay(lateAthens), Date.UTC(2026, 10, 30))
+  assert.equal(decisionDayKey(Date.UTC(2026, 10, 30, 0, 0, 1)), '2026-11-30')
+})
+
+test('the day budget allows exactly the limit, and no limit allows everything', () => {
+  assert.equal(dayBudgetLeft(999, 1000), true)
+  assert.equal(dayBudgetLeft(1000, 1000), false)
+  assert.equal(dayBudgetLeft(1_000_000, 0), true)
+})
+
+test('only failures another model might not share go to the fallback', () => {
+  for (const status of [429, 402, 404, 500, 503, 529, undefined]) assert.equal(fallbackAfter(status), true, String(status))
+  // A malformed question or a refused key fails the same on the fallback.
+  for (const status of [400, 401, 403, 422]) assert.equal(fallbackAfter(status), false, String(status))
 })

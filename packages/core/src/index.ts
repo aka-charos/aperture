@@ -31,6 +31,7 @@ export {
   getReasoningModelFacts,
   getSupportedReasoningEfforts,
   getSupportedServiceTiers,
+  getUpstreamOptions,
   withServiceTierFacts,
   getChatModelInstance,
   getWebSearchModelInstance,
@@ -1801,6 +1802,9 @@ export {
   type TwinPickRef,
 } from './recommender/twinNearShared.js'
 
+// One OpenRouter upstream per language role (ProviderConfig.providerOnly).
+export { resolveUpstreamPin, upstreamPinProblem, type UpstreamOption } from './lib/upstreamPin.js'
+
 // The optional decision model that can judge that evidence instead of the
 // cosine bar. Off by default; every failure falls back to the bar above.
 export {
@@ -1808,6 +1812,7 @@ export {
   setDecisionModelConfig,
   checkDecisionModelReadiness,
   listDecisionModels,
+  decisionRequestsToday,
   type DecisionModelCatalog,
   type DecisionModelOption,
   type DecisionModelReadiness,
@@ -1819,6 +1824,8 @@ export {
   DECISION_TIMEOUT_MAX_MS,
   DECISION_CONCURRENCY_MIN,
   DECISION_CONCURRENCY_MAX,
+  DECISION_PER_MINUTE_MAX,
+  DECISION_PER_DAY_MAX,
   isDecisionModelSource,
   sanitizeDecisionModelConfig,
   systemOneUrl,

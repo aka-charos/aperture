@@ -20,7 +20,7 @@
 import { query } from '../lib/db.js'
 import { createChildLogger } from '../lib/logger.js'
 import {
-  callSystemOne,
+  askDecisionModel,
   getDecisionModelConfig,
   resolveDecisionEndpoint,
   DecisionModelError,
@@ -446,9 +446,10 @@ export async function checkRecommendationExplanations(jobId: string): Promise<Ex
         }
         const request = buildExplanationCheckRequest(input)
         try {
-          const answer = await callSystemOne(
+          const answer = await askDecisionModel(
+            config,
             endpoint.endpoint,
-            { model: config.model, state: request.state, questions: request.questions },
+            { state: request.state, questions: request.questions },
             config.timeoutMs
           )
           const scores = readExplanationChecks(answer.answers, request.checks)

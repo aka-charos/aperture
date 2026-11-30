@@ -16,8 +16,15 @@ import { getSystemSetting, setSystemSetting } from '../settings/systemSettings.j
 import { createChildLogger } from './logger.js'
 import { createMeteredFetch } from './usageFetch.js'
 import { getFunctionConfig, resolveProviderEndpoint } from './ai-provider.js'
+import { query } from './db.js'
+import { waitForCallSlot } from './callPacing.js'
 import {
   DEFAULT_DECISION_MODEL_CONFIG,
+  dayBudgetLeft,
+  decisionDayKey,
+  decisionSpacingMs,
+  fallbackAfter,
+  nextDecisionDay,
   OPENROUTER_DECISION_MODELS_URL,
   OPENROUTER_SYSTEMONE_URL,
   decisionOpenRouterKey,
@@ -254,6 +261,146 @@ export async function callSystemOne(
     }
     throw err
   }
+}
+
+// ------------------------------------------------- limits and the fallback
+
+/**
+ * Requests sent to a model today, per `day|model`. Seeded once per day from the
+ * spend ledger (OpenRouter calls are metered, so a restart does not hand the
+ * day's budget back), then counted here, synchronously, before each send — so
+ * concurrent callers cannot both take the last request.
+ */
+const sentToday = new Map<string, number>()
+const seeding = new Map<string, Promise<void>>()
+
+async function seedDay(key: string, model: string, metered: boolean, now: number): Promise<void> {
+  if (sentToday.has(key)) return
+  let pending = seeding.get(key)
+  if (!pending) {
+    pending = (async () => {
+      let count = 0
+      if (metered) {
+        try {
+          const dayStart = new Date(`${decisionDayKey(now)}T00:00:00Z`)
+          const result = await query<{ n: string }>(
+            `SELECT count(*) AS n FROM llm_inference_calls
+              WHERE provider = 'openrouter' AND role = $1 AND model = $2 AND created_at >= $3`,
+            [LEDGER_ROLE, model, dayStart]
+          )
+          count = Number(result.rows[0]?.n ?? 0)
+        } catch (err) {
+          // Unread, the day starts from zero: the provider's own refusal is the
+          // backstop, and the fallback catches it.
+          logger.warn({ err, model }, 'Could not read today’s decision-model requests; counting from zero')
+        }
+      }
+      // Requests counted while the read was out are kept on top of it.
+      sentToday.set(key, count + (sentToday.get(key) ?? 0))
+    })().finally(() => seeding.delete(key))
+    seeding.set(key, pending)
+  }
+  await pending
+}
+
+export interface DecisionAskOptions {
+  /** Epoch ms by which the whole ask must be over (see `callSystemOne`). */
+  deadline?: number
+  /**
+   * Off for a measurement of the configured model (the benchmark, the Test
+   * buttons): a score that quietly mixed two models would name the wrong one.
+   */
+  fallback?: boolean
+}
+
+export interface DecisionAnswer extends SystemOneAnswer {
+  /** True when `fallbackModel` answered. `model` says which model it was. */
+  usedFallback: boolean
+}
+
+/** Why the primary was not asked, or failed, as one line for the log. */
+function primaryUnavailable(config: DecisionModelConfig, now: number): DecisionModelError {
+  const refill = new Date(nextDecisionDay(now)).toISOString().slice(11, 16)
+  return new DecisionModelError(
+    `Today's ${config.requestsPerDay.toLocaleString('en')} requests to ${config.model} are spent (the day refills at ${refill} UTC)`,
+    429
+  )
+}
+
+/**
+ * Ask the decision model, within its limits, falling back when it cannot
+ * answer. THE ONE WAY a caller asks: `callSystemOne` sends one request and
+ * knows nothing about budgets or second models.
+ *
+ * The primary is spaced at `requestsPerMinute` and counted against
+ * `requestsPerDay` (UTC). A spent day, or a failure another model might not
+ * share (`fallbackAfter`), goes to `fallbackModel` when there is one and the
+ * caller allows it; the fallback is unpaced (it is a paid model with the
+ * account's ordinary limits). Throws `DecisionModelError` as `callSystemOne`
+ * does, so every caller's fail-open handling is unchanged.
+ */
+export async function askDecisionModel(
+  config: DecisionModelConfig,
+  endpoint: DecisionEndpoint,
+  call: Omit<SystemOneCall, 'model'>,
+  timeoutMs: number,
+  options: DecisionAskOptions = {}
+): Promise<DecisionAnswer> {
+  const fallbackModel = options.fallback === false ? '' : config.fallbackModel
+  const askFallback = async (cause: DecisionModelError): Promise<DecisionAnswer> => {
+    if (!fallbackModel) throw cause
+    // Whatever the primary used of the deadline is gone: the fallback gets
+    // what is left, never a full timeout of its own past it.
+    const left = options.deadline === undefined ? timeoutMs : options.deadline - Date.now()
+    if (left < MIN_RETRY_MS) throw cause
+    logger.info({ model: config.model, fallback: fallbackModel, cause: cause.message }, 'Decision model: asking the fallback')
+    const answer = await callSystemOne(
+      endpoint,
+      { ...call, model: fallbackModel },
+      Math.min(timeoutMs, left),
+      options.deadline
+    )
+    return { ...answer, usedFallback: true }
+  }
+
+  const now = Date.now()
+  const dayKey = `${decisionDayKey(now)}|${config.model}`
+  if (config.requestsPerDay > 0) await seedDay(dayKey, config.model, endpoint.metered, now)
+  if (!dayBudgetLeft(sentToday.get(dayKey) ?? 0, config.requestsPerDay)) {
+    return askFallback(primaryUnavailable(config, now))
+  }
+
+  const deadline = options.deadline
+  const paced = await waitForCallSlot(`decision:${config.model}`, decisionSpacingMs(config.requestsPerMinute), {
+    shouldCancel: deadline === undefined ? undefined : () => Date.now() >= deadline,
+  })
+  if (paced.cancelled) {
+    return askFallback(new DecisionModelError(`No turn for ${config.model} before the deadline (${config.requestsPerMinute} a minute)`))
+  }
+  // Re-checked after the wait: other callers may have spent the day meanwhile.
+  if (!dayBudgetLeft(sentToday.get(dayKey) ?? 0, config.requestsPerDay)) {
+    return askFallback(primaryUnavailable(config, Date.now()))
+  }
+  sentToday.set(dayKey, (sentToday.get(dayKey) ?? 0) + 1)
+
+  try {
+    // With a fallback to turn to, the primary gets one request, not
+    // callSystemOne's retry: a retried 429 would spend another of its requests
+    // on a refusal the fallback can answer instead.
+    const primary = { ...call, model: config.model }
+    const answer = fallbackModel
+      ? await sendOnce(endpoint, primary, deadline === undefined ? timeoutMs : Math.max(1, Math.min(timeoutMs, deadline - Date.now())))
+      : await callSystemOne(endpoint, primary, timeoutMs, deadline)
+    return { ...answer, usedFallback: false }
+  } catch (err) {
+    if (err instanceof DecisionModelError && fallbackAfter(err.status)) return askFallback(err)
+    throw err
+  }
+}
+
+/** Requests sent to `model` today (UTC), as this process counts them. For the settings card. */
+export function decisionRequestsToday(model: string, now = Date.now()): number | null {
+  return sentToday.get(`${decisionDayKey(now)}|${model}`) ?? null
 }
 
 export interface DecisionModelCatalog {

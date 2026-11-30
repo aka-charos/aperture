@@ -86,6 +86,8 @@ import {
   GENERATION_PARAM_RANGES,
   getSupportedServiceTiers,
   withServiceTierFacts,
+  getUpstreamOptions,
+  upstreamPinProblem,
   roleReadsServiceTier,
   resolveServiceTier,
   isServiceTierOption,
@@ -1033,10 +1035,13 @@ export function registerAiConfigHandlers(fastify: FastifyInstance) {
       fallbackKeyIndex?: number
       /** Ask for the flex report too (see core's `serviceTierReport`). */
       reportServiceTier?: boolean
+      /** The card's upstream pin, so Test answers from that endpoint. */
+      providerOnly?: string | null
     }
   }>('/api/settings/ai/test', { preHandler: requireAdmin, schema: testAiProviderSchema }, async (request, reply) => {
     try {
-      const { function: fn, provider, model, apiKey, baseUrl, fallbackKeyIndex, reportServiceTier } = request.body
+      const { function: fn, provider, model, apiKey, baseUrl, fallbackKeyIndex, reportServiceTier, providerOnly } =
+        request.body
 
       if (!fn || !provider || !model) {
         return reply.status(400).send({ error: 'function, provider, and model are required' })
@@ -1059,6 +1064,7 @@ export function registerAiConfigHandlers(fastify: FastifyInstance) {
           model,
           apiKey: testApiKey,
           baseUrl: testBaseUrl,
+          ...(typeof providerOnly === 'string' && providerOnly.trim() ? { providerOnly: providerOnly.trim() } : {}),
         },
         fn as AIFunction,
         { serviceTierReport: reportServiceTier === true }
@@ -1092,6 +1098,8 @@ export function registerAiConfigHandlers(fastify: FastifyInstance) {
       temperature?: number | null
       topP?: number | null
       serviceTier?: string | null
+      /** One OpenRouter upstream for a language role; null or '' clears it. */
+      providerOnly?: string | null
       analysisPromptVariant?: string | null
     }
   }>('/api/settings/ai/:function', { preHandler: requireAdmin, schema: { tags: ['settings'] } }, async (request, reply) => {
@@ -1112,6 +1120,7 @@ export function registerAiConfigHandlers(fastify: FastifyInstance) {
         temperature,
         topP,
         serviceTier,
+        providerOnly,
         analysisPromptVariant,
       } = request.body
 
@@ -1418,6 +1427,26 @@ export function registerAiConfigHandlers(fastify: FastifyInstance) {
         nextServiceTier = 'flex'
       }
 
+      // The upstream pin (core lib/upstreamPin.ts). Omitted = leave alone; null
+      // or '' clears it. Checked against THIS model's endpoints listing, since a
+      // tag the model lacks answers every call "No allowed providers are
+      // available"; an unread listing accepts it (it fails loudly, never bills).
+      // Kept when only the model changed and the new model still lists it,
+      // refused when it does not, so a model switch cannot leave a dead pin.
+      let nextUpstreamPin: string | undefined
+      if (providerOnly === undefined) {
+        nextUpstreamPin = existing?.providerOnly
+      } else if (providerOnly !== null && typeof providerOnly !== 'string') {
+        return reply.status(400).send({ error: 'providerOnly must be a string or null' })
+      } else {
+        nextUpstreamPin = providerOnly?.trim() || undefined
+      }
+      if (provider !== 'openrouter' || !roleReadsServiceTier(fn)) nextUpstreamPin = undefined
+      if (nextUpstreamPin) {
+        const problem = upstreamPinProblem(nextUpstreamPin, model, await getUpstreamOptions(provider, model, fn))
+        if (problem) return reply.status(400).send({ error: problem })
+      }
+
       // A tier belongs to OpenRouter's language roles alone. Moving a role to
       // another provider drops it here, rather than storing a value nothing
       // can send and the request builder would warn about on every call.
@@ -1474,6 +1503,7 @@ export function registerAiConfigHandlers(fastify: FastifyInstance) {
         temperature: sampling.temperature,
         topP: sampling.topP,
         serviceTier: nextServiceTier,
+        providerOnly: nextUpstreamPin,
         analysisPromptVariant: nextPromptVariant,
       })
 

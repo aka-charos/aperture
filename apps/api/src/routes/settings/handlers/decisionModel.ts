@@ -45,6 +45,9 @@ import {
   DECISION_CONCURRENCY_MIN,
   DECISION_TIMEOUT_MAX_MS,
   DECISION_TIMEOUT_MIN_MS,
+  DECISION_PER_DAY_MAX,
+  DECISION_PER_MINUTE_MAX,
+  decisionRequestsToday,
   MIN_SOURCES_AFTER_JUDGMENT,
   SOURCE_DROP_AT_OR_BELOW,
   type DecisionModelConfig,
@@ -81,6 +84,12 @@ interface DecisionModelUpdateBody {
   apiKey?: string
   timeoutMs?: number
   concurrency?: number
+  /** 0 = no limit. */
+  requestsPerMinute?: number
+  /** 0 = no limit. */
+  requestsPerDay?: number
+  /** '' = none. */
+  fallbackModel?: string
 }
 
 interface PublicDecisionModelConfig {
@@ -92,6 +101,15 @@ interface PublicDecisionModelConfig {
   hasApiKey: boolean
   timeoutMs: number
   concurrency: number
+  requestsPerMinute: number
+  requestsPerDay: number
+  fallbackModel: string
+  /**
+   * Requests this process has sent to `model` today (UTC), seeded from the
+   * spend ledger once the day's limit is first consulted. Null = not counted
+   * yet today (no limit set, or nothing asked since the API started).
+   */
+  requestsToday: number | null
 }
 
 function toPublicConfig(config: DecisionModelConfig): PublicDecisionModelConfig {
@@ -104,6 +122,10 @@ function toPublicConfig(config: DecisionModelConfig): PublicDecisionModelConfig 
     hasApiKey: !!config.apiKey,
     timeoutMs: config.timeoutMs,
     concurrency: config.concurrency,
+    requestsPerMinute: config.requestsPerMinute,
+    requestsPerDay: config.requestsPerDay,
+    fallbackModel: config.fallbackModel,
+    requestsToday: decisionRequestsToday(config.model),
   }
 }
 
@@ -117,10 +139,10 @@ function typeError(body: DecisionModelUpdateBody): string | null {
   if (body.filterAnalysisSources !== undefined && typeof body.filterAnalysisSources !== 'boolean') {
     return 'filterAnalysisSources must be true or false'
   }
-  for (const key of ['source', 'model', 'baseUrl', 'apiKey'] as const) {
+  for (const key of ['source', 'model', 'baseUrl', 'apiKey', 'fallbackModel'] as const) {
     if (body[key] !== undefined && typeof body[key] !== 'string') return `${key} must be a string`
   }
-  for (const key of ['timeoutMs', 'concurrency'] as const) {
+  for (const key of ['timeoutMs', 'concurrency', 'requestsPerMinute', 'requestsPerDay'] as const) {
     if (body[key] !== undefined && typeof body[key] !== 'number') return `${key} must be a number`
   }
   return null
@@ -143,6 +165,12 @@ function validate(config: DecisionModelConfig, body: DecisionModelUpdateBody): s
   // read as one population. OpenRouter marks its aliases with a leading tilde.
   if (config.model.startsWith('~')) {
     return 'Use a versioned model id rather than an alias (for example typesafe/jev-1.13, not ~typesafe/jev-latest)'
+  }
+  if (config.fallbackModel.startsWith('~')) {
+    return 'Use a versioned model id for the fallback too, rather than an alias'
+  }
+  if (body.fallbackModel?.trim() && body.fallbackModel.trim() === config.model) {
+    return 'The fallback must be a different model: the same one would spend its own budget twice'
   }
   // The same fault in a self-hosted spelling: Unsloth Studio lists `default`
   // beside its named decision models, and it answers with whichever one the
@@ -174,6 +202,15 @@ function validate(config: DecisionModelConfig, body: DecisionModelUpdateBody): s
       body.concurrency > DECISION_CONCURRENCY_MAX)
   ) {
     return `concurrency must be an integer between ${DECISION_CONCURRENCY_MIN} and ${DECISION_CONCURRENCY_MAX}`
+  }
+  for (const [key, max] of [
+    ['requestsPerMinute', DECISION_PER_MINUTE_MAX],
+    ['requestsPerDay', DECISION_PER_DAY_MAX],
+  ] as const) {
+    const value = body[key]
+    if (value !== undefined && (!Number.isInteger(value) || value < 0 || value > max)) {
+      return `${key} must be a whole number from 0 (no limit) to ${max.toLocaleString('en')}`
+    }
   }
   return null
 }
@@ -221,6 +258,9 @@ function merge(current: DecisionModelConfig, body: DecisionModelUpdateBody): Dec
     apiKey: body.apiKey === undefined ? current.apiKey : body.apiKey,
     timeoutMs: body.timeoutMs ?? current.timeoutMs,
     concurrency: body.concurrency ?? current.concurrency,
+    requestsPerMinute: body.requestsPerMinute ?? current.requestsPerMinute,
+    requestsPerDay: body.requestsPerDay ?? current.requestsPerDay,
+    fallbackModel: body.fallbackModel ?? current.fallbackModel,
   })
 }
 

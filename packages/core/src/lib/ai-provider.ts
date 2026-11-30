@@ -53,6 +53,12 @@ import {
   type ServiceTierOption,
   type StoredServiceTier,
 } from './serviceTier.js'
+import {
+  resolveUpstreamPin,
+  upstreamOptionsFor,
+  upstreamPinBody,
+  type UpstreamOption,
+} from './upstreamPin.js'
 import { getSystemSetting, setSystemSetting } from '../settings/systemSettings.js'
 import { createChildLogger } from './logger.js'
 import {
@@ -312,6 +318,17 @@ export interface ProviderConfig {
    */
   serviceTier?: StoredServiceTier
   /**
+   * The ONE OpenRouter upstream a language role's model is served by — an
+   * endpoint tag from the model's endpoints listing (`wafer/nvfp4`) — sent as
+   * `provider: { only: [tag], allow_fallbacks: false }`. Absent = OpenRouter
+   * routes per request, which is what every role got before this existed.
+   *
+   * Like the tier: on the model instance, so every call carries it, and the
+   * role's primary model only (see ./upstreamPin.ts). Not the embeddings pin
+   * (`embeddingProviderOnly`), which is part of a set's identity.
+   */
+  providerOnly?: string
+  /**
    * Which prompt the Title Analysis writer sends: a variant id, or absent for
    * the current version's own questions and rules.
    *
@@ -501,6 +518,14 @@ function withStorableServiceTiers(config: AIConfig): AIConfig {
       if (tier !== role.serviceTier) {
         const { serviceTier: _dropped, ...rest } = next
         next = tier ? { ...rest, serviceTier: tier } : rest
+      }
+    }
+    // A pin belongs to OpenRouter's language roles alone (./upstreamPin.ts).
+    if (next.providerOnly !== undefined) {
+      const pin = resolveUpstreamPin(next, roleReadsServiceTier(fn))
+      if (pin !== next.providerOnly) {
+        const { providerOnly: _dropped, ...rest } = next
+        next = pin ? { ...rest, providerOnly: pin } : rest
       }
     }
     // Pacing against a provider with no rate limit is dropped, not kept dormant:
@@ -1616,6 +1641,20 @@ export async function getSupportedServiceTiers(
 }
 
 /**
+ * The upstreams this role's chosen model can be pinned to, for the save route.
+ * Null = unknown (the endpoints listing could not be read); an empty list = the
+ * role, the provider or the model offers none.
+ */
+export async function getUpstreamOptions(
+  provider: string,
+  modelId: string,
+  fn: AIFunction
+): Promise<UpstreamOption[] | null> {
+  if (provider !== 'openrouter' || !roleReadsServiceTier(fn)) return []
+  return upstreamOptionsFor(await getOpenRouterServiceTierFacts(modelId))
+}
+
+/**
  * The model-level settings a role's language model is built with. Today that is
  * only OpenRouter's service tier; an empty object means build it exactly as
  * before this existed.
@@ -1634,6 +1673,24 @@ export async function getSupportedServiceTiers(
  * than trusted from the save.
  */
 async function getServiceTierModelSettings(
+  config: ProviderConfig,
+  fn: AIFunction
+): Promise<LanguageModelSettings> {
+  const tierSettings = await serviceTierSettings(config, fn)
+  // The upstream pin rides in the same body (./upstreamPin.ts), sent whatever
+  // the listing says: the operator named an endpoint, and a request routed
+  // anywhere else would be one they did not choose.
+  const pin = resolveUpstreamPin(config, roleReadsServiceTier(fn))
+  if (!pin) return tierSettings
+  return { extraBody: { ...(tierSettings.extraBody ?? {}), ...upstreamPinBody(pin) } }
+}
+
+/** What a role's language model is built with: OpenRouter body fields, or nothing. */
+type LanguageModelSettings = {
+  extraBody?: { service_tier?: StoredServiceTier; provider?: { only: string[]; allow_fallbacks: false } }
+}
+
+async function serviceTierSettings(
   config: ProviderConfig,
   fn: AIFunction
 ): Promise<{ extraBody?: { service_tier: StoredServiceTier } }> {
@@ -2057,7 +2114,7 @@ export async function getTitleAnalysisModelAttempts(): Promise<ModelAttempt[]> {
   const build = (
     providerConfig: ProviderConfig,
     isFallback: boolean,
-    settings: { extraBody?: { service_tier: StoredServiceTier } } = {}
+    settings: LanguageModelSettings = {}
   ): ModelAttempt => {
     const instance = createProviderInstance(providerConfig, 'titleAnalysis')
     return {
@@ -2074,7 +2131,7 @@ export async function getTitleAnalysisModelAttempts(): Promise<ModelAttempt[]> {
         providerConfig.provider
       ),
       isFallback,
-      ...(settings.extraBody && { serviceTier: settings.extraBody.service_tier }),
+      ...(settings.extraBody?.service_tier && { serviceTier: settings.extraBody.service_tier }),
       ...(providerConfig.baseUrl != null && { baseUrl: providerConfig.baseUrl }),
       ...(providerConfig.apiKey != null && { apiKey: providerConfig.apiKey }),
     }
@@ -2738,8 +2795,13 @@ async function runProviderConnectionTest(
       }
     } else {
       // Test chat/text generation
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const model = (provider as any)(providerConfig.model) as LanguageModel
+      // The card's pin too, so Test answers from the endpoint the role will use.
+      const pin = resolveUpstreamPin(providerConfig, roleReadsServiceTier(fn))
+      const model = instantiateLanguageModel(
+        provider,
+        providerConfig.model,
+        pin ? { extraBody: upstreamPinBody(pin) } : {}
+      )
 
       if (fn === 'chat') {
         // The assistant runs on tool calls, so its role is tested on one
@@ -3318,10 +3380,10 @@ export async function withServiceTierFacts(
 ): Promise<ModelMetadata[]> {
   if (providerId !== 'openrouter' || !roleReadsServiceTier(fn)) return models
   return Promise.all(
-    models.map(async (m) => ({
-      ...m,
-      flexTier: summarizeFlex(await getOpenRouterServiceTierFacts(m.id)),
-    }))
+    models.map(async (m) => {
+      const facts = await getOpenRouterServiceTierFacts(m.id)
+      return { ...m, flexTier: summarizeFlex(facts), upstreams: upstreamOptionsFor(facts) }
+    })
   )
 }
 

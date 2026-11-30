@@ -203,6 +203,8 @@ export interface FunctionConfig {
    * server validates against the same listing.
    */
   serviceTier?: 'flex' | null
+  /** One OpenRouter upstream for a language role (core lib/upstreamPin.ts). */
+  providerOnly?: string | null
 }
 
 /**

@@ -68,6 +68,13 @@ interface PublicConfig {
   hasApiKey: boolean
   timeoutMs: number
   concurrency: number
+  /** 0 = no limit. Absent on an older API. */
+  requestsPerMinute?: number
+  requestsPerDay?: number
+  /** '' = none. */
+  fallbackModel?: string
+  /** Requests sent to the model today (UTC) as the API counts them; null = not counted yet. */
+  requestsToday?: number | null
 }
 
 interface Readiness {
@@ -170,6 +177,9 @@ export function DecisionModelSection() {
   const [showApiKey, setShowApiKey] = useState(false)
   const [timeoutSeconds, setTimeoutSeconds] = useState('20')
   const [concurrency, setConcurrency] = useState('4')
+  const [perMinute, setPerMinute] = useState('0')
+  const [perDay, setPerDay] = useState('0')
+  const [fallbackModel, setFallbackModel] = useState('')
   const [hasChanges, setHasChanges] = useState(false)
 
   const [catalog, setCatalog] = useState<Catalog | null>(null)
@@ -189,6 +199,9 @@ export function DecisionModelSection() {
     setApiKey('')
     setTimeoutSeconds(String(Math.round((c.timeoutMs ?? 20000) / 1000)))
     setConcurrency(String(c.concurrency ?? 4))
+    setPerMinute(String(c.requestsPerMinute ?? 0))
+    setPerDay(String(c.requestsPerDay ?? 0))
+    setFallbackModel(c.fallbackModel ?? '')
     setHasChanges(false)
   }, [])
 
@@ -287,6 +300,9 @@ export function DecisionModelSection() {
     ...(apiKey ? { apiKey } : {}),
     timeoutMs: clampInt(timeoutSeconds, 2, 120, 20) * 1000,
     concurrency: clampInt(concurrency, 1, 16, 4),
+    requestsPerMinute: clampInt(perMinute, 0, 600, 0),
+    requestsPerDay: clampInt(perDay, 0, 1_000_000, 0),
+    fallbackModel: fallbackModel.trim(),
   })
 
   const handleSave = async () => {
@@ -651,6 +667,80 @@ export function DecisionModelSection() {
               sx={{ flex: '1 1 200px' }}
             />
           </Box>
+
+          {/* Limits on the model above, for a free model whose provider
+              refuses past a published rate; the fallback answers past them. */}
+          <Box display="flex" gap={2} flexWrap="wrap">
+            <TextField
+              label={t('settingsDecisionModel.perMinuteLabel')}
+              type="number"
+              value={perMinute}
+              onChange={(e) => {
+                setPerMinute(e.target.value)
+                markChanged()
+              }}
+              helperText={t('settingsDecisionModel.perMinuteHelp')}
+              sx={{ flex: '1 1 200px' }}
+            />
+            <TextField
+              label={t('settingsDecisionModel.perDayLabel')}
+              type="number"
+              value={perDay}
+              onChange={(e) => {
+                setPerDay(e.target.value)
+                markChanged()
+              }}
+              helperText={
+                config?.requestsToday != null && (config.requestsPerDay ?? 0) > 0
+                  ? t('settingsDecisionModel.perDayUsed', {
+                      used: config.requestsToday.toLocaleString(),
+                      limit: (config.requestsPerDay ?? 0).toLocaleString(),
+                    })
+                  : t('settingsDecisionModel.perDayHelp')
+              }
+              sx={{ flex: '1 1 200px' }}
+            />
+          </Box>
+
+          <Autocomplete
+            id="decision-model-fallback"
+            freeSolo
+            fullWidth
+            options={(catalog?.models ?? []).filter((option) => option.id !== model.trim())}
+            getOptionLabel={(option) => (typeof option === 'string' ? option : option.id)}
+            inputValue={fallbackModel}
+            onInputChange={(_e, value, reason) => {
+              if (reason === 'reset' && value === fallbackModel) return
+              setFallbackModel(value)
+              if (reason !== 'reset') markChanged()
+            }}
+            onChange={(_e, value) => {
+              const id = typeof value === 'string' ? value : value?.id
+              setFallbackModel(id ?? '')
+              markChanged()
+            }}
+            renderOption={(props, option) => {
+              const { key, ...rest } = props as typeof props & { key: string }
+              return (
+                <li key={key} {...rest}>
+                  <Box>
+                    <Typography variant="body2">{option.id}</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {[option.name, optionMeta(option)].filter(Boolean).join(' · ')}
+                    </Typography>
+                  </Box>
+                </li>
+              )
+            }}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                label={t('settingsDecisionModel.fallbackLabel')}
+                placeholder={t('settingsDecisionModel.fallbackNone')}
+                helperText={t('settingsDecisionModel.fallbackHelp')}
+              />
+            )}
+          />
 
           {testResult && (
             <Alert

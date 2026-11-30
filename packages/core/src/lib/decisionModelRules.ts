@@ -66,6 +66,27 @@ export interface DecisionModelConfig {
   timeoutMs: number
   /** Picks judged at once. A run has a few dozen at most. */
   concurrency: number
+  /**
+   * The most requests `model` may be sent per minute; 0 = no limit. For a free
+   * model, whose provider refuses past a published rate (OpenRouter's free
+   * models: 20 a minute). Requests are spaced evenly (`decisionSpacingMs`), so
+   * `concurrency` overlaps the waiting, never the sending. Applies to `model`
+   * only: the fallback is a different account of limits.
+   */
+  requestsPerMinute: number
+  /**
+   * The most requests `model` may be sent per UTC day; 0 = no limit
+   * (OpenRouter's free models: 1,000 a day once the account holds credit).
+   * Past it the call goes to `fallbackModel`, or fails as a refusal would.
+   */
+  requestsPerDay: number
+  /**
+   * A second model, asked when `model` cannot answer: its day is spent, or it
+   * failed in a way another model might not (`fallbackAfter`). '' = none. On the
+   * same source and key as `model`. A verdict records the model that ANSWERED
+   * (`judged_model`), so a run judged partly by each stays separable.
+   */
+  fallbackModel: string
 }
 
 export const DECISION_MODEL_DEFAULT_MODEL = 'typesafe/jev-1.13'
@@ -79,12 +100,57 @@ export const DEFAULT_DECISION_MODEL_CONFIG: DecisionModelConfig = {
   apiKey: '',
   timeoutMs: 20_000,
   concurrency: 4,
+  requestsPerMinute: 0,
+  requestsPerDay: 0,
+  fallbackModel: '',
 }
 
 export const DECISION_TIMEOUT_MIN_MS = 2_000
 export const DECISION_TIMEOUT_MAX_MS = 120_000
 export const DECISION_CONCURRENCY_MIN = 1
 export const DECISION_CONCURRENCY_MAX = 16
+/** Limits are whole requests; past these a limit means nothing a provider publishes. */
+export const DECISION_PER_MINUTE_MAX = 600
+export const DECISION_PER_DAY_MAX = 1_000_000
+
+/**
+ * The gap between two requests to `model` under a per-minute limit, in ms; 0
+ * when there is none. Even spacing, not a burst of N then a wait: a provider
+ * counting a rolling minute refuses the burst's tail just the same.
+ */
+export function decisionSpacingMs(requestsPerMinute: number): number {
+  return requestsPerMinute > 0 ? Math.ceil(60_000 / requestsPerMinute) : 0
+}
+
+/**
+ * The day a request counts against: the UTC date, the day OpenRouter's free
+ * quota resets on. Never the server's local date (a container in Athens would
+ * reset two hours early and spend the provider's last two hours twice).
+ */
+export function decisionDayKey(now: number): string {
+  return new Date(now).toISOString().slice(0, 10)
+}
+
+/** The next UTC midnight after `now`, for saying when a spent day refills. */
+export function nextDecisionDay(now: number): number {
+  const d = new Date(now)
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)
+}
+
+/** Whether `model` may be sent one more request today. */
+export function dayBudgetLeft(sentToday: number, requestsPerDay: number): boolean {
+  return requestsPerDay <= 0 || sentToday < requestsPerDay
+}
+
+/**
+ * Whether a failure of `model` is worth asking the fallback about. A refusal
+ * of the REQUEST (400/422: the question is malformed) or of the KEY (401/403:
+ * the fallback shares it) would fail there too; anything else — a rate limit,
+ * a spent quota, an outage, a timeout (no status) — is the primary's own.
+ */
+export function fallbackAfter(status: number | undefined): boolean {
+  return status !== 400 && status !== 401 && status !== 403 && status !== 422
+}
 
 /** OpenRouter's System One endpoint. Fixed: a base URL setting there is a trap. */
 export const OPENROUTER_SYSTEMONE_URL = 'https://openrouter.ai/api/v1/systemone'
@@ -136,6 +202,14 @@ export function sanitizeDecisionModelConfig(
             DECISION_CONCURRENCY_MAX,
             d.concurrency
           ),
+    requestsPerMinute:
+      input.requestsPerMinute == null ? 0 : clampInt(input.requestsPerMinute, 0, DECISION_PER_MINUTE_MAX, 0),
+    requestsPerDay: input.requestsPerDay == null ? 0 : clampInt(input.requestsPerDay, 0, DECISION_PER_DAY_MAX, 0),
+    // The same model twice is no fallback: it would spend the primary's budget.
+    fallbackModel:
+      typeof input.fallbackModel === 'string' && input.fallbackModel.trim() !== (model || d.model)
+        ? input.fallbackModel.trim()
+        : '',
   }
 }
 

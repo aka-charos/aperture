@@ -122,6 +122,11 @@ export interface ModelInfo {
    * means offer no tier control at all.
    */
   flexTier?: FlexTierInfo
+  /**
+   * The upstreams this model can be pinned to, from its endpoints listing;
+   * stamped beside `flexTier`. Null = the listing could not be read.
+   */
+  upstreams?: Array<{ tag: string; providerName: string | null }> | null
   capabilities: {
     supportsToolCalling: boolean
     supportsEmbeddings: boolean
@@ -532,6 +537,7 @@ export function AIFunctionCard({
   const [topP, setTopP] = useState('')
   /** '' is the default tier, which is stored as nothing. */
   const [serviceTier, setServiceTier] = useState<'' | 'flex'>('')
+  const [upstreamPin, setUpstreamPin] = useState('')
 
   // Custom model dialog state
   const [addModelDialogOpen, setAddModelDialogOpen] = useState(false)
@@ -763,6 +769,26 @@ export function AIFunctionCard({
   const offersServiceTier =
     !isSetup && provider === 'openrouter' && (flexInfo != null || storedServiceTier === 'flex')
   const flexSelectable = flexInfo?.status === 'available' || serviceTier === 'flex'
+
+  // One OpenRouter upstream for this language role (core lib/upstreamPin.ts).
+  // Offered where the tier is (the server stamps `upstreams` on the same
+  // models), from the model's own endpoints listing. A stored pin stays in the
+  // list even when the listing is unread or lacks it, so it can be seen and
+  // cleared; the save route refuses a pin the model does not list.
+  const storedUpstreamPin = config?.providerOnly ?? ''
+  useEffect(() => {
+    setUpstreamPin(storedUpstreamPin)
+  }, [storedUpstreamPin])
+  const upstreamOptions = selectedModel?.upstreams ?? null
+  const offersUpstreamPin =
+    !isSetup && provider === 'openrouter' && functionType !== 'embeddings' &&
+    (selectedModel?.upstreams !== undefined || storedUpstreamPin !== '')
+  const upstreamChoices = [
+    ...(upstreamOptions ?? []),
+    ...(upstreamPin && !(upstreamOptions ?? []).some((o) => o.tag === upstreamPin)
+      ? [{ tag: upstreamPin, providerName: null }]
+      : []),
+  ]
   const flexPriceLabel = flexInfo ? formatPrice(flexInfo.inputCostPerMillion, flexInfo.outputCostPerMillion) : null
   const standardPriceLabel = flexInfo
     ? formatPrice(flexInfo.standardInputCostPerMillion, flexInfo.standardOutputCostPerMillion)
@@ -1029,6 +1055,7 @@ export function AIFunctionCard({
             fallbackKeyIndex: key.fallbackKeyIndex,
             baseUrl: baseUrl || undefined,
             ...(reportFlex && !isSetup ? { reportServiceTier: true } : {}),
+            ...(offersUpstreamPin && upstreamPin ? { providerOnly: upstreamPin } : {}),
           }),
         })
         return (await res.json()) as TestResult
@@ -1135,6 +1162,8 @@ export function AIFunctionCard({
       // Explicit null for Default, and sent only by the card showing the
       // control — the same rule as the controls above.
       ...(offersServiceTier ? { serviceTier: serviceTier === 'flex' ? ('flex' as const) : null } : {}),
+      // Explicit null for "any upstream", sent only by the card showing it.
+      ...(offersUpstreamPin ? { providerOnly: upstreamPin || null } : {}),
       // Explicit null when cleared, and sent only by the card showing it —
       // the same rule as the controls above.
       ...(offersPromptVariant ? { analysisPromptVariant: promptVariant || null } : {}),
@@ -2006,6 +2035,41 @@ export function AIFunctionCard({
                   })}
                 </Alert>
               )}
+          </Box>
+        )}
+
+        {/* Which upstream serves this role. "Any" lets OpenRouter balance per
+            request, as before this existed; a pin sends every request to that
+            one endpoint, with OpenRouter's fallbacks off. */}
+        {offersUpstreamPin && (
+          <Box sx={{ mb: 2 }}>
+            <FormControl fullWidth size="small">
+              <InputLabel id={`${functionType}-upstream-pin-label`} shrink>
+                {t('aiFunctionCard.upstreamPinLabel')}
+              </InputLabel>
+              <Select
+                labelId={`${functionType}-upstream-pin-label`}
+                value={upstreamPin}
+                displayEmpty
+                notched
+                label={t('aiFunctionCard.upstreamPinLabel')}
+                onChange={(e) => setUpstreamPin(e.target.value)}
+              >
+                <MenuItem value="">{t('aiFunctionCard.upstreamPinAny')}</MenuItem>
+                {upstreamChoices.map((option) => (
+                  <MenuItem key={option.tag} value={option.tag}>
+                    {option.providerName ? `${option.tag} · ${option.providerName}` : option.tag}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <FormHelperText>
+              {upstreamOptions == null
+                ? t('aiFunctionCard.upstreamPinUnknown')
+                : upstreamPin
+                  ? t('aiFunctionCard.upstreamPinOn', { tag: upstreamPin })
+                  : t('aiFunctionCard.upstreamPinHelp')}
+            </FormHelperText>
           </Box>
         )}
 
