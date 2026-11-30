@@ -75,6 +75,8 @@ interface PublicConfig {
   fallbackModel?: string
   /** Requests sent to the model today (UTC) as the API counts them; null = not counted yet. */
   requestsToday?: number | null
+  /** Models held out after a failure about the model itself. Absent on an older API. */
+  heldOut?: Array<{ model: string; role: 'primary' | 'fallback'; reason: string; until: string }>
 }
 
 interface Readiness {
@@ -741,6 +743,21 @@ export function DecisionModelSection() {
               />
             )}
           />
+
+          {(config?.heldOut ?? []).map((held) => (
+            <Alert key={`${held.role}:${held.model}`} severity="warning">
+              {t(
+                held.role === 'primary'
+                  ? 'settingsDecisionModel.heldOutPrimary'
+                  : 'settingsDecisionModel.heldOutFallback',
+                {
+                  model: held.model,
+                  time: new Date(held.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  reason: held.reason,
+                }
+              )}
+            </Alert>
+          ))}
 
           {testResult && (
             <Alert

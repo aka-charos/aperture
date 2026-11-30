@@ -48,6 +48,7 @@ import {
   DECISION_PER_DAY_MAX,
   DECISION_PER_MINUTE_MAX,
   decisionRequestsToday,
+  heldOutDecisionModels,
   MIN_SOURCES_AFTER_JUDGMENT,
   SOURCE_DROP_AT_OR_BELOW,
   type DecisionModelConfig,
@@ -106,10 +107,16 @@ interface PublicDecisionModelConfig {
   fallbackModel: string
   /**
    * Requests this process has sent to `model` today (UTC), seeded from the
-   * spend ledger once the day's limit is first consulted. Null = not counted
-   * yet today (no limit set, or nothing asked since the API started).
+   * spend ledger on the day's first ask. Null = nothing asked since the API
+   * started today.
    */
   requestsToday: number | null
+  /**
+   * The primary or fallback held out after a failure about the model itself
+   * (gone, unpaid), with the provider's words and when it is asked again.
+   * Empty when both are being asked.
+   */
+  heldOut: Array<{ model: string; role: 'primary' | 'fallback'; reason: string; until: string }>
 }
 
 function toPublicConfig(config: DecisionModelConfig): PublicDecisionModelConfig {
@@ -126,6 +133,7 @@ function toPublicConfig(config: DecisionModelConfig): PublicDecisionModelConfig 
     requestsPerDay: config.requestsPerDay,
     fallbackModel: config.fallbackModel,
     requestsToday: decisionRequestsToday(config.model),
+    heldOut: heldOutDecisionModels(config),
   }
 }
 
@@ -152,7 +160,11 @@ function typeError(body: DecisionModelUpdateBody): string | null {
  * Refused rather than clamped: somebody is asking for these values right now,
  * and silently storing different ones looks like it saved.
  */
-function validate(config: DecisionModelConfig, body: DecisionModelUpdateBody): string | null {
+function validate(
+  current: DecisionModelConfig,
+  config: DecisionModelConfig,
+  body: DecisionModelUpdateBody
+): string | null {
   const wrongType = typeError(body)
   if (wrongType) return wrongType
   if (body.source !== undefined && !isDecisionModelSource(body.source)) {
@@ -169,8 +181,14 @@ function validate(config: DecisionModelConfig, body: DecisionModelUpdateBody): s
   if (config.fallbackModel.startsWith('~')) {
     return 'Use a versioned model id for the fallback too, rather than an alias'
   }
-  if (body.fallbackModel?.trim() && body.fallbackModel.trim() === config.model) {
-    return 'The fallback must be a different model: the same one would spend its own budget twice'
+  // Judged on what was ASKED for, before sanitize: it blanks a fallback equal
+  // to the model, so a save that moved the model onto the stored fallback
+  // would otherwise lose the fallback without a word.
+  const askedFallback = (body.fallbackModel ?? current.fallbackModel).trim()
+  if (askedFallback && askedFallback === config.model) {
+    return body.fallbackModel !== undefined
+      ? 'The fallback must be a different model: the same one would spend its own budget twice'
+      : `${config.model} is also the fallback model. Choose another fallback, or clear it, in the same save`
   }
   // The same fault in a self-hosted spelling: Unsloth Studio lists `default`
   // beside its named decision models, and it answers with whichever one the
@@ -291,8 +309,9 @@ export function registerDecisionModelHandlers(fastify: FastifyInstance) {
     async (request, reply) => {
       try {
         const body = request.body ?? {}
-        const next = merge(await getDecisionModelConfig(), body)
-        const error = validate(next, body)
+        const current = await getDecisionModelConfig()
+        const next = merge(current, body)
+        const error = validate(current, next, body)
         if (error) return reply.status(400).send({ error })
 
         await setDecisionModelConfig(next)

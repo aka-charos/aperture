@@ -474,7 +474,10 @@ export async function checkRecommendationExplanations(jobId: string): Promise<Ex
               scores.unsupportedLink ?? null,
               scores.inventedFact ?? null,
               scores.spoiler ?? null,
-              config.model,
+              // The model ASKED, which is the fallback when it answered: reuse
+              // is keyed on this column, so recording the primary here would
+              // pass a fallback's check off as the primary's on every later run.
+              answer.usedFallback ? config.fallbackModel : config.model,
               answer.model,
             ]
           )

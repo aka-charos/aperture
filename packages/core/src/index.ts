@@ -1813,6 +1813,7 @@ export {
   checkDecisionModelReadiness,
   listDecisionModels,
   decisionRequestsToday,
+  heldOutDecisionModels,
   type DecisionModelCatalog,
   type DecisionModelOption,
   type DecisionModelReadiness,

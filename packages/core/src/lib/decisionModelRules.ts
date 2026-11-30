@@ -123,6 +123,18 @@ export function decisionSpacingMs(requestsPerMinute: number): number {
 }
 
 /**
+ * How many paced requests can START within `ms`: the first at once, then one
+ * per spacing. Infinity with no per-minute limit. For a caller that must plan
+ * its asks inside a deadline (the benchmark) rather than discover the limit by
+ * running out of time halfway through.
+ */
+export function pacedCallsWithin(ms: number, requestsPerMinute: number): number {
+  const spacing = decisionSpacingMs(requestsPerMinute)
+  if (spacing <= 0) return Infinity
+  return ms < 0 ? 0 : Math.floor(ms / spacing) + 1
+}
+
+/**
  * The day a request counts against: the UTC date, the day OpenRouter's free
  * quota resets on. Never the server's local date (a container in Athens would
  * reset two hours early and spend the provider's last two hours twice).

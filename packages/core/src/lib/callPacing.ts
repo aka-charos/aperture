@@ -127,7 +127,29 @@ const POLL_MS = 500
  * un-spaced call, while persisting it would make a container that has been down
  * for an hour sit out a delay it already served.
  */
-const markers = new Map<string, SlotMarker>()
+const markers = new Map<string, HeldSlot>()
+
+/**
+ * A reservation as the gate keeps it: the marker, plus enough to take it back.
+ * A caller that gives up waiting (a deadline, a Stop) has not used its slot,
+ * and a slot left reserved would make every later caller wait for a request
+ * that never went out — so cancelled slots at the END of the queue are rolled
+ * back (`releaseCancelled`). `before` is dropped once a slot is used, so the
+ * chain never outlives the waits it describes.
+ */
+interface HeldSlot {
+  marker: SlotMarker
+  before: HeldSlot | undefined
+  cancelled: boolean
+}
+
+/** Roll the key back over every cancelled slot at the end of its queue. */
+function releaseCancelled(key: string): void {
+  let tail = markers.get(key)
+  while (tail?.cancelled) tail = tail.before
+  if (tail) markers.set(key, tail)
+  else markers.delete(key)
+}
 
 /**
  * What a key remembers between calls.
@@ -215,11 +237,16 @@ export async function waitForCallSlot(
   // is what makes two callers arriving together receive two different slots
   // rather than the same one.
   const now = Date.now()
-  const reservation = reserveSlot(markers.get(key), now, spacingMs)
-  markers.set(key, reservation.marker)
+  const previous = markers.get(key)
+  const reservation = reserveSlot(previous?.marker, now, spacingMs)
+  const held: HeldSlot = { marker: reservation.marker, before: previous, cancelled: false }
+  markers.set(key, held)
 
   const waitMs = reservation.startAt - now
-  if (waitMs <= 0) return { cancelled: false, waitedMs: 0 }
+  if (waitMs <= 0) {
+    held.before = undefined
+    return { cancelled: false, waitedMs: 0 }
+  }
 
   // Announced before the wait, never after. This is a deliberate pause of up to
   // a minute in the middle of a job whose other steps are also minutes long —
@@ -233,11 +260,14 @@ export async function waitForCallSlot(
   const until = reservation.startAt
   while (Date.now() < until) {
     if (options.shouldCancel && (await options.shouldCancel()) === true) {
+      held.cancelled = true
+      releaseCancelled(key)
       return { cancelled: true, waitedMs: Date.now() - now }
     }
     await sleep(Math.min(POLL_MS, until - Date.now()))
   }
 
+  held.before = undefined
   return { cancelled: false, waitedMs: Date.now() - now }
 }
 

@@ -30,9 +30,15 @@
 import { query } from '../lib/db.js'
 import { createChildLogger } from '../lib/logger.js'
 import { getActiveEmbeddingModelId, getActiveEmbeddingTableName } from '../lib/ai-provider.js'
-import { askDecisionModel, resolveDecisionEndpoint, DecisionModelError } from '../lib/decisionModel.js'
+import {
+  askDecisionModel,
+  decisionRequestsLeftToday,
+  resolveDecisionEndpoint,
+  DecisionModelError,
+} from '../lib/decisionModel.js'
 import {
   isSystemicDecisionFailure,
+  pacedCallsWithin,
   sanitizeDecisionModelConfig,
   type DecisionModelConfig,
 } from '../lib/decisionModelRules.js'
@@ -306,7 +312,27 @@ export async function runEvidenceBenchmark(
       ...inLibrary.filter((p) => results[p.index].source === 'yours'),
       ...inLibrary.filter((p) => results[p.index].source === 'reference'),
     ]
-    const tasks = ordered.flatMap((p) => Array.from({ length: BENCHMARK_RUNS_PER_PAIR }, () => p))
+    // A limit on the model bounds what can be asked before the deadline: at
+    // 20 a minute, 45 seconds is about fifteen requests, and each one counts
+    // against the day. Planned here, in whole pairs and your labels first,
+    // rather than found out by running out of time with every pair half-asked
+    // and the day's budget spent on calls that score nothing.
+    const perMinuteFit = pacedCallsWithin(deadline - Date.now() - MIN_CALL_MS, config.requestsPerMinute)
+    const leftToday = await decisionRequestsLeftToday(config, endpoint.endpoint)
+    const callBudget = Math.min(perMinuteFit, leftToday)
+    const pairsAsked = Number.isFinite(callBudget)
+      ? Math.min(ordered.length, Math.floor(callBudget / BENCHMARK_RUNS_PER_PAIR))
+      : ordered.length
+    let limitNote: string | null = null
+    if (pairsAsked < ordered.length) {
+      limitNote =
+        leftToday <= perMinuteFit
+          ? `${leftToday} of today's ${config.requestsPerDay.toLocaleString('en')} requests to ${config.model} are left: asked ${pairsAsked} of ${ordered.length} pairs`
+          : `${config.requestsPerMinute} requests a minute fit ${perMinuteFit} in the ${BENCHMARK_DEADLINE_MS / 1000}s limit: asked ${pairsAsked} of ${ordered.length} pairs, your labels first`
+    }
+    const tasks = ordered
+      .slice(0, pairsAsked)
+      .flatMap((p) => Array.from({ length: BENCHMARK_RUNS_PER_PAIR }, () => p))
     const errors = new Map<number, string>()
     let answeredModel: string | null = null
     let stoppedReason: string | null = null
@@ -369,6 +395,7 @@ export async function runEvidenceBenchmark(
       } else r.status = 'notRun'
     }
 
+    stoppedReason ??= limitNote
     const score = scoreBenchmark(results)
     logger.info(
       { model: config.model, embeddingSet, ...score, stoppedReason, durationMs: Date.now() - startedAt },

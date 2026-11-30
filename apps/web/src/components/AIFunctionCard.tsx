@@ -126,7 +126,7 @@ export interface ModelInfo {
    * The upstreams this model can be pinned to, from its endpoints listing;
    * stamped beside `flexTier`. Null = the listing could not be read.
    */
-  upstreams?: Array<{ tag: string; providerName: string | null }> | null
+  upstreams?: Array<{ tag: string; providerName: string | null; tier?: string }> | null
   capabilities: {
     supportsToolCalling: boolean
     supportsEmbeddings: boolean
@@ -783,7 +783,7 @@ export function AIFunctionCard({
   const offersUpstreamPin =
     !isSetup && provider === 'openrouter' && functionType !== 'embeddings' &&
     (selectedModel?.upstreams !== undefined || storedUpstreamPin !== '')
-  const upstreamChoices = [
+  const upstreamChoices: NonNullable<ModelInfo['upstreams']> = [
     ...(upstreamOptions ?? []),
     ...(upstreamPin && !(upstreamOptions ?? []).some((o) => o.tag === upstreamPin)
       ? [{ tag: upstreamPin, providerName: null }]
@@ -2057,7 +2057,13 @@ export function AIFunctionCard({
               >
                 <MenuItem value="">{t('aiFunctionCard.upstreamPinAny')}</MenuItem>
                 {upstreamChoices.map((option) => (
-                  <MenuItem key={option.tag} value={option.tag}>
+                  <MenuItem
+                    key={option.tag}
+                    value={option.tag}
+                    // Flex runs only on flex endpoints: with the tier on, a
+                    // default-tier pin would be refused on every call.
+                    disabled={serviceTier === 'flex' && option.tier != null && option.tier !== 'flex'}
+                  >
                     {option.providerName ? `${option.tag} · ${option.providerName}` : option.tag}
                   </MenuItem>
                 ))}

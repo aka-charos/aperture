@@ -15,7 +15,7 @@
  * primary model only: a fallback model exists for the moment the primary's
  * route failed, and pinning it to the primary's upstream would repeat that.
  */
-import type { ServiceTierFacts } from './serviceTier.js'
+import { endpointTier, type EndpointTier, type ServiceTierFacts } from './serviceTier.js'
 
 /** One upstream a model can be pinned to. */
 export interface UpstreamOption {
@@ -23,6 +23,8 @@ export interface UpstreamOption {
   tag: string
   /** Display name, e.g. "Wafer". Null when the listing omits it. */
   providerName: string | null
+  /** The capacity tier this endpoint serves (`flex` only on a flex endpoint). */
+  tier: EndpointTier
 }
 
 /**
@@ -38,7 +40,7 @@ export function upstreamOptionsFor(facts: ServiceTierFacts | null | undefined): 
     const tag = endpoint.tag.trim()
     if (!tag || seen.has(tag)) continue
     seen.add(tag)
-    options.push({ tag, providerName: endpoint.providerName })
+    options.push({ tag, providerName: endpoint.providerName, tier: endpoint.tier })
   }
   return options
 }
@@ -65,18 +67,33 @@ export function resolveUpstreamPin(
  * tag fails loudly on the first call rather than billing anything); a listing
  * that was read and does not name it is refused, since every call would be
  * answered "No allowed providers are available".
+ *
+ * With the flex tier on, the pin must BE a flex endpoint: `service_tier: flex`
+ * is served only by flex endpoints, and `provider.only` with fallbacks off
+ * leaves OpenRouter nowhere else to go, so a default-tier pin answers every
+ * call with a refusal. The tier is read off the listing, or off the tag itself
+ * when the listing is unread (`endpointTier`, the same reading).
  */
 export function upstreamPinProblem(
   pin: string,
   model: string,
-  options: readonly UpstreamOption[] | null
+  options: readonly UpstreamOption[] | null,
+  flex = false
 ): string | null {
-  if (options == null) return null
-  if (options.some((option) => option.tag === pin)) return null
-  const listed = options.map((option) => option.tag)
-  return listed.length > 0
-    ? `${model} has no "${pin}" endpoint on OpenRouter. Choose one it lists: ${listed.join(', ')}.`
-    : `${model} lists no endpoints on OpenRouter to pin.`
+  const listed = options?.find((option) => option.tag === pin)
+  if (options != null && !listed) {
+    const tags = options.map((option) => option.tag)
+    return tags.length > 0
+      ? `${model} has no "${pin}" endpoint on OpenRouter. Choose one it lists: ${tags.join(', ')}.`
+      : `${model} lists no endpoints on OpenRouter to pin.`
+  }
+  if (flex && (listed?.tier ?? endpointTier(pin)) !== 'flex') {
+    const flexTags = (options ?? []).filter((option) => option.tier === 'flex').map((option) => option.tag)
+    return flexTags.length > 0
+      ? `"${pin}" is not a flex endpoint, so every flex request pinned to it would be refused. Pin a flex endpoint (${flexTags.join(', ')}), or leave the tier on Default.`
+      : `"${pin}" is not a flex endpoint, so every flex request pinned to it would be refused. Leave the tier on Default, or the upstream on Any.`
+  }
+  return null
 }
 
 /** What a pin adds to a model's request body. */

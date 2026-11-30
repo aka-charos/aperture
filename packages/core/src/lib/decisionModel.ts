@@ -29,6 +29,7 @@ import {
   OPENROUTER_SYSTEMONE_URL,
   decisionOpenRouterKey,
   isRetryableDecisionFailure,
+  isSystemicDecisionFailure,
   modelsUrlFor,
   parseDecisionCatalog,
   retryCatalogUnfiltered,
@@ -68,6 +69,9 @@ export async function setDecisionModelConfig(config: DecisionModelConfig): Promi
     JSON.stringify(sanitizeDecisionModelConfig(config)),
     'Optional decision model (System One API) used to judge recommendation evidence'
   )
+  // A hold was about the old settings: a model switched, or credit topped up
+  // and saved, is asked again at once.
+  releaseHeldDecisionModels()
   logger.info('Decision model configuration updated')
 }
 
@@ -270,6 +274,10 @@ export async function callSystemOne(
  * spend ledger (OpenRouter calls are metered, so a restart does not hand the
  * day's budget back), then counted here, synchronously, before each send — so
  * concurrent callers cannot both take the last request.
+ *
+ * Seeded on the day's first ask WHETHER OR NOT a daily limit is set, so a limit
+ * switched on mid-day starts from the true count rather than from whatever
+ * this process happened to count since it started.
  */
 const sentToday = new Map<string, number>()
 const seeding = new Map<string, Promise<void>>()
@@ -278,11 +286,14 @@ async function seedDay(key: string, model: string, metered: boolean, now: number
   if (sentToday.has(key)) return
   let pending = seeding.get(key)
   if (!pending) {
+    // Yesterday's counts are never read again.
+    const day = decisionDayKey(now)
+    for (const old of sentToday.keys()) if (!old.startsWith(`${day}|`)) sentToday.delete(old)
     pending = (async () => {
       let count = 0
       if (metered) {
         try {
-          const dayStart = new Date(`${decisionDayKey(now)}T00:00:00Z`)
+          const dayStart = new Date(`${day}T00:00:00Z`)
           const result = await query<{ n: string }>(
             `SELECT count(*) AS n FROM llm_inference_calls
               WHERE provider = 'openrouter' AND role = $1 AND model = $2 AND created_at >= $3`,
@@ -303,12 +314,74 @@ async function seedDay(key: string, model: string, metered: boolean, now: number
   await pending
 }
 
+/**
+ * Models held out after a failure about the MODEL rather than the request —
+ * gone (404), unpaid (402) — while a second model can answer instead. Without
+ * this a dead primary costs two requests per question for the rest of the run,
+ * answered by the fallback with nothing to say the primary never did; and a
+ * fallback with no credit would hand its own refusal to a run the primary was
+ * answering. Held for `MODEL_HOLD_MS`, named on the settings card, and released
+ * by any save of the settings (topping up credit and saving retries at once).
+ */
+const MODEL_HOLD_MS = 10 * 60 * 1000
+const heldOut = new Map<string, { until: number; reason: string }>()
+
+function holdReason(model: string, now = Date.now()): string | null {
+  const held = heldOut.get(model)
+  if (!held) return null
+  if (now >= held.until) {
+    heldOut.delete(model)
+    return null
+  }
+  return held.reason
+}
+
+function holdOut(model: string, err: DecisionModelError, role: 'primary' | 'fallback'): void {
+  if (!heldOut.has(model)) {
+    logger.warn(
+      { model, role, status: err.status, reason: err.message },
+      `Decision model: ${model} (${role}) is not being asked for ${MODEL_HOLD_MS / 60_000} minutes`
+    )
+  }
+  heldOut.set(model, { until: Date.now() + MODEL_HOLD_MS, reason: err.message })
+}
+
+/** Models currently held out, for the settings card. */
+export function heldOutDecisionModels(
+  config: DecisionModelConfig,
+  now = Date.now()
+): Array<{ model: string; role: 'primary' | 'fallback'; reason: string; until: string }> {
+  const out: Array<{ model: string; role: 'primary' | 'fallback'; reason: string; until: string }> = []
+  for (const [model, role] of [
+    [config.model, 'primary'],
+    [config.fallbackModel, 'fallback'],
+  ] as const) {
+    const reason = model ? holdReason(model, now) : null
+    const held = model ? heldOut.get(model) : undefined
+    if (reason && held) out.push({ model, role, reason, until: new Date(held.until).toISOString() })
+  }
+  return out
+}
+
+/** Forget every hold, after the settings change (or in a test). */
+export function releaseHeldDecisionModels(): void {
+  heldOut.clear()
+}
+
+/** Every counter and hold this module keeps. Tests only. */
+export function resetDecisionModelState(): void {
+  sentToday.clear()
+  seeding.clear()
+  heldOut.clear()
+}
+
 export interface DecisionAskOptions {
   /** Epoch ms by which the whole ask must be over (see `callSystemOne`). */
   deadline?: number
   /**
    * Off for a measurement of the configured model (the benchmark, the Test
    * buttons): a score that quietly mixed two models would name the wrong one.
+   * Such an ask also ignores a hold on the primary — a measurement asks it.
    */
   fallback?: boolean
 }
@@ -338,6 +411,12 @@ function primaryUnavailable(config: DecisionModelConfig, now: number): DecisionM
  * caller allows it; the fallback is unpaced (it is a paid model with the
  * account's ordinary limits). Throws `DecisionModelError` as `callSystemOne`
  * does, so every caller's fail-open handling is unchanged.
+ *
+ * Which error a caller sees decides whether its run stops
+ * (`isSystemicDecisionFailure`), so it is always one about a model the run
+ * still depends on: a fallback that cannot be used (no credit, gone) is held
+ * out and the PRIMARY's failure is thrown; a primary that is gone while the
+ * fallback answers is held out and the run goes on, on the fallback.
  */
 export async function askDecisionModel(
   config: DecisionModelConfig,
@@ -347,30 +426,40 @@ export async function askDecisionModel(
   options: DecisionAskOptions = {}
 ): Promise<DecisionAnswer> {
   const fallbackModel = options.fallback === false ? '' : config.fallbackModel
+  const deadline = options.deadline
   const askFallback = async (cause: DecisionModelError): Promise<DecisionAnswer> => {
-    if (!fallbackModel) throw cause
+    if (!fallbackModel || holdReason(fallbackModel)) throw cause
     // Whatever the primary used of the deadline is gone: the fallback gets
     // what is left, never a full timeout of its own past it.
-    const left = options.deadline === undefined ? timeoutMs : options.deadline - Date.now()
+    const left = deadline === undefined ? timeoutMs : deadline - Date.now()
     if (left < MIN_RETRY_MS) throw cause
     logger.info({ model: config.model, fallback: fallbackModel, cause: cause.message }, 'Decision model: asking the fallback')
-    const answer = await callSystemOne(
-      endpoint,
-      { ...call, model: fallbackModel },
-      Math.min(timeoutMs, left),
-      options.deadline
-    )
-    return { ...answer, usedFallback: true }
+    try {
+      const answer = await callSystemOne(endpoint, { ...call, model: fallbackModel }, Math.min(timeoutMs, left), deadline)
+      return { ...answer, usedFallback: true }
+    } catch (err) {
+      if (err instanceof DecisionModelError && isSystemicDecisionFailure(err.status)) {
+        holdOut(fallbackModel, err, 'fallback')
+        throw cause
+      }
+      throw err
+    }
+  }
+
+  // A primary held out goes straight to the fallback, if it is still usable;
+  // with none, it is asked as before (and its failure stops the run).
+  const held = fallbackModel ? holdReason(config.model) : null
+  if (held && !holdReason(fallbackModel)) {
+    return askFallback(new DecisionModelError(`${config.model} is held out: ${held}`))
   }
 
   const now = Date.now()
   const dayKey = `${decisionDayKey(now)}|${config.model}`
-  if (config.requestsPerDay > 0) await seedDay(dayKey, config.model, endpoint.metered, now)
+  await seedDay(dayKey, config.model, endpoint.metered, now)
   if (!dayBudgetLeft(sentToday.get(dayKey) ?? 0, config.requestsPerDay)) {
     return askFallback(primaryUnavailable(config, now))
   }
 
-  const deadline = options.deadline
   const paced = await waitForCallSlot(`decision:${config.model}`, decisionSpacingMs(config.requestsPerMinute), {
     shouldCancel: deadline === undefined ? undefined : () => Date.now() >= deadline,
   })
@@ -393,7 +482,10 @@ export async function askDecisionModel(
       : await callSystemOne(endpoint, primary, timeoutMs, deadline)
     return { ...answer, usedFallback: false }
   } catch (err) {
-    if (err instanceof DecisionModelError && fallbackAfter(err.status)) return askFallback(err)
+    if (err instanceof DecisionModelError && fallbackAfter(err.status) && fallbackModel) {
+      if (isSystemicDecisionFailure(err.status)) holdOut(config.model, err, 'primary')
+      return askFallback(err)
+    }
     throw err
   }
 }
@@ -401,6 +493,23 @@ export async function askDecisionModel(
 /** Requests sent to `model` today (UTC), as this process counts them. For the settings card. */
 export function decisionRequestsToday(model: string, now = Date.now()): number | null {
   return sentToday.get(`${decisionDayKey(now)}|${model}`) ?? null
+}
+
+/**
+ * Requests the primary may still be sent today: Infinity with no daily limit.
+ * Seeds the day first, so it is right on a fresh process. For callers that
+ * plan their asks (the benchmark), never a substitute for `askDecisionModel`'s
+ * own count.
+ */
+export async function decisionRequestsLeftToday(
+  config: DecisionModelConfig,
+  endpoint: DecisionEndpoint,
+  now = Date.now()
+): Promise<number> {
+  if (config.requestsPerDay <= 0) return Infinity
+  const key = `${decisionDayKey(now)}|${config.model}`
+  await seedDay(key, config.model, endpoint.metered, now)
+  return Math.max(0, config.requestsPerDay - (sentToday.get(key) ?? 0))
 }
 
 export interface DecisionModelCatalog {

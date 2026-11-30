@@ -9,6 +9,7 @@ import {
   decisionDayKey,
   decisionOpenRouterKey,
   decisionSpacingMs,
+  pacedCallsWithin,
   fallbackAfter,
   nextDecisionDay,
   isRetryableDecisionFailure,
@@ -255,6 +256,13 @@ test('a per-minute limit spaces requests evenly, and none spaces nothing', () =>
   assert.equal(decisionSpacingMs(20), 3000)
   // Rounded up, never down: rounding down would send the limit plus one a minute.
   assert.equal(decisionSpacingMs(7), 8572)
+})
+
+test('a deadline fits the first request at once, then one per spacing', () => {
+  assert.equal(pacedCallsWithin(45_000, 0), Infinity)
+  assert.equal(pacedCallsWithin(43_500, 20), 15)
+  assert.equal(pacedCallsWithin(0, 20), 1)
+  assert.equal(pacedCallsWithin(-1, 20), 0)
 })
 
 test('the day is the UTC date, and refills at the next UTC midnight', () => {

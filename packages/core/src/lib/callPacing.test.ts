@@ -120,6 +120,28 @@ describe('waitForCallSlot', () => {
     assert.ok((announced as unknown as number) > 25, 'announced far less than it would wait')
   })
 
+  test('a wait that gives up hands its slot back', async () => {
+    // Abandoned reservations would otherwise push every later caller one
+    // spacing further out for a request that never went out.
+    resetCallPacing()
+    const spacing = 60_000
+    await waitForCallSlot('provider:release', spacing)
+    // Two waiters give up, in either order: both slots come back.
+    await Promise.all([
+      waitForCallSlot('provider:release', spacing, { shouldCancel: () => true }),
+      waitForCallSlot('provider:release', spacing, { shouldCancel: () => true }),
+    ])
+    let announced: number | null = null
+    await waitForCallSlot('provider:release', spacing, {
+      onWait: (seconds) => {
+        announced = seconds
+      },
+      shouldCancel: () => true,
+    })
+    // Next in line after the one call that went out, not after three.
+    assert.ok(announced !== null && (announced as number) <= 60, `waited ${announced}s`)
+  })
+
   test('gates are per key', async () => {
     resetCallPacing()
     await waitForCallSlot('provider:a', 60_000)

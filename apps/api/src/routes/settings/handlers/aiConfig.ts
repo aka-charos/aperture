@@ -1442,8 +1442,22 @@ export function registerAiConfigHandlers(fastify: FastifyInstance) {
         nextUpstreamPin = providerOnly?.trim() || undefined
       }
       if (provider !== 'openrouter' || !roleReadsServiceTier(fn)) nextUpstreamPin = undefined
-      if (nextUpstreamPin) {
-        const problem = upstreamPinProblem(nextUpstreamPin, model, await getUpstreamOptions(provider, model, fn))
+      // Checked only when this save changes what the pin applies to — the pin,
+      // the model, the provider or the tier. The card sends the pin on every
+      // save, so checking a stored pin whose endpoint has since vanished would
+      // refuse an unrelated change (an effort, a key) until the pin is cleared.
+      const pinInPlay =
+        nextUpstreamPin !== existing?.providerOnly?.trim() ||
+        model !== existing?.model ||
+        provider !== existing?.provider ||
+        nextServiceTier !== resolveServiceTier(existing)
+      if (nextUpstreamPin && pinInPlay) {
+        const problem = upstreamPinProblem(
+          nextUpstreamPin,
+          model,
+          await getUpstreamOptions(provider, model, fn),
+          nextServiceTier === 'flex'
+        )
         if (problem) return reply.status(400).send({ error: problem })
       }
 

@@ -3494,6 +3494,8 @@
     "fallbackLabel": "Fallback model",
     "fallbackNone": "None",
     "fallbackHelp": "Asked when the model above can't answer: its day is spent, it is rate-limited, or it fails. Same source and key. Leave empty for none. Test and Benchmark always ask the model above.",
+    "heldOutPrimary": "{{model}} refused in a way that will repeat, so the fallback is answering for it until {{time}}. Saving these settings asks it again at once. It said: {{reason}}",
+    "heldOutFallback": "The fallback {{model}} refused in a way that will repeat, so it is not being asked until {{time}}. Saving these settings asks it again at once. It said: {{reason}}",
     "save": "Save",
     "test": "Test",
     "saved": "Decision model settings saved",
