@@ -34,7 +34,7 @@ export function registerDetailHandler(fastify: FastifyInstance) {
                 actors, directors, writers, cinematographers, composers, editors, studios,
                 imdb_id, tmdb_id, keywords, collection_id, collection_name,
                 rt_critic_score, rt_audience_score, rt_consensus, metacritic_score, awards_summary,
-                languages, production_countries, plot_full, letterboxd_score, mdblist_score, streaming_providers,
+                languages, production_countries, origin_countries, plot_full, letterboxd_score, mdblist_score, streaming_providers,
                 tmdb_rating, tmdb_vote_count, imdb_rating, imdb_vote_count,
                 quality_rating::float8 AS quality_rating, quality_rating_sources
          FROM movies WHERE id = $1`,

@@ -1,4 +1,4 @@
-import { Fragment, useState, useCallback } from 'react'
+import { Fragment, useState, useCallback, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link as RouterLink } from 'react-router-dom'
 import {
@@ -54,6 +54,7 @@ import { formatRuntime } from '../hooks'
 import { hasCriticRatings, personPath, studioPath } from '../helpers'
 import { RatingBadges } from './RatingBadges'
 import { headlineRating } from '../qualityRating'
+import { titleCountries, titleLanguages } from '../originFacts'
 import { CommunityStrip } from './CommunityStrip'
 import { ReportIssueButton } from './ReportIssueButton'
 import { FileInfoButton } from './FileInfoButton'
@@ -99,27 +100,55 @@ const HERO_SIDE_BY_SIDE = '@container hero (min-width: 640px)'
  */
 const HERO_ROOMY = '@container hero (min-width: 560px)'
 
+/** A value on a fact line: bold, in the reading colour. */
+function plainFactValue(value: string): ReactNode {
+  return (
+    <Box component="span" sx={{ color: 'text.primary', fontWeight: 600 }}>
+      {value}
+    </Box>
+  )
+}
+
 /**
- * One half of the languages/countries line, set like the credits above it:
- * the label quiet, the first value in full, the rest behind a count.
+ * One fact on the hero's credit and origin lines, all set alike: the label
+ * quiet, the first `shown` values in full, the rest behind a "+N more" count.
  *
- * The first entry carries almost all of the meaning ("this is a Greek film");
- * the remainder is co-production paperwork, and printed in full it wrapped onto
- * three lines. The count is a tooltip rather than an expander because the rest
- * is a list to glance at, not to act on, and an expander would reflow the hero.
- * `enterTouchDelay={0}` plus a controlled `open` makes it work without a mouse:
- * on a touchscreen the count is a button that toggles the same panel.
+ * The count is a tooltip rather than an expander because the rest is a list to
+ * glance at, not to act on, and an expander would reflow the hero. It opens on
+ * hover or focus and on a click or tap, and a click only ever OPENS it: a toggle
+ * shut the panel that hover had just opened under the pointer, and on a touch
+ * held past the enter delay closed what the touch itself had opened. It closes
+ * by leaving it, blurring it, Escape, or `leaveTouchDelay` after a tap.
+ *
+ * The button's accessible name carries the hidden values, since the tooltip
+ * content reaches a screen reader only while it is open.
  */
-function OriginFact({ label, values }: { label: string; values: string[] }) {
+function HeroFact({
+  label,
+  values,
+  shown,
+  renderValue = plainFactValue,
+}: {
+  label: string
+  values: string[]
+  shown: number
+  renderValue?: (value: string) => ReactNode
+}) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  const [first, ...rest] = values
+  const head = values.slice(0, shown)
+  const rest = values.slice(shown)
+  const list = (items: string[]) =>
+    items.map((value, idx) => (
+      <Fragment key={`${value}-${idx}`}>
+        {idx > 0 && ', '}
+        {renderValue(value)}
+      </Fragment>
+    ))
+  const more = t('mediaDetail.hero.plusMore', { count: rest.length })
   return (
     <Typography variant="body2" color="text.secondary" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-      {label}{' '}
-      <Box component="span" sx={{ color: 'text.primary', fontWeight: 600 }}>
-        {first}
-      </Box>
+      {label} {list(head)}
       {rest.length > 0 && (
         <>
           {' '}
@@ -130,12 +159,17 @@ function OriginFact({ label, values }: { label: string; values: string[] }) {
             onClose={() => setOpen(false)}
             enterTouchDelay={0}
             leaveTouchDelay={6000}
-            title={<Box sx={{ py: 0.5, lineHeight: 1.7 }}>{rest.join(', ')}</Box>}
+            title={
+              // Inherit the tooltip's own colour: a value's reading colour is
+              // dark in light mode, on the tooltip's dark grey.
+              <Box sx={{ py: 0.5, lineHeight: 1.7, '& *': { color: 'inherit' } }}>{list(rest)}</Box>
+            }
           >
             <Box
               component="button"
               type="button"
-              onClick={() => setOpen((isOpen) => !isOpen)}
+              aria-label={`${more}: ${rest.join(', ')}`}
+              onClick={() => setOpen(true)}
               sx={{
                 font: 'inherit',
                 color: 'inherit',
@@ -147,12 +181,30 @@ function OriginFact({ label, values }: { label: string; values: string[] }) {
                 textUnderlineOffset: '3px',
               }}
             >
-              {t('mediaDetail.hero.plusMore', { count: rest.length })}
+              {more}
             </Box>
           </Tooltip>
         </>
       )}
     </Typography>
+  )
+}
+
+/** A credited name, linked to that person's page. */
+function personFactValue(name: string): ReactNode {
+  return (
+    <Box
+      component={RouterLink}
+      to={personPath(name)}
+      sx={{
+        color: 'text.primary',
+        fontWeight: 600,
+        textDecoration: 'none',
+        '&:hover': { textDecoration: 'underline' },
+      }}
+    >
+      {name}
+    </Box>
   )
 }
 
@@ -452,10 +504,10 @@ export function MediaHero({
     })
   }
 
-  // OMDb writes the literal string "None" into the Language field when it
-  // holds no language for a title. It is a placeholder, not a language.
-  const languages = (media.languages ?? []).filter((language) => language && language !== 'None')
-  const countries = (media.production_countries ?? []).filter(Boolean)
+  // Only the first of each is printed in full, so the order is the claim:
+  // origin country first, as Browse files the title (originFacts.ts).
+  const languages = titleLanguages(media.languages)
+  const countries = titleCountries(media.origin_countries, media.production_countries)
   const originFacts: Array<{ id: string; label: string; values: string[] }> = []
   if (languages.length > 0) {
     originFacts.push({ id: 'languages', label: t('mediaDetail.infoCard.languages'), values: languages })
@@ -860,57 +912,35 @@ export function MediaHero({
             )}
           </Box>
 
-          {/* Credits */}
-          {crewCredits.length > 0 && (
-            <Box
-              sx={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                columnGap: 3,
-                rowGap: 0.5,
-                // Tight against the languages/countries line when there is
-                // one: both say what the work is, so they read as one block.
-                mb: originFacts.length > 0 ? 0.5 : 3,
-              }}
-            >
-              {crewCredits.map(({ id, label, names }) => (
-                <Typography key={id} variant="body2" color="text.secondary">
-                  {label}{' '}
-                  {names.slice(0, CREW_NAMES_SHOWN).map((name, idx) => (
-                    <Fragment key={`${name}-${idx}`}>
-                      {idx > 0 && ', '}
-                      <Box
-                        component={RouterLink}
-                        to={personPath(name)}
-                        sx={{
-                          color: 'text.primary',
-                          fontWeight: 600,
-                          textDecoration: 'none',
-                          '&:hover': { textDecoration: 'underline' },
-                        }}
-                      >
-                        {name}
-                      </Box>
-                    </Fragment>
+          {/* Credits, then language and country on the line under them: both
+              say what the work is (a Danish-language co-production is the kind
+              of thing a reader wants before the genres, not at the bottom of
+              the info card several screens down), so they share one block and
+              its one margin. */}
+          {(crewCredits.length > 0 || originFacts.length > 0) && (
+            <Box sx={{ display: 'flex', flexDirection: 'column', rowGap: 0.5, mb: 3 }}>
+              {crewCredits.length > 0 && (
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 3, rowGap: 0.5 }}>
+                  {crewCredits.map(({ id, label, names }) => (
+                    <HeroFact
+                      key={id}
+                      label={label}
+                      values={names}
+                      shown={CREW_NAMES_SHOWN}
+                      renderValue={personFactValue}
+                    />
                   ))}
-                  {names.length > CREW_NAMES_SHOWN &&
-                    ` ${t('mediaDetail.hero.plusMore', {
-                      count: names.length - CREW_NAMES_SHOWN,
-                    })}`}
-                </Typography>
-              ))}
-            </Box>
-          )}
-
-          {/* Language and country, one line under the credits. They say what
-              the work is — a Danish-language co-production is the kind of
-              thing a reader wants before the genres, not at the bottom of the
-              info card several screens down. */}
-          {originFacts.length > 0 && (
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 3, rowGap: 0.5, mb: 3 }}>
-              {originFacts.map(({ id, label, values }) => (
-                <OriginFact key={id} label={label} values={values} />
-              ))}
+                </Box>
+              )}
+              {originFacts.length > 0 && (
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 3, rowGap: 0.5 }}>
+                  {/* The first entry carries almost all of the meaning ("this is
+                      a Greek film"); the rest is co-production paperwork. */}
+                  {originFacts.map(({ id, label, values }) => (
+                    <HeroFact key={id} label={label} values={values} shown={1} />
+                  ))}
+                </Box>
+              )}
             </Box>
           )}
 

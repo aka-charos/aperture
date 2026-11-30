@@ -249,6 +249,22 @@ export function MediaInfoCard({ media }: MediaInfoCardProps) {
     externalLinks.push({ id: 'tvdb', label: t('mediaDetail.infoCard.linkTvdb'), href: tvdb })
   }
 
+  // The card's groups, top to bottom. A rule SEPARATES two groups, so each
+  // one is drawn only when a group above it rendered: drawn unconditionally,
+  // a title with no collection or keywords opened the card with a line above
+  // nothing.
+  const hasHead = (isMovie(media) && !!media.collection_name) || (media.keywords?.length ?? 0) > 0
+  const hasCast = actors.length > 0
+  const hasCrew = crewGroups.length > 0
+  const hasTail =
+    studios.length > 0 ||
+    externalLinks.length > 0 ||
+    hasStreamingProviders ||
+    !!dates.added ||
+    !!dates.updated
+  // Nothing to say: no card at all, rather than an empty box of padding.
+  if (!hasHead && !hasCast && !hasCrew && !hasTail) return null
+
   return (
     <Card sx={{ backgroundColor: 'background.paper', borderRadius: 2 }}>
       <CardContent sx={{ containerType: 'inline-size', containerName: 'infoCard' }}>
@@ -292,9 +308,9 @@ export function MediaInfoCard({ media }: MediaInfoCardProps) {
           </FactRow>
         )}
 
-        {actors.length > 0 && (
+        {hasCast && (
           <>
-            <Divider sx={{ my: 1.5 }} />
+            {hasHead && <Divider sx={{ my: 1.5 }} />}
             <FactRow icon={<PersonIcon />} label={t('mediaDetail.infoCard.cast')}>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'center' }}>
                 {shownActors.map((actor, idx) => (
@@ -346,9 +362,9 @@ export function MediaInfoCard({ media }: MediaInfoCardProps) {
           </>
         )}
 
-        {crewGroups.length > 0 && (
+        {hasCrew && (
           <>
-            <Divider sx={{ my: 1.5 }} />
+            {(hasHead || hasCast) && <Divider sx={{ my: 1.5 }} />}
             <Box
               sx={{
                 display: 'grid',
@@ -379,9 +395,7 @@ export function MediaInfoCard({ media }: MediaInfoCardProps) {
           </>
         )}
 
-        {(studios.length > 0 || externalLinks.length > 0 || hasStreamingProviders) && (
-          <Divider sx={{ my: 1.5 }} />
-        )}
+        {hasTail && (hasHead || hasCast || hasCrew) && <Divider sx={{ my: 1.5 }} />}
 
         {studios.length > 0 && (
           <FactRow icon={<BusinessIcon />} label={t('mediaDetail.infoCard.studios')}>

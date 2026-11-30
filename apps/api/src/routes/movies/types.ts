@@ -92,6 +92,8 @@ export interface MovieDetailRow extends MovieRow {
   quality_rating_shares?: { audience: number; critics: number }
   languages: string[] | null
   production_countries: string[] | null
+  /** Where the title comes from (TMDb `origin_country`, `0200`); NULL until backfilled. */
+  origin_countries: string[] | null
   // MDBList enrichment
   letterboxd_score: number | null
   mdblist_score: number | null

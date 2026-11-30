@@ -53,6 +53,8 @@ export interface SeriesDetailRow extends SeriesRow {
   tvdb_id: string | null
   air_days: string[]
   production_countries: string[]
+  /** Where the title comes from (TMDb `origin_country`, `0200`); NULL until backfilled. */
+  origin_countries: string[] | null
   awards: string | null
   // TMDb enrichment
   keywords: string[] | null
