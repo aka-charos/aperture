@@ -99,6 +99,63 @@ const HERO_SIDE_BY_SIDE = '@container hero (min-width: 640px)'
  */
 const HERO_ROOMY = '@container hero (min-width: 560px)'
 
+/**
+ * One half of the languages/countries line, set like the credits above it:
+ * the label quiet, the first value in full, the rest behind a count.
+ *
+ * The first entry carries almost all of the meaning ("this is a Greek film");
+ * the remainder is co-production paperwork, and printed in full it wrapped onto
+ * three lines. The count is a tooltip rather than an expander because the rest
+ * is a list to glance at, not to act on, and an expander would reflow the hero.
+ * `enterTouchDelay={0}` plus a controlled `open` makes it work without a mouse:
+ * on a touchscreen the count is a button that toggles the same panel.
+ */
+function OriginFact({ label, values }: { label: string; values: string[] }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const [first, ...rest] = values
+  return (
+    <Typography variant="body2" color="text.secondary" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+      {label}{' '}
+      <Box component="span" sx={{ color: 'text.primary', fontWeight: 600 }}>
+        {first}
+      </Box>
+      {rest.length > 0 && (
+        <>
+          {' '}
+          <Tooltip
+            arrow
+            open={open}
+            onOpen={() => setOpen(true)}
+            onClose={() => setOpen(false)}
+            enterTouchDelay={0}
+            leaveTouchDelay={6000}
+            title={<Box sx={{ py: 0.5, lineHeight: 1.7 }}>{rest.join(', ')}</Box>}
+          >
+            <Box
+              component="button"
+              type="button"
+              onClick={() => setOpen((isOpen) => !isOpen)}
+              sx={{
+                font: 'inherit',
+                color: 'inherit',
+                background: 'none',
+                border: 0,
+                p: 0,
+                cursor: 'pointer',
+                textDecoration: 'underline dotted',
+                textUnderlineOffset: '3px',
+              }}
+            >
+              {t('mediaDetail.hero.plusMore', { count: rest.length })}
+            </Box>
+          </Tooltip>
+        </>
+      )}
+    </Typography>
+  )
+}
+
 interface MediaHeroProps {
   media: Media
   mediaServer: MediaServerInfo | null
@@ -393,6 +450,18 @@ export function MediaHero({
       label: t('mediaDetail.infoCard.writers'),
       names: media.writers,
     })
+  }
+
+  // OMDb writes the literal string "None" into the Language field when it
+  // holds no language for a title. It is a placeholder, not a language.
+  const languages = (media.languages ?? []).filter((language) => language && language !== 'None')
+  const countries = (media.production_countries ?? []).filter(Boolean)
+  const originFacts: Array<{ id: string; label: string; values: string[] }> = []
+  if (languages.length > 0) {
+    originFacts.push({ id: 'languages', label: t('mediaDetail.infoCard.languages'), values: languages })
+  }
+  if (countries.length > 0) {
+    originFacts.push({ id: 'countries', label: t('mediaDetail.infoCard.countries'), values: countries })
   }
 
   // Two sets rather than a lookup per chip: a title has a handful of genres and
@@ -793,7 +862,17 @@ export function MediaHero({
 
           {/* Credits */}
           {crewCredits.length > 0 && (
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 3, rowGap: 0.5, mb: 3 }}>
+            <Box
+              sx={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                columnGap: 3,
+                rowGap: 0.5,
+                // Tight against the languages/countries line when there is
+                // one: both say what the work is, so they read as one block.
+                mb: originFacts.length > 0 ? 0.5 : 3,
+              }}
+            >
               {crewCredits.map(({ id, label, names }) => (
                 <Typography key={id} variant="body2" color="text.secondary">
                   {label}{' '}
@@ -819,6 +898,18 @@ export function MediaHero({
                       count: names.length - CREW_NAMES_SHOWN,
                     })}`}
                 </Typography>
+              ))}
+            </Box>
+          )}
+
+          {/* Language and country, one line under the credits. They say what
+              the work is — a Danish-language co-production is the kind of
+              thing a reader wants before the genres, not at the bottom of the
+              info card several screens down. */}
+          {originFacts.length > 0 && (
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 3, rowGap: 0.5, mb: 3 }}>
+              {originFacts.map(({ id, label, values }) => (
+                <OriginFact key={id} label={label} values={values} />
               ))}
             </Box>
           )}

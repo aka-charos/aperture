@@ -6,7 +6,7 @@ The Movie Detail page shows everything about a specific movie — its ratings, i
 
 ### Hero
 
-The top of the page: full-width fanart backdrop, poster, title, year, and the key facts in one line. The poster carries a **watched tick** once you've finished it, and the director and writers (for series, the creators) are listed under the title, linked to their pages.
+The top of the page: full-width fanart backdrop, poster, title, year, and the key facts in one line. The poster carries a **watched tick** once you've finished it, and the director and writers (for series, the creators) are listed under the title, linked to their pages, with the language and country on the line below them.
 
 - **Ratings** — the headline rating ("7.1 / 10"), the one your recommendations use: IMDb (60%) combined with the Metacritic and Rotten Tomatoes critic scores (40%), or IMDb alone when critics never reviewed the film. The small label beside it says which, and hovering it explains the mix. Then the external score badges where available: Rotten Tomatoes (Tomatometer and Audience), Metacritic, IMDb, TMDB, and Letterboxd. For movies with a critic consensus, the quote appears under the badges, and an awards line where one exists.
 - **Genre chips** — clickable, and annotated by the recommender where it has something to say: "a genre you already watch a lot of" versus "new to you".
@@ -84,7 +84,7 @@ The lower-left card collects the rest, most of it clickable:
 | **Cast** | Names link to their [person pages](person-pages.md) (director, writers and series creators are in the hero) |
 | **Studios** | Links to the [studio page](studio-pages.md) |
 | **Available On** | Streaming providers, where known |
-| **Keywords, Languages, Countries** | Production metadata |
+| **Keywords** | Production metadata |
 | **Cinematography / Music / Editing** | Key crew |
 | **External Links** | IMDb, TMDb, TVDb |
 | **Added** | When your media server added the title to its library (shown after the next library sync) |
