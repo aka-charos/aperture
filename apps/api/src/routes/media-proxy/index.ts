@@ -8,7 +8,7 @@ import type { FastifyPluginAsync } from 'fastify'
 import { getMediaServerConfig } from '@aperture/core'
 import { mediaProxySchemas } from './schemas.js'
 import { requireAuth } from '../../plugins/auth.js'
-import { withDefaultImageSize } from './imageSize.js'
+import { withDefaultImageOptions } from './imageSize.js'
 import { imageCacheControl } from './cacheControl.js'
 
 /**
@@ -65,13 +65,13 @@ const mediaProxyRoutes: FastifyPluginAsync<{ timeoutMs?: number }> = async (
     }
 
     // Build the full URL to the media server
-    // Preserve any query parameters from the original request, adding a width
-    // when the caller named none, or the server sends the original file
-    // (imageSize.ts).
+    // Preserve any query parameters from the original request, adding a width,
+    // quality and format the caller did not name, or the server sends the
+    // original file at near-lossless quality (imageSize.ts).
     const rawQuery = request.url.includes('?')
       ? request.url.substring(request.url.indexOf('?'))
       : ''
-    const queryString = withDefaultImageSize(imagePath, rawQuery)
+    const queryString = withDefaultImageOptions(imagePath, rawQuery)
     const imageUrl = `${config.baseUrl}/${imagePath}${queryString}`
 
     // Ends the upstream request on the deadline, or as soon as the browser leaves.

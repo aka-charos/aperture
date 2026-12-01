@@ -279,6 +279,15 @@ test('the poster is asked for at a width, and only over http(s)', () => {
   assert.equal(posterRequestUrl(null), null)
 })
 
+test('a newsletter poster is asked of the media server directly, never as WebP', () => {
+  // Some mail apps cannot show WebP; the app's image proxy asks for it, so a
+  // newsletter must never fetch through that proxy or name a format itself.
+  const url = posterRequestUrl('http://emby:8096/Items/1/Images/Primary?tag=abc')
+  assert.ok(url)
+  assert.doesNotMatch(url, /\/api\/media\/images\//)
+  assert.equal(new URL(url).searchParams.get('format'), null)
+})
+
 // ----------------------------------------------------------- analysis parts
 
 const label = (key: string) => key.replace('newsletter.analysis.', '').replace('newsletter.passage.', '')
