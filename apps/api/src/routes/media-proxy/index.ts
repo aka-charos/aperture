@@ -9,6 +9,7 @@ import { getMediaServerConfig } from '@aperture/core'
 import { mediaProxySchemas } from './schemas.js'
 import { requireAuth } from '../../plugins/auth.js'
 import { withDefaultImageSize } from './imageSize.js'
+import { imageCacheControl } from './cacheControl.js'
 
 /**
  * How long one image may take, reading the body included. A longer wait only holds
@@ -102,9 +103,9 @@ const mediaProxyRoutes: FastifyPluginAsync<{ timeoutMs?: number }> = async (
       const contentType = response.headers.get('content-type') || 'image/jpeg'
       const buffer = Buffer.from(await response.arrayBuffer())
 
-      // Set caching headers - images don't change often
-      // Cache for 24 hours, allow stale-while-revalidate for 7 days
-      reply.header('Cache-Control', 'public, max-age=86400, stale-while-revalidate=604800')
+      // Decided from the address the browser asked for, not the one sent on
+      // (cacheControl.ts says why).
+      reply.header('Cache-Control', imageCacheControl(rawQuery))
       reply.header('Content-Type', contentType)
 
       return reply.send(buffer)

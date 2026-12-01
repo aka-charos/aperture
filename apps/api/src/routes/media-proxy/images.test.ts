@@ -56,11 +56,17 @@ test('hung artwork gives its connection back, including a stalled body, and good
   const base = await app.listen({ port: 0, host: '127.0.0.1' })
 
   const read = (path: string) =>
-    new Promise<{ status: number; body: Buffer }>((resolve, reject) => {
+    new Promise<{ status: number; body: Buffer; cacheControl?: string }>((resolve, reject) => {
       get(`${base}${path}`, { agent }, (response) => {
         const chunks: Buffer[] = []
         response.on('data', (chunk) => chunks.push(chunk))
-        response.on('end', () => resolve({ status: response.statusCode!, body: Buffer.concat(chunks) }))
+        response.on('end', () =>
+          resolve({
+            status: response.statusCode!,
+            body: Buffer.concat(chunks),
+            cacheControl: response.headers['cache-control'],
+          })
+        )
       }).on('error', reject)
     })
 
@@ -68,6 +74,9 @@ test('hung artwork gives its connection back, including a stalled body, and good
     const good = await read('/api/media/images/good')
     assert.equal(good.status, 200)
     assert.deepEqual(good.body, Buffer.from([255, 216, 255, 217]))
+    assert.match(good.cacheControl ?? '', /^private, .*stale-while-revalidate/)
+    // The cache rule reads the address the browser asked for: a tagged one is kept.
+    assert.match((await read('/api/media/images/good?tag=abc')).cacheControl ?? '', /^private, .*immutable$/)
     assert.equal((await read('/api/media/images/missing')).status, 404)
 
     const start = Date.now()
