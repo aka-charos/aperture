@@ -5,6 +5,8 @@ import {
   DEFAULT_IMAGE_QUALITY,
   DEFAULT_IMAGE_WIDTHS,
   defaultWidthFor,
+  fallbackQuery,
+  retryWithoutEncoding,
   withDefaultImageOptions,
 } from './imageSize.js'
 
@@ -28,9 +30,10 @@ test('a poster with no query string gets one', () => {
   )
 })
 
-test('a size the caller chose is never overridden, in any case or spelling, and the encoding still applies', () => {
+test('a caller that chose a size gets nothing added, in any case or spelling', () => {
+  // Studio logos name their width; a transparent `mark` must not be re-encoded.
   for (const q of ['?maxWidth=300', '?maxheight=200', '?fillWidth=100&fillHeight=150', '?tag=x&Width=50']) {
-    assert.equal(withDefaultImageOptions('Items/1/Images/Primary', q), `${q}&${ENCODING}`)
+    assert.equal(withDefaultImageOptions('Items/1/Images/Primary', q), q)
   }
 })
 
@@ -44,8 +47,21 @@ test('a quality or format the caller chose is never overridden, each decided alo
     withDefaultImageOptions('Items/1/Images/Primary', '?format=png'),
     `?format=png&${w}&quality=${DEFAULT_IMAGE_QUALITY}`
   )
-  const chosen = '?maxWidth=300&quality=90&format=jpg'
-  assert.equal(withDefaultImageOptions('Items/1/Images/Primary', chosen), chosen)
+})
+
+test('the fallback asks again without the encoding, only when the encoding added something', () => {
+  assert.equal(
+    fallbackQuery('Items/1/Images/Primary', '?tag=x'),
+    `?tag=x&maxWidth=${DEFAULT_IMAGE_WIDTHS.itemPrimary}`
+  )
+  assert.equal(fallbackQuery('Items/1/Images/Primary', '?maxWidth=300'), null)
+  assert.equal(fallbackQuery('Items/1/Images/Logo', '?tag=x'), null)
+  assert.equal(fallbackQuery('Items/1/Images/Primary', '?quality=90&format=jpg'), null)
+})
+
+test('only a failure other than "no such image" is asked again', () => {
+  for (const status of [400, 415, 500, 503]) assert.equal(retryWithoutEncoding(status), true, String(status))
+  for (const status of [200, 304, 404]) assert.equal(retryWithoutEncoding(status), false, String(status))
 })
 
 test('each kind gets its own width; other kinds are left alone', () => {

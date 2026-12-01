@@ -14,9 +14,19 @@ process.env.DATABASE_URL ??= 'postgres://unused:unused@127.0.0.1/unused'
 
 test('hung artwork gives its connection back, including a stalled body, and good images still work', async () => {
   let closed = 0
+  const asked: string[] = []
   const upstream = createServer((request, response) => {
     const path = request.url?.split('?')[0]
-    if (path === '/good') {
+    if (path?.startsWith('/Items/')) {
+      asked.push(request.url!)
+      // Item 2 stands for a server that cannot encode the format asked for.
+      if (path === '/Items/2/Images/Primary' && request.url!.includes('format=')) {
+        response.writeHead(500).end('no encoder')
+        return
+      }
+      // No Content-Type: the proxy reads the type off the bytes.
+      response.end(Buffer.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]))
+    } else if (path === '/good') {
       response.setHeader('Content-Type', 'image/jpeg')
       response.end(Buffer.from([255, 216, 255, 217]))
     } else if (path === '/missing') {
@@ -56,7 +66,7 @@ test('hung artwork gives its connection back, including a stalled body, and good
   const base = await app.listen({ port: 0, host: '127.0.0.1' })
 
   const read = (path: string) =>
-    new Promise<{ status: number; body: Buffer; cacheControl?: string }>((resolve, reject) => {
+    new Promise<{ status: number; body: Buffer; cacheControl?: string; contentType?: string }>((resolve, reject) => {
       get(`${base}${path}`, { agent }, (response) => {
         const chunks: Buffer[] = []
         response.on('data', (chunk) => chunks.push(chunk))
@@ -65,6 +75,7 @@ test('hung artwork gives its connection back, including a stalled body, and good
             status: response.statusCode!,
             body: Buffer.concat(chunks),
             cacheControl: response.headers['cache-control'],
+            contentType: response.headers['content-type'],
           })
         )
       }).on('error', reject)
@@ -78,6 +89,17 @@ test('hung artwork gives its connection back, including a stalled body, and good
     // The cache rule reads the address the browser asked for: a tagged one is kept.
     assert.match((await read('/api/media/images/good?tag=abc')).cacheControl ?? '', /^private, .*immutable$/)
     assert.equal((await read('/api/media/images/missing')).status, 404)
+
+    // A poster is asked for at a width, quality and format, and typed by its bytes.
+    const poster = await read('/api/media/images/Items/1/Images/Primary?tag=abc')
+    assert.equal(poster.status, 200)
+    assert.equal(poster.contentType, 'image/webp')
+    assert.match(asked.at(-1) ?? '', /^\/Items\/1\/Images\/Primary\?tag=abc&maxWidth=\d+&quality=\d+&format=webp$/)
+    // A server that refuses the encoding is asked once more without it.
+    asked.length = 0
+    assert.equal((await read('/api/media/images/Items/2/Images/Primary?tag=abc')).status, 200)
+    assert.equal(asked.length, 2)
+    assert.match(asked[1], /^\/Items\/2\/Images\/Primary\?tag=abc&maxWidth=\d+$/)
 
     const start = Date.now()
     // All six slots are taken before the catalog read joins the queue.

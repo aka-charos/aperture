@@ -27,7 +27,7 @@ export const UNTAGGED_IMAGE_STALE_SECONDS = 7 * 24 * 60 * 60
 
 /** The `Cache-Control` value for an image answered for this raw `?a=b` query string ('' for none). */
 export function imageCacheControl(queryString: string): string {
-  const params = new URLSearchParams(queryString.startsWith('?') ? queryString.slice(1) : queryString)
+  const params = new URLSearchParams(queryString)
   let tagged = false
   for (const [key, value] of params) {
     if (key.toLowerCase() === 'tag' && value.trim() !== '') tagged = true

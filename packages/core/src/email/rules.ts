@@ -308,7 +308,13 @@ export interface EmailImage {
   contentType: EmailImageType
 }
 
-export const EMAIL_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const
+/**
+ * No WebP: Outlook's desktop app (the Word engine) cannot draw it, and the
+ * app's own image proxy asks the media server for WebP, so a poster fetched the
+ * wrong way would arrive as one. A refused image leaves the card without a
+ * poster rather than sending a broken one.
+ */
+export const EMAIL_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif'] as const
 export type EmailImageType = (typeof EMAIL_IMAGE_TYPES)[number]
 
 /** Per image. A w185 TMDb poster is ~15 KB; this is headroom, not a target. */

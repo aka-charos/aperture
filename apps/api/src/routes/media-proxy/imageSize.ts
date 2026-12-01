@@ -12,11 +12,17 @@
  * titles, 79 KB at quality 80 and 48 KB as WebP at quality 80, with no
  * difference visible at the size it is drawn. Every browser the app supports
  * draws WebP. Newsletter posters never pass through here (core
- * `newsletter/build.ts` asks the media server directly), and must not: some
- * mail apps cannot show WebP.
+ * `newsletter/build.ts` asks the media server directly); emails refuse WebP
+ * anyway (core `email/rules.ts`).
  *
- * Pure so the rule is pinned by a test, and so a caller that DOES name a size,
- * quality or format is never overridden: a parameter already on the request wins.
+ * A media server that cannot encode WebP must not cost every poster, so the
+ * route asks again without the encoding (`fallbackQuery`) when the first
+ * answer is a failure other than "no such image".
+ *
+ * Pure so the rule is pinned by a test. A caller that names a size has chosen
+ * the image and gets nothing added: studio logos do, and a `mark` logo is
+ * transparent, which a lossy re-encode could flatten. A quality or format the
+ * caller names is never overridden either.
  *
  * Browsers cache a tagged image for thirty days (`cacheControl.ts`), and these
  * defaults are not in the address the browser asked for, so a change to one
@@ -69,26 +75,42 @@ export function defaultWidthFor(imagePath: string): number | null {
 }
 
 /**
- * The query string to forward. For a kind we size: a default width when the
- * caller named no size, `DEFAULT_IMAGE_QUALITY` when it named no quality, and
- * `DEFAULT_IMAGE_FORMAT` when it named no format, each decided on its own (a
- * studio logo names its width and still gets the quality and format). Other
- * kinds are forwarded as they came. `queryString` is the raw `?a=b` suffix of
- * the incoming request, or ''.
+ * The query string to forward. For a kind we size, when the caller named no
+ * size: a default width, plus (with `encoding`, the default)
+ * `DEFAULT_IMAGE_QUALITY` and `DEFAULT_IMAGE_FORMAT` unless the caller named
+ * them. A caller that named a size, and every other kind, is forwarded as it
+ * came. `queryString` is the raw `?a=b` suffix of the incoming request, or ''.
  */
-export function withDefaultImageOptions(imagePath: string, queryString: string): string {
+export function withDefaultImageOptions(
+  imagePath: string,
+  queryString: string,
+  { encoding = true }: { encoding?: boolean } = {}
+): string {
   const width = defaultWidthFor(imagePath)
   if (width == null) return queryString
 
-  const params = new URLSearchParams(queryString.startsWith('?') ? queryString.slice(1) : queryString)
-  const named = new Set([...params.keys()].map((key) => key.toLowerCase()))
-  const extras: string[] = []
-  if (!SIZE_PARAMS.some((key) => named.has(key))) extras.push(`maxWidth=${width}`)
-  if (!named.has('quality')) extras.push(`quality=${DEFAULT_IMAGE_QUALITY}`)
-  if (!named.has('format')) extras.push(`format=${DEFAULT_IMAGE_FORMAT}`)
-  if (extras.length === 0) return queryString
+  const named = new Set([...new URLSearchParams(queryString).keys()].map((key) => key.toLowerCase()))
+  if (SIZE_PARAMS.some((key) => named.has(key))) return queryString
+  const extras = [`maxWidth=${width}`]
+  if (encoding && !named.has('quality')) extras.push(`quality=${DEFAULT_IMAGE_QUALITY}`)
+  if (encoding && !named.has('format')) extras.push(`format=${DEFAULT_IMAGE_FORMAT}`)
 
   const extra = extras.join('&')
   if (!queryString || queryString === '?') return `?${extra}`
   return `${queryString}&${extra}`
+}
+
+/**
+ * The query to ask again with when the first answer to `withDefaultImageOptions`
+ * failed: the same request without the encoding, or null when the encoding
+ * added nothing (asking again would repeat the same request).
+ */
+export function fallbackQuery(imagePath: string, queryString: string): string | null {
+  const plain = withDefaultImageOptions(imagePath, queryString, { encoding: false })
+  return plain === withDefaultImageOptions(imagePath, queryString) ? null : plain
+}
+
+/** Whether an upstream status is worth asking again without the encoding: a failure, but not "no such image". */
+export function retryWithoutEncoding(status: number): boolean {
+  return status >= 400 && status !== 404
 }

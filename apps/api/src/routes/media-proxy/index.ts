@@ -8,7 +8,8 @@ import type { FastifyPluginAsync } from 'fastify'
 import { getMediaServerConfig } from '@aperture/core'
 import { mediaProxySchemas } from './schemas.js'
 import { requireAuth } from '../../plugins/auth.js'
-import { withDefaultImageOptions } from './imageSize.js'
+import { fallbackQuery, retryWithoutEncoding, withDefaultImageOptions } from './imageSize.js'
+import { imageContentType } from './imageType.js'
 import { imageCacheControl } from './cacheControl.js'
 
 /**
@@ -25,6 +26,9 @@ const mediaProxyRoutes: FastifyPluginAsync<{ timeoutMs?: number }> = async (
   { timeoutMs = IMAGE_DEADLINE_MS }
 ) => {
   // Register schemas
+  // Logged once per process: a server without the encoding fails every sized image the same way.
+  let warnedNoEncoding = false
+
   for (const [name, schema] of Object.entries(mediaProxySchemas)) {
     fastify.addSchema({ $id: name, ...schema })
   }
@@ -73,6 +77,7 @@ const mediaProxyRoutes: FastifyPluginAsync<{ timeoutMs?: number }> = async (
       : ''
     const queryString = withDefaultImageOptions(imagePath, rawQuery)
     const imageUrl = `${config.baseUrl}/${imagePath}${queryString}`
+    const plainQuery = fallbackQuery(imagePath, rawQuery)
 
     // Ends the upstream request on the deadline, or as soon as the browser leaves.
     const disconnected = new AbortController()
@@ -83,13 +88,24 @@ const mediaProxyRoutes: FastifyPluginAsync<{ timeoutMs?: number }> = async (
     reply.raw.once('close', cancel)
 
     try {
-      // Fetch image from media server
-      const response = await fetch(imageUrl, {
-        signal,
-        headers: {
-          'X-Emby-Authorization': `MediaBrowser Client="Aperture", Device="Aperture Server", DeviceId="aperture-server", Version="1.0.0", Token="${config.apiKey}"`,
-        },
-      })
+      const headers = {
+        'X-Emby-Authorization': `MediaBrowser Client="Aperture", Device="Aperture Server", DeviceId="aperture-server", Version="1.0.0", Token="${config.apiKey}"`,
+      }
+      let response = await fetch(imageUrl, { signal, headers })
+
+      // A server that cannot encode the format asked for still has the image:
+      // ask once more without the encoding (imageSize.ts), under the same deadline.
+      if (plainQuery != null && retryWithoutEncoding(response.status)) {
+        await response.body?.cancel()
+        if (!warnedNoEncoding) {
+          warnedNoEncoding = true
+          fastify.log.warn(
+            { status: response.status, imagePath },
+            'Media server refused an image with quality/format set; asked again without them (logged once per process)'
+          )
+        }
+        response = await fetch(`${config.baseUrl}/${imagePath}${plainQuery}`, { signal, headers })
+      }
 
       if (!response.ok) {
         await response.body?.cancel()
@@ -99,9 +115,8 @@ const mediaProxyRoutes: FastifyPluginAsync<{ timeoutMs?: number }> = async (
         throw new Error(`Media server returned ${response.status}`)
       }
 
-      // Get image data
-      const contentType = response.headers.get('content-type') || 'image/jpeg'
       const buffer = Buffer.from(await response.arrayBuffer())
+      const contentType = imageContentType(response.headers.get('content-type'), buffer)
 
       // Decided from the address the browser asked for, not the one sent on
       // (cacheControl.ts says why).

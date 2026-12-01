@@ -54,6 +54,12 @@ test('anything that is not a supported image is refused', LIMIT, async () => {
     res.end('<svg/>')
   })
   assert.equal(await fetchEmailImage(svg, 'a'), null)
+  const webp = await serve((_req, res) => {
+    // Outlook's desktop app cannot draw WebP.
+    res.writeHead(200, { 'Content-Type': 'image/webp' })
+    res.end(Buffer.from([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]))
+  })
+  assert.equal(await fetchEmailImage(webp, 'a'), null)
 })
 
 test('the size cap holds when the server declares the size and when it does not', LIMIT, async () => {
