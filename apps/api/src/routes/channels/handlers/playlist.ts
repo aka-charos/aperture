@@ -4,7 +4,7 @@ import { requireAuth, type SessionUser } from '../../../plugins/auth.js'
 import {
   updateChannelPlaylist,
   updateChannelCollection,
-  buildChannelItems,
+  buildChannelPlan,
   displayRatingSql,
   generateChannelPickReasons,
   getMediaServerProvider,
@@ -12,6 +12,7 @@ import {
   type ChannelRecommendation,
 } from '@aperture/core'
 import type { ChannelRow } from '../types.js'
+import { PreviewRuns } from '../previewRuns.js'
 
 /**
  * Hydrate collection item IDs (media-server provider item ids) into the same rich shape the
@@ -99,6 +100,7 @@ async function hydratePreviewItems(recommendations: ChannelRecommendation[]) {
       rating: row?.community_rating != null ? Number(row.community_rating) : null,
       genres: row?.genres ?? [],
       isSeed: !!rec.isSeed,
+      fromWeb: !!rec.fromWeb,
     }
   })
 }
@@ -132,6 +134,33 @@ async function attachPreviewReasons(
   })
 }
 
+/**
+ * Build what a generate would write, with what the dialog needs to explain it. Runs in the
+ * background (`previewRuns`), so its length is never bounded by a proxy's patience.
+ */
+async function buildPreview(channelId: string) {
+  // Same options a manual generate uses, so the preview is what would actually be written.
+  const plan = await buildChannelPlan(channelId, { webExpand: true })
+  const hydrated = await hydratePreviewItems(plan.items)
+  // Costs one short model call per 8 picks. Worth it: without a rationale the preview asks the
+  // owner to approve a ranked list whose ranking they cannot see.
+  const items = await attachPreviewReasons(channelId, hydrated)
+  // Decided here: the dialog words these, it never compares counts itself.
+  return {
+    items,
+    listSize: plan.listSize,
+    generated: plan.generated,
+    fromWeb: plan.fromWeb,
+    belowMinimum: plan.generated < plan.listSize.min,
+    webSearch: plan.webSearch,
+  }
+}
+
+const previewRuns = new PreviewRuns<Awaited<ReturnType<typeof buildPreview>>>()
+
+/** Who may read a run: the person who started it, for that channel. */
+const previewKey = (userId: string, channelId: string) => `${userId}:${channelId}`
+
 export function registerPlaylistHandlers(fastify: FastifyInstance) {
   /**
    * POST /api/channels/:id/preview
@@ -154,19 +183,37 @@ export function registerPlaylistHandlers(fastify: FastifyInstance) {
         return reply.status(403).send({ error: 'Forbidden' })
       }
 
-      try {
-        // Same options a manual generate uses, so the preview is what would actually be written.
-        const recommendations = await buildChannelItems(id, { webExpand: true })
-        const hydrated = await hydratePreviewItems(recommendations)
-        // Costs one short model call per 8 picks, on a dialog the user is already waiting on.
-        // Worth it: without a rationale the preview asks them to approve a ranked list whose
-        // ranking they cannot see.
-        const items = await attachPreviewReasons(id, hydrated)
-        return reply.send({ items })
-      } catch (err) {
-        request.log.error({ err, channelId: id }, 'Failed to preview channel output')
-        return reply.status(500).send({ error: 'Failed to preview playlist' })
+      // Started, not awaited: the page polls the GET below. A second start while one is running
+      // for the same person and channel joins it.
+      const { id: previewId, joined } = previewRuns.start(
+        previewKey(currentUser.id, id),
+        () => buildPreview(id),
+        (err) => {
+          request.log.error({ err, channelId: id }, 'Failed to preview channel output')
+          return 'Failed to build the preview'
+        }
+      )
+      return reply.status(202).send({ previewId, joined })
+    }
+  )
+
+  /**
+   * GET /api/channels/:id/preview/:previewId
+   * Poll a preview started above: `running`, `done` with the list, or `failed`. A run the API
+   * no longer knows (restarted, expired) or that another person started is a 404.
+   */
+  fastify.get<{ Params: { id: string; previewId: string } }>(
+    '/api/channels/:id/preview/:previewId',
+    { preHandler: requireAuth, schema: { tags: ["playlists"] } },
+    async (request, reply) => {
+      const { id, previewId } = request.params
+      const currentUser = request.user as SessionUser
+      const run = previewRuns.get(previewId, previewKey(currentUser.id, id))
+      if (!run) {
+        return reply.status(404).send({ error: 'Preview not found; start it again' })
       }
+      if (run.status === 'done') return reply.send({ status: 'done', ...run.result })
+      return reply.send(run)
     }
   )
 

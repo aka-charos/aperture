@@ -29,6 +29,7 @@ export function PlaylistsPage() {
     loading,
     error,
     availableGenres,
+    channelOptions,
     loadingGenres,
     formData,
     setFormData,
@@ -39,6 +40,8 @@ export function PlaylistsPage() {
     // Preview (pre-push) state
     previewChannel,
     previewItems,
+    previewMeta,
+    seedBusyIds,
     loadingPreview,
     previewError,
     confirmingPreview,
@@ -70,6 +73,8 @@ export function PlaylistsPage() {
     handleGeneratePlaylist,
     handleClosePreview,
     handleRemovePreviewItem,
+    handleRegeneratePreview,
+    handleTogglePreviewSeed,
     handleConfirmPreview,
     addExampleMovie,
     removeExampleMovie,
@@ -178,6 +183,7 @@ export function PlaylistsPage() {
         setFormData={setFormData}
         availableGenres={availableGenres}
         loadingGenres={loadingGenres}
+        channelOptions={channelOptions}
         setSnackbar={setSnackbar}
         onClose={handleCloseDialog}
         onSubmit={handleSubmit}
@@ -204,12 +210,16 @@ export function PlaylistsPage() {
       <PlaylistPreviewDialog
         channel={previewChannel}
         items={previewItems}
+        meta={previewMeta}
         loading={loadingPreview}
         error={previewError}
         confirming={confirmingPreview}
         onClose={handleClosePreview}
         onRemoveItem={handleRemovePreviewItem}
         onConfirm={handleConfirmPreview}
+        onRegenerate={handleRegeneratePreview}
+        onToggleSeed={handleTogglePreviewSeed}
+        seedBusyIds={seedBusyIds}
       />
 
       {/* Graph Playlist View Dialog */}

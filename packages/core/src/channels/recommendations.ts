@@ -229,13 +229,23 @@ async function fetchSeedItems(
   return seeds
 }
 
+export interface ChannelRecommendationOptions {
+  /** Generated picks wanted (seeds sit on top). 0 returns seeds only. */
+  limit?: number
+  /** Titles already in the list (web picks): never picked again. */
+  excludeIds?: Iterable<string>
+}
+
 /**
- * Generate recommendations for a specific channel
+ * Generate recommendations for a specific channel. A bare number is the limit (older callers).
  */
 export async function generateChannelRecommendations(
   channelId: string,
-  limit = 20
+  options: number | ChannelRecommendationOptions = {}
 ): Promise<ChannelRecommendation[]> {
+  const opts = typeof options === 'number' ? { limit: options } : options
+  const limit = Math.max(0, opts.limit ?? 20)
+  const excludeIds = new Set(opts.excludeIds ?? [])
   // Get channel details with owner's parental rating
   const channel = await queryOne<{
     id: string
@@ -327,16 +337,25 @@ export async function generateChannelRecommendations(
   const poolSize = limit * 3
   const ownerScope = await getLibraryScopeForUser(channel.owner_id)
 
-  const pools = await Promise.all(
-    mediaTypes.map((mediaType) =>
-      fetchCandidatePool(mediaType, tasteProfile, modelId, {
-        genreFilters: channel.genre_filters ?? [],
-        scope: ownerScope,
-        watchedIds: mediaType === 'movie' ? watchedMovieIds : watchedSeriesIds,
-        poolSize,
-      })
-    )
-  )
+  // Titles the list already holds count as unavailable, like watched ones; the pool query
+  // over-fetches by the size of this set, so excluding them never shrinks the pool.
+  const unavailable = (watched: Set<string>) =>
+    excludeIds.size === 0 ? watched : new Set([...watched, ...excludeIds])
+
+  // Nothing left to fill (web picks took the whole range): skip the pool queries.
+  const pools =
+    limit === 0
+      ? []
+      : await Promise.all(
+          mediaTypes.map((mediaType) =>
+            fetchCandidatePool(mediaType, tasteProfile, modelId, {
+              genreFilters: channel.genre_filters ?? [],
+              scope: ownerScope,
+              watchedIds: unavailable(mediaType === 'movie' ? watchedMovieIds : watchedSeriesIds),
+              poolSize,
+            })
+          )
+        )
 
   // Merge the per-type pools before sampling. Scores are comparable across media types (both are
   // cosine similarity against the same taste vector, or both a normalised community rating), so a

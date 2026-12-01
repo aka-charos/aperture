@@ -13,6 +13,10 @@ export interface ChannelRow {
   example_series_ids: string[]
   media_types: ChannelMediaType[]
   include_seeds: boolean
+  /** Absent on rows read before migration 0233; absent means on. */
+  web_expand?: boolean
+  min_items?: number | null
+  max_items?: number | null
   is_pinned_row: boolean
   playlist_id: string | null
   output_type: ChannelOutputType
@@ -32,6 +36,11 @@ export interface ChannelCreateBody {
   exampleSeriesIds?: string[]
   mediaTypes?: ChannelMediaType[]
   includeSeeds?: boolean
+  /** Checked at runtime (no body schema): anything but a boolean is refused. */
+  webExpand?: unknown
+  /** null = the default (core `channels/listSize.ts`). Checked at runtime. */
+  minItems?: unknown
+  maxItems?: unknown
   isPinnedRow?: boolean
   outputType?: ChannelOutputType
 }
@@ -45,6 +54,11 @@ export interface ChannelUpdateBody {
   exampleSeriesIds?: string[]
   mediaTypes?: ChannelMediaType[]
   includeSeeds?: boolean
+  /** Checked at runtime (no body schema): anything but a boolean is refused. */
+  webExpand?: unknown
+  /** null = the default (core `channels/listSize.ts`). Checked at runtime. */
+  minItems?: unknown
+  maxItems?: unknown
   isPinnedRow?: boolean
   isActive?: boolean
 }

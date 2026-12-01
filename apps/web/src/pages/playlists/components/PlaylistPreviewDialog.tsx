@@ -14,18 +14,25 @@ import {
 } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
 import PlaylistAddCheckIcon from '@mui/icons-material/PlaylistAddCheck'
+import RefreshIcon from '@mui/icons-material/Refresh'
 import { PreviewItemCard } from './PreviewItemCard'
-import type { Channel, PreviewItem } from '../types'
+import type { Channel, PreviewItem, PreviewMeta } from '../types'
 
 interface PlaylistPreviewDialogProps {
   channel: Channel | null
   items: PreviewItem[]
+  /** What the server decided about this list (absent while loading or on an older API). */
+  meta?: PreviewMeta | null
   loading: boolean
   error: string | null
   confirming: boolean
   onClose: () => void
   onRemoveItem: (itemId: string) => void
   onConfirm: () => void
+  /** Build the list again, picking up seeds made from this preview. */
+  onRegenerate?: () => void
+  onToggleSeed?: (item: PreviewItem) => void
+  seedBusyIds?: Set<string>
   i18nNamespace?: string
 }
 
@@ -34,23 +41,42 @@ interface PlaylistPreviewDialogProps {
  *
  * Items can be dropped here; confirming writes exactly what is left, in this order (the generate
  * call takes the approved ids rather than re-sampling, so the result matches what was on screen).
+ * A pick can also be made one of the channel's seeds; Regenerate then builds a fresh list
+ * steered by it.
  */
 export function PlaylistPreviewDialog({
   channel,
   items,
+  meta,
   loading,
   error,
   confirming,
   onClose,
   onRemoveItem,
   onConfirm,
+  onRegenerate,
+  onToggleSeed,
+  seedBusyIds,
   i18nNamespace = 'playlists',
 }: PlaylistPreviewDialogProps) {
   const { t } = useTranslation()
   const fullScreen = useIsPhone()
   const pt = (key: string, options?: Record<string, unknown>) => t(`${i18nNamespace}.${key}`, options)
 
-  const seedCount = items.filter((item) => item.isSeed).length
+  const seedCount = items.filter((item) => item.isSeed && !item.promotedToSeed).length
+  const promotedCount = items.filter((item) => item.promotedToSeed).length
+
+  // One line on the web search, worded from the server's decided outcome.
+  const webLine =
+    meta?.webSearch === 'searched'
+      ? pt('previewWebFound', { count: meta.fromWeb })
+      : meta?.webSearch === 'unavailable'
+        ? pt('previewWebUnavailable')
+        : meta?.webSearch === 'noSeeds'
+          ? pt('previewWebNoSeeds')
+        : meta?.webSearch === 'off'
+          ? pt('previewWebOff')
+          : null
 
   return (
     <Dialog fullScreen={fullScreen} open={!!channel} onClose={confirming ? undefined : onClose} maxWidth="md" fullWidth>
@@ -93,6 +119,30 @@ export function PlaylistPreviewDialog({
           </Box>
         ) : (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.25 }}>
+            {meta?.belowMinimum && (
+              <Alert severity="warning">
+                {pt('previewBelowMinimum', { count: meta.generated, min: meta.listSize.min })}
+              </Alert>
+            )}
+            {promotedCount > 0 && (
+              <Alert
+                severity="info"
+                action={
+                  onRegenerate ? (
+                    <Button color="inherit" size="small" onClick={onRegenerate} disabled={confirming}>
+                      {pt('previewRegenerate')}
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {pt('previewPromotedNote', { count: promotedCount })}
+              </Alert>
+            )}
+            {webLine && (
+              <Typography variant="caption" color="text.secondary" display="block">
+                {webLine}
+              </Typography>
+            )}
             {seedCount > 0 && (
               <Typography variant="caption" color="text.secondary" display="block">
                 {pt('previewSeedNote', { count: seedCount })}
@@ -105,6 +155,8 @@ export function PlaylistPreviewDialog({
                 rank={index + 1}
                 onRemove={onRemoveItem}
                 removeDisabled={confirming}
+                onToggleSeed={onToggleSeed}
+                seedBusy={seedBusyIds?.has(item.id)}
                 pt={pt}
               />
             ))}
@@ -113,6 +165,17 @@ export function PlaylistPreviewDialog({
       </DialogContent>
 
       <DialogActions sx={{ px: 3, py: 2 }}>
+        {onRegenerate && (
+          <Button
+            onClick={onRegenerate}
+            disabled={loading || confirming}
+            color="inherit"
+            startIcon={<RefreshIcon />}
+            sx={{ marginInlineEnd: 'auto' }}
+          >
+            {pt('previewRegenerate')}
+          </Button>
+        )}
         <Button onClick={onClose} disabled={confirming} color="inherit">
           {t('common.cancel')}
         </Button>

@@ -3,7 +3,7 @@ import path from 'path'
 import { createChildLogger } from '../lib/logger.js'
 import { queryOne } from '../lib/db.js'
 import { getMediaServerProvider } from '../media/index.js'
-import { generateChannelRecommendations } from './recommendations.js'
+import { buildChannelItems } from './build.js'
 import { getConfig } from '../strm/config.js'
 import { assertLegacyLibraryOutputEnabled } from '../strm/legacyOutput.js'
 
@@ -49,8 +49,9 @@ export async function writeChannelStrm(channelId: string): Promise<{
   // Ensure directory exists on local mount
   await fs.mkdir(localPath, { recursive: true })
 
-  // Generate recommendations
-  const recommendations = await generateChannelRecommendations(channelId)
+  // The channel's own builder, so the STRM output follows its list size. No web search: this
+  // runs without a preview.
+  const recommendations = await buildChannelItems(channelId)
 
   // Write STRM files. Only movies: a .strm holds one playable stream URL, and a series item id
   // resolves to a folder rather than a stream, so a series entry would write an unplayable file.

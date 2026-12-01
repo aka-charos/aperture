@@ -36,13 +36,22 @@ import TuneIcon from '@mui/icons-material/Tune'
 import TitleIcon from '@mui/icons-material/Title'
 import DescriptionIcon from '@mui/icons-material/Description'
 import AddIcon from '@mui/icons-material/Add'
+import PublicIcon from '@mui/icons-material/Public'
+import FormatListNumberedIcon from '@mui/icons-material/FormatListNumbered'
 import { getProxiedImageUrl } from '@aperture/ui'
 import { useMediaSearch } from '../hooks'
 import { aiFailureMessage } from '../../../lib/aiFailureMessage'
 import { isAbortError } from '../../../lib/requestGuard'
 import { useRequestGuard } from '../../../hooks/useRequestGuard'
 import { SHOW_WITHOUT_HOVER } from '@/lib/touch'
-import type { Channel, MediaSummary, MediaType, FormData, SnackbarState } from '../types'
+import type {
+  Channel,
+  ChannelOptions,
+  MediaSummary,
+  MediaType,
+  FormData,
+  SnackbarState,
+} from '../types'
 import type { Theme } from '@mui/material'
 
 // AI button component - defined outside to prevent re-renders
@@ -364,6 +373,8 @@ interface PlaylistDialogProps {
   setFormData: React.Dispatch<React.SetStateAction<FormData>>
   availableGenres: string[]
   loadingGenres: boolean
+  /** Web sources and list size defaults, decided by the API; null until the list loads. */
+  channelOptions?: ChannelOptions | null
   setSnackbar: React.Dispatch<React.SetStateAction<SnackbarState>>
   onClose: () => void
   onSubmit: () => void
@@ -395,6 +406,7 @@ export function PlaylistDialog({
   setFormData,
   availableGenres,
   loadingGenres,
+  channelOptions = null,
   setSnackbar,
   onClose,
   onSubmit,
@@ -609,6 +621,23 @@ export function PlaylistDialog({
     { label: pt('aiStartFresh'), onClick: () => handleGenerateAIDescription(false) },
   ]
 
+  // Web search wording follows what is configured: the switch is saved either way, but the
+  // owner should know when it would do nothing.
+  const webSources = channelOptions?.webSearch
+  const webHintKey = !webSources
+    ? 'webExpandHint'
+    : webSources.google && webSources.fastcrw
+      ? 'webExpandHintBoth'
+      : webSources.google
+        ? 'webExpandHintGoogle'
+        : webSources.fastcrw
+          ? 'webExpandHintCrw'
+          : 'webExpandHintNone'
+
+  // Defaults and ceiling come decided from the API. Whether a range is valid is the server's
+  // call alone (core `listSizeProblem`): a refused save keeps the dialog open and says why.
+  const sizeLimits = channelOptions?.listSize
+
   // Each sparkle only offers the choice once its own box has something worth keeping.
   const hasName = formData.name.trim().length > 0
   const hasDescription = formData.description.trim().length > 0
@@ -806,6 +835,87 @@ export function PlaylistDialog({
             sx={{ alignItems: 'center', m: 0 }}
           />
         </Box>
+
+        {/* Web search — titles the web names as like the seeds, kept when the library holds
+            them. On by default: every generate searched before this switch existed. */}
+        <Section
+          icon={<PublicIcon fontSize="small" />}
+          title={pt('sectionWebSearch')}
+          subtitle={pt('sectionWebSearchSubtitle')}
+          theme={theme}
+        >
+          <FormControlLabel
+            control={
+              <Switch
+                size="small"
+                checked={formData.webExpand}
+                onChange={(e) => {
+                  const webExpand = e.target.checked
+                  setFormData((prev) => ({ ...prev, webExpand }))
+                }}
+              />
+            }
+            label={
+              <Box>
+                <Typography variant="body2" fontWeight={500}>
+                  {pt('webExpandLabel')}
+                </Typography>
+                <Typography
+                  variant="caption"
+                  color={webHintKey === 'webExpandHintNone' ? 'warning.main' : 'text.secondary'}
+                >
+                  {pt(webHintKey)}
+                </Typography>
+              </Box>
+            }
+            sx={{ alignItems: 'center', m: 0 }}
+          />
+        </Section>
+
+        {/* List size — the range counts generated titles; included seeds come on top. */}
+        <Section
+          icon={<FormatListNumberedIcon fontSize="small" />}
+          title={pt('sectionListSize')}
+          subtitle={pt('sectionListSizeSubtitle', {
+            min: sizeLimits?.defaultMin ?? '',
+            max: sizeLimits?.defaultMax ?? '',
+          })}
+          theme={theme}
+        >
+          <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
+            <TextField
+              size="small"
+              type="number"
+              label={pt('listSizeMin')}
+              value={formData.minItems}
+              placeholder={sizeLimits ? String(sizeLimits.defaultMin) : ''}
+              onChange={(e) => {
+                const minItems = e.target.value
+                setFormData((prev) => ({ ...prev, minItems }))
+              }}
+              inputProps={{ min: 1, max: sizeLimits?.ceiling, step: 1 }}
+              InputLabelProps={{ shrink: true }}
+              sx={{ width: 140 }}
+            />
+            <TextField
+              size="small"
+              type="number"
+              label={pt('listSizeMax')}
+              value={formData.maxItems}
+              placeholder={sizeLimits ? String(sizeLimits.defaultMax) : ''}
+              onChange={(e) => {
+                const maxItems = e.target.value
+                setFormData((prev) => ({ ...prev, maxItems }))
+              }}
+              inputProps={{ min: 1, max: sizeLimits?.ceiling, step: 1 }}
+              InputLabelProps={{ shrink: true }}
+              sx={{ width: 140 }}
+            />
+          </Box>
+          <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+            {pt('listSizeHint')}
+          </Typography>
+        </Section>
 
         {/* Text Preferences Section */}
         <Section

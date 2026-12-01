@@ -1,5 +1,13 @@
 import type { FastifyInstance } from 'fastify'
-import { deleteChannelCollection, syncChannelDescription } from '@aperture/core'
+import {
+  deleteChannelCollection,
+  syncChannelDescription,
+  getChannelWebSearchSources,
+  listSizeProblem,
+  DEFAULT_MIN_ITEMS,
+  DEFAULT_MAX_ITEMS,
+  MAX_LIST_ITEMS,
+} from '@aperture/core'
 import { query, queryOne } from '../../../lib/db.js'
 import { requireAuth, type SessionUser } from '../../../plugins/auth.js'
 import { can } from '../../../lib/permissions.js'
@@ -10,6 +18,26 @@ import {
   type ChannelUpdateBody,
   type ChannelOutputType,
 } from '../types.js'
+
+/**
+ * Why the web switch or size range in a create/update body cannot be saved, as the 400 body:
+ * `code` is what the dialog words (`LIST_SIZE_RANGE`, `LIST_SIZE_ORDER`), `error` the API's
+ * sentence. Null when both are fine. These routes declare no body schema, so types are checked
+ * here: a string "false" must not switch the web search on.
+ */
+function channelFieldProblem(
+  body: { webExpand?: unknown; minItems?: unknown; maxItems?: unknown },
+  stored?: { min: number | null; max: number | null }
+): { error: string; code: string; ceiling?: number } | null {
+  if (body.webExpand !== undefined && typeof body.webExpand !== 'boolean') {
+    return { error: 'webExpand must be true or false', code: 'INVALID_WEB_EXPAND' }
+  }
+  const problem = listSizeProblem(body.minItems, body.maxItems, stored)
+  if (!problem) return null
+  return problem.code === 'range'
+    ? { error: problem.message, code: 'LIST_SIZE_RANGE', ceiling: MAX_LIST_ITEMS }
+    : { error: problem.message, code: 'LIST_SIZE_ORDER' }
+}
 
 export function registerCrudHandlers(fastify: FastifyInstance) {
   /**
@@ -35,7 +63,18 @@ export function registerCrudHandlers(fastify: FastifyInstance) {
         params
       )
 
-      return reply.send({ channels: result.rows })
+      // Decided here so the dialog draws the web switch and the size fields without knowing
+      // which integrations exist or what the defaults are.
+      const webSearch = await getChannelWebSearchSources()
+      return reply.send({
+        channels: result.rows,
+        webSearch,
+        listSize: {
+          defaultMin: DEFAULT_MIN_ITEMS,
+          defaultMax: DEFAULT_MAX_ITEMS,
+          ceiling: MAX_LIST_ITEMS,
+        },
+      })
     }
   )
 
@@ -57,6 +96,9 @@ export function registerCrudHandlers(fastify: FastifyInstance) {
         exampleSeriesIds,
         mediaTypes,
         includeSeeds,
+        webExpand,
+        minItems,
+        maxItems,
         isPinnedRow,
         outputType,
       } = request.body
@@ -65,6 +107,9 @@ export function registerCrudHandlers(fastify: FastifyInstance) {
         return reply.status(400).send({ error: 'Name is required' })
       }
 
+      const fieldProblem = channelFieldProblem({ webExpand, minItems, maxItems })
+      if (fieldProblem) return reply.status(400).send(fieldProblem)
+
       // Collections are server-wide (visible to everyone), so gate their creation behind an
       // admin-granted permission. Playlists (per-user) remain open to any user.
       if (outputType === 'collection' && !can(currentUser, 'collections')) {
@@ -72,8 +117,8 @@ export function registerCrudHandlers(fastify: FastifyInstance) {
       }
 
       const channel = await queryOne<ChannelRow>(
-        `INSERT INTO channels (owner_id, name, description, genre_filters, text_preferences, example_movie_ids, example_series_ids, media_types, include_seeds, is_pinned_row, output_type)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        `INSERT INTO channels (owner_id, name, description, genre_filters, text_preferences, example_movie_ids, example_series_ids, media_types, include_seeds, is_pinned_row, output_type, web_expand, min_items, max_items)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
          RETURNING *`,
         [
           currentUser.id,
@@ -87,6 +132,10 @@ export function registerCrudHandlers(fastify: FastifyInstance) {
           includeSeeds || false,
           isPinnedRow || false,
           outputType === 'collection' ? 'collection' : 'playlist',
+          // Absent = on, the behaviour every generate had before the switch.
+          webExpand !== false,
+          minItems ?? null,
+          maxItems ?? null,
         ]
       )
 
@@ -159,9 +208,18 @@ export function registerCrudHandlers(fastify: FastifyInstance) {
         exampleSeriesIds,
         mediaTypes,
         includeSeeds,
+        webExpand,
+        minItems,
+        maxItems,
         isPinnedRow,
         isActive,
       } = request.body
+
+      const fieldProblem = channelFieldProblem(
+        { webExpand, minItems, maxItems },
+        { min: existing.min_items ?? null, max: existing.max_items ?? null }
+      )
+      if (fieldProblem) return reply.status(400).send(fieldProblem)
 
       const updates: string[] = []
       const values: unknown[] = []
@@ -198,6 +256,18 @@ export function registerCrudHandlers(fastify: FastifyInstance) {
       if (includeSeeds !== undefined) {
         updates.push(`include_seeds = $${paramIndex++}`)
         values.push(includeSeeds)
+      }
+      if (webExpand !== undefined) {
+        updates.push(`web_expand = $${paramIndex++}`)
+        values.push(webExpand)
+      }
+      if (minItems !== undefined) {
+        updates.push(`min_items = $${paramIndex++}`)
+        values.push(minItems)
+      }
+      if (maxItems !== undefined) {
+        updates.push(`max_items = $${paramIndex++}`)
+        values.push(maxItems)
       }
       if (isPinnedRow !== undefined) {
         updates.push(`is_pinned_row = $${paramIndex++}`)

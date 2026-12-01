@@ -7,13 +7,16 @@
  * the model's "why it fits" note in a bordered block. Rebuilt rather than imported because the
  * chat card's affordances are wrong here — its body click opens media detail (which would
  * navigate out from under this dialog) and its action row is play/favorite, where a preview needs
- * a rank, a seed badge and a remove button.
+ * a rank, a seed badge, a "use as seed" button and a remove button.
  */
-import { Box, Typography, Chip, Paper, IconButton, Tooltip } from '@mui/material'
+import { Box, Typography, Chip, Paper, IconButton, Tooltip, CircularProgress } from '@mui/material'
 import { alpha, useTheme } from '@mui/material/styles'
 import StarIcon from '@mui/icons-material/Star'
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
 import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline'
+import SpaOutlinedIcon from '@mui/icons-material/SpaOutlined'
+import UndoIcon from '@mui/icons-material/Undo'
+import PublicIcon from '@mui/icons-material/Public'
 import MovieIcon from '@mui/icons-material/Movie'
 import TvIcon from '@mui/icons-material/Tv'
 import { getProxiedImageUrl } from '@aperture/ui'
@@ -39,6 +42,12 @@ interface PreviewItemCardProps {
   rank: number
   onRemove: (itemId: string) => void
   removeDisabled?: boolean
+  /**
+   * Make this pick one of the channel's seeds, or undo that for a pick made a seed in this
+   * preview. Absent = the button is not offered.
+   */
+  onToggleSeed?: (item: PreviewItem) => void
+  seedBusy?: boolean
   /** Namespace so the same card serves the playlists and collections pages. */
   pt: (key: string, options?: Record<string, unknown>) => string
 }
@@ -48,8 +57,12 @@ export function PreviewItemCard({
   rank,
   onRemove,
   removeDisabled,
+  onToggleSeed,
+  seedBusy,
   pt,
 }: PreviewItemCardProps) {
+  // Seeds the owner picked by hand have nothing to toggle; a pick made a seed here can be undone.
+  const canToggleSeed = !!onToggleSeed && (!item.isSeed || !!item.promotedToSeed)
   const theme = useTheme()
   const genreLabel = useGenreLabel()
   return (
@@ -171,6 +184,24 @@ export function PreviewItemCard({
               }}
             />
           )}
+          {item.fromWeb && !item.isSeed && (
+            <Tooltip title={pt('previewWebBadgeHint')}>
+              <Chip
+                icon={<PublicIcon sx={{ fontSize: '12px !important' }} />}
+                label={pt('previewWebBadge')}
+                size="small"
+                sx={{
+                  flexShrink: 0,
+                  mt: '1px',
+                  height: 18,
+                  bgcolor: alpha(theme.palette.info.main, 0.15),
+                  color: theme.palette.info.main,
+                  '& .MuiChip-label': { px: 0.625, fontSize: 10 },
+                  '& .MuiChip-icon': { color: 'inherit', ml: 0.5, mr: -0.25 },
+                }}
+              />
+            </Tooltip>
+          )}
           <Chip
             label={item.mediaType === 'movie' ? pt('mediaTypeMovies') : pt('mediaTypeSeries')}
             size="small"
@@ -184,6 +215,28 @@ export function PreviewItemCard({
               '& .MuiChip-label': { px: 0.625, fontSize: 10 },
             }}
           />
+          {canToggleSeed && (
+            <Tooltip title={pt(item.promotedToSeed ? 'previewUndoSeed' : 'previewUseAsSeed')}>
+              <span>
+                <IconButton
+                  size="small"
+                  color="primary"
+                  aria-label={pt(item.promotedToSeed ? 'previewUndoSeed' : 'previewUseAsSeed')}
+                  onClick={() => onToggleSeed?.(item)}
+                  disabled={removeDisabled || seedBusy}
+                  sx={{ p: { xs: 0.75, sm: 0.25 }, mt: { xs: '-6px', sm: '-2px' } }}
+                >
+                  {seedBusy ? (
+                    <CircularProgress size={16} color="inherit" />
+                  ) : item.promotedToSeed ? (
+                    <UndoIcon fontSize="small" />
+                  ) : (
+                    <SpaOutlinedIcon fontSize="small" />
+                  )}
+                </IconButton>
+              </span>
+            </Tooltip>
+          )}
           <Tooltip title={pt('previewRemoveItem')}>
             <span>
               <IconButton
@@ -238,7 +291,12 @@ export function PreviewItemCard({
         )}
 
         {/* Seeds get the one explanation a model shouldn't be asked to write. */}
-        {item.isSeed && !item.reason && (
+        {item.promotedToSeed && (
+          <Typography variant="caption" sx={{ color: 'text.secondary', fontStyle: 'italic' }}>
+            {pt('previewPromotedReason')}
+          </Typography>
+        )}
+        {item.isSeed && !item.promotedToSeed && !item.reason && (
           <Typography variant="caption" sx={{ color: 'text.secondary', fontStyle: 'italic' }}>
             {pt('previewSeedReason')}
           </Typography>

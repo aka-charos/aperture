@@ -56,6 +56,7 @@ export {
 } from './crw.js'
 export {
   searchCrwForChat,
+  searchCrwForWebPicks,
   prepareChatPages,
   trimPageText,
   CHAT_CRW_MAX_PAGES,

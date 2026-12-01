@@ -31,6 +31,7 @@ export function CollectionsPage() {
     loading,
     error,
     availableGenres,
+    channelOptions,
     loadingGenres,
     formData,
     setFormData,
@@ -40,6 +41,8 @@ export function CollectionsPage() {
     setSnackbar,
     previewChannel,
     previewItems,
+    previewMeta,
+    seedBusyIds,
     loadingPreview,
     previewError,
     confirmingPreview,
@@ -62,6 +65,8 @@ export function CollectionsPage() {
     handleGeneratePlaylist,
     handleClosePreview,
     handleRemovePreviewItem,
+    handleRegeneratePreview,
+    handleTogglePreviewSeed,
     handleConfirmPreview,
     addExampleMovie,
     removeExampleMovie,
@@ -155,6 +160,7 @@ export function CollectionsPage() {
         setFormData={setFormData}
         availableGenres={availableGenres}
         loadingGenres={loadingGenres}
+        channelOptions={channelOptions}
         setSnackbar={setSnackbar}
         onClose={handleCloseDialog}
         onSubmit={handleSubmit}
@@ -183,12 +189,16 @@ export function CollectionsPage() {
       <PlaylistPreviewDialog
         channel={previewChannel}
         items={previewItems}
+        meta={previewMeta}
         loading={loadingPreview}
         error={previewError}
         confirming={confirmingPreview}
         onClose={handleClosePreview}
         onRemoveItem={handleRemovePreviewItem}
         onConfirm={handleConfirmPreview}
+        onRegenerate={handleRegeneratePreview}
+        onToggleSeed={handleTogglePreviewSeed}
+        seedBusyIds={seedBusyIds}
         i18nNamespace={NS}
       />
 

@@ -2,7 +2,6 @@ import { createChildLogger } from '../lib/logger.js'
 import { query, queryOne } from '../lib/db.js'
 import { getMediaServerProvider } from '../media/index.js'
 import { getMediaServerApiKey, getChannelsWebExpandOnSchedule } from '../settings/systemSettings.js'
-import { generateChannelRecommendations } from './recommendations.js'
 import { buildChannelItems } from './build.js'
 import { updateChannelCollection } from './collections.js'
 import type { ChannelUpdateOptions } from './types.js'
@@ -138,8 +137,9 @@ export async function createSharedPlaylist(
     throw new Error(`User not found: ${sharedWithUserId}`)
   }
 
-  // Generate recommendations for the channel
-  const recommendations = await generateChannelRecommendations(channelId)
+  // The channel's own builder, so a share holds the same size of list as the owner's copy. No
+  // web search: a share is made without the owner watching a preview.
+  const recommendations = await buildChannelItems(channelId)
   const itemIds = recommendations.map((r) => r.providerItemId)
 
   // Create playlist with owner's name

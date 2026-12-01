@@ -5,6 +5,7 @@ import {
   registerPlaylistHandlers,
   registerSharesHandlers,
   registerHomeScreenHandlers,
+  registerSeedHandlers,
 } from './handlers/index.js'
 
 const channelsRoutes: FastifyPluginAsync = async (fastify) => {
@@ -14,6 +15,7 @@ const channelsRoutes: FastifyPluginAsync = async (fastify) => {
   registerPlaylistHandlers(fastify)
   registerSharesHandlers(fastify)
   registerHomeScreenHandlers(fastify)
+  registerSeedHandlers(fastify)
 }
 
 export default channelsRoutes

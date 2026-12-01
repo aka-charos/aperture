@@ -149,9 +149,26 @@ export function prepareChatPages(
  * of the chat, unreachable, or found nothing worth keeping. Never throws.
  */
 export async function searchCrwForChat(query: string): Promise<ChatSearchPage[] | null> {
+  return searchCrwQuick(query, { purpose: 'chat', respectAssistantSwitch: true })
+}
+
+/**
+ * The same quick search for a playlist or collection looking for titles like its
+ * seeds (core `channels/webExpand.ts`). It follows the integration's own switch
+ * only: the card's "Use in the assistant's web search" switch is about the chat.
+ */
+export async function searchCrwForWebPicks(query: string): Promise<ChatSearchPage[] | null> {
+  return searchCrwQuick(query, { purpose: 'playlist', respectAssistantSwitch: false })
+}
+
+async function searchCrwQuick(
+  query: string,
+  opts: { purpose: 'chat' | 'playlist'; respectAssistantSwitch: boolean }
+): Promise<ChatSearchPage[] | null> {
   try {
     const config = await getCrwConfig()
-    if (!isCrwEnabled(config) || !config.assistantSearch) return null
+    if (!isCrwEnabled(config)) return null
+    if (opts.respectAssistantSwitch && !config.assistantSearch) return null
 
     const [engine] = orderByHealth(config.searchEngines)
     const response = await crwSearch(query, {
@@ -170,6 +187,7 @@ export async function searchCrwForChat(query: string): Promise<ChatSearchPage[] 
     const { pages, dropped } = prepareChatPages(response.results)
     logger.info(
       {
+        purpose: opts.purpose,
         engine,
         results: response.results.length,
         kept: pages.length,
@@ -177,7 +195,7 @@ export async function searchCrwForChat(query: string): Promise<ChatSearchPage[] 
         warnings: response.warnings,
         chars: pages.reduce((sum, p) => sum + p.text.length, 0),
       },
-      'fastCRW chat search completed'
+      `fastCRW ${opts.purpose} search completed`
     )
     return pages.length > 0 ? pages : null
   } catch (err) {

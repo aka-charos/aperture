@@ -7,7 +7,30 @@ export type {
 } from './types.js'
 
 // Re-export the shared item builder (what a channel would write, without writing it)
-export { buildChannelItems } from './build.js'
+export {
+  buildChannelItems,
+  buildChannelPlan,
+  type ChannelBuild,
+  type ChannelWebSearchOutcome,
+} from './build.js'
+
+// List size range (pure) and which web sources a generate can use
+export {
+  DEFAULT_MIN_ITEMS,
+  DEFAULT_MAX_ITEMS,
+  MAX_LIST_ITEMS,
+  resolveListSize,
+  listSizeProblem,
+  assembleChannelList,
+  webShareOf,
+  type ListSize,
+  type ListSizeProblem,
+} from './listSize.js'
+export {
+  getChannelWebSearchSources,
+  CHANNEL_CRW_QUERIES,
+  type ChannelWebSearchSources,
+} from './webExpand.js'
 
 // Re-export utilities
 export { weightedRandomSample } from './utils.js'

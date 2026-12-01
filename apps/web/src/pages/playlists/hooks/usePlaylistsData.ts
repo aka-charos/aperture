@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   Channel,
@@ -7,6 +7,8 @@ import type {
   Movie,
   PlaylistItem,
   PreviewItem,
+  PreviewMeta,
+  ChannelOptions,
   FormData,
   SnackbarState,
   GraphPlaylist,
@@ -22,6 +24,21 @@ const initialFormData: FormData = {
   exampleSeries: [],
   mediaTypes: ['movie'],
   includeSeeds: false,
+  webExpand: true,
+  minItems: '',
+  maxItems: '',
+}
+
+/** How often the page asks whether a preview is ready, and how long it keeps asking. */
+const PREVIEW_POLL_MS = 2000
+const PREVIEW_GIVE_UP_MS = 15 * 60_000
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** A size field as typed: empty = the default (null); anything else is sent as a number. */
+function sizeValue(text: string): number | null {
+  const trimmed = text.trim()
+  return trimmed === '' ? null : Number(trimmed)
 }
 
 export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playlist') {
@@ -31,6 +48,7 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
   const { t } = useTranslation()
   const ns = outputType === 'collection' ? 'collections' : 'playlists'
   const [channels, setChannels] = useState<Channel[]>([])
+  const [channelOptions, setChannelOptions] = useState<ChannelOptions | null>(null)
   const [graphPlaylists, setGraphPlaylists] = useState<GraphPlaylist[]>([])
   // Decided by the API; false until it answers, so the control never flashes on and off.
   const [homeSectionsAvailable, setHomeSectionsAvailable] = useState(false)
@@ -49,6 +67,12 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
   const [generatingChannelId, setGeneratingChannelId] = useState<string | null>(null)
   const [previewChannel, setPreviewChannel] = useState<Channel | null>(null)
   const [previewItems, setPreviewItems] = useState<PreviewItem[]>([])
+  const [previewMeta, setPreviewMeta] = useState<PreviewMeta | null>(null)
+  // Preview item ids (provider ids) whose seed change is being saved.
+  const [seedBusyIds, setSeedBusyIds] = useState<Set<string>>(new Set())
+  // Bumped whenever a preview starts or closes; a poll whose number is stale stops and drops its
+  // answer, so a closed (or restarted) preview is never filled in by an old build.
+  const previewGeneration = useRef(0)
   const [loadingPreview, setLoadingPreview] = useState(false)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [confirmingPreview, setConfirmingPreview] = useState(false)
@@ -83,6 +107,9 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
       if (response.ok) {
         const data = await response.json()
         setChannels(data.channels)
+        if (data.webSearch && data.listSize) {
+          setChannelOptions({ webSearch: data.webSearch, listSize: data.listSize })
+        }
         setError(null)
       } else {
         setError(`Failed to load ${noun.toLowerCase()}s`)
@@ -189,6 +216,9 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
         // Channels created before series support have no media_types; they are movie-only.
         mediaTypes: channel.media_types?.length ? channel.media_types : ['movie'],
         includeSeeds: !!channel.include_seeds,
+        webExpand: channel.web_expand !== false,
+        minItems: channel.min_items != null ? String(channel.min_items) : '',
+        maxItems: channel.max_items != null ? String(channel.max_items) : '',
       })
     } else {
       setEditingChannel(null)
@@ -213,6 +243,9 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
       exampleSeriesIds: formData.exampleSeries.map((s) => s.id),
       mediaTypes: formData.mediaTypes,
       includeSeeds: formData.includeSeeds,
+      webExpand: formData.webExpand,
+      minItems: sizeValue(formData.minItems),
+      maxItems: sizeValue(formData.maxItems),
       // Honoured by POST (create); ignored by PUT (output type is immutable after creation).
       outputType,
     }
@@ -236,6 +269,17 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
           message: editingChannel ? `${noun} updated` : `${noun} created`,
           severity: 'success',
         })
+      } else {
+        // The server says why: a size range it refuses (worded here from its code), a missing
+        // permission (its own sentence). The dialog stays open with the values to correct.
+        const data = await response.json().catch(() => null)
+        const message =
+          data?.code === 'LIST_SIZE_RANGE'
+            ? t(`${ns}.listSizeRangeError`, { ceiling: data.ceiling })
+            : data?.code === 'LIST_SIZE_ORDER'
+              ? t(`${ns}.listSizeOrderError`)
+              : data?.error || `Failed to save ${noun.toLowerCase()}`
+        setSnackbar({ open: true, message, severity: 'error' })
       }
     } catch {
       setSnackbar({ open: true, message: `Failed to save ${noun.toLowerCase()}`, severity: 'error' })
@@ -303,34 +347,126 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
     const channel = channels.find((c) => c.id === channelId) ?? null
     setPreviewChannel(channel)
     setPreviewItems([])
+    setPreviewMeta(null)
     setPreviewError(null)
     setLoadingPreview(true)
     setGeneratingChannelId(channelId)
 
+    const generation = ++previewGeneration.current
+    const current = () => previewGeneration.current === generation
+
     try {
-      const response = await fetch(`/api/channels/${channelId}/preview`, {
+      // The build runs on the server in the background (it can outlast a proxy's patience); this
+      // starts it, then asks until it is done.
+      const start = await fetch(`/api/channels/${channelId}/preview`, {
         method: 'POST',
         credentials: 'include',
       })
+      if (!start.ok) throw new Error()
+      const { previewId } = await start.json()
 
-      if (response.ok) {
-        const data = await response.json()
+      let data: ({ status: string; items?: PreviewItem[] } & Partial<PreviewMeta>) | null = null
+      const startedAt = Date.now()
+      while (current() && Date.now() - startedAt < PREVIEW_GIVE_UP_MS) {
+        await sleep(PREVIEW_POLL_MS)
+        if (!current()) return
+        const poll = await fetch(`/api/channels/${channelId}/preview/${previewId}`, {
+          credentials: 'include',
+        })
+        if (!poll.ok) throw new Error()
+        const body = await poll.json()
+        if (body.status !== 'running') {
+          data = body
+          break
+        }
+      }
+      if (!current()) return
+
+      if (data?.status === 'done') {
         setPreviewItems(data.items || [])
+        setPreviewMeta(
+          data.listSize
+            ? {
+                listSize: data.listSize,
+                generated: data.generated ?? 0,
+                fromWeb: data.fromWeb ?? 0,
+                belowMinimum: data.belowMinimum === true,
+                webSearch: data.webSearch ?? 'off',
+              }
+            : null
+        )
       } else {
         setPreviewError(`Failed to build the ${noun.toLowerCase()}`)
       }
     } catch {
-      setPreviewError(`Failed to build the ${noun.toLowerCase()}`)
+      if (current()) setPreviewError(`Failed to build the ${noun.toLowerCase()}`)
     } finally {
-      setLoadingPreview(false)
-      setGeneratingChannelId(null)
+      if (current()) {
+        setLoadingPreview(false)
+        setGeneratingChannelId(null)
+      }
     }
   }
 
   const handleClosePreview = () => {
+    previewGeneration.current++
+    setLoadingPreview(false)
+    setGeneratingChannelId(null)
     setPreviewChannel(null)
     setPreviewItems([])
+    setPreviewMeta(null)
     setPreviewError(null)
+  }
+
+  /** Build the preview again — after seeds changed, or just for another draw. */
+  const handleRegeneratePreview = () => {
+    if (previewChannel) void handleGeneratePlaylist(previewChannel.id)
+  }
+
+  /**
+   * Make a preview pick one of the channel's seeds, or undo that. Saved at once, so a
+   * regenerate (or the edit dialog) already sees it; the card stays where it is until then.
+   */
+  const handleTogglePreviewSeed = async (item: PreviewItem) => {
+    if (!previewChannel) return
+    const channelId = previewChannel.id
+    const undo = !!item.promotedToSeed
+    setSeedBusyIds((prev) => new Set(prev).add(item.id))
+    try {
+      const response = undo
+        ? await fetch(`/api/channels/${channelId}/seeds/${item.mediaType}/${item.itemId}`, {
+            method: 'DELETE',
+            credentials: 'include',
+          })
+        : await fetch(`/api/channels/${channelId}/seeds`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ mediaType: item.mediaType, itemId: item.itemId }),
+          })
+      if (!response.ok) throw new Error()
+      const data = await response.json()
+      if (data.channel) {
+        setChannels((prev) => prev.map((c) => (c.id === channelId ? data.channel : c)))
+        setPreviewChannel(data.channel)
+      }
+      // `added: false` = it was already one of the owner's seeds: shown as a seed, no undo, since
+      // undoing would delete a seed they picked themselves.
+      const promoted = !undo && data.added === true
+      setPreviewItems((items) =>
+        items.map((i) =>
+          i.id === item.id ? { ...i, isSeed: !undo, promotedToSeed: promoted } : i
+        )
+      )
+    } catch {
+      setSnackbar({ open: true, message: t(`${ns}.previewSeedSaveFailed`), severity: 'error' })
+    } finally {
+      setSeedBusyIds((prev) => {
+        const next = new Set(prev)
+        next.delete(item.id)
+        return next
+      })
+    }
   }
 
   /** Drop a title from the proposed list before it is written. */
@@ -559,6 +695,7 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
   return {
     // Data
     channels,
+    channelOptions,
     graphPlaylists,
     homeSectionsAvailable,
     loading,
@@ -574,6 +711,8 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
     // Preview (pre-push) state
     previewChannel,
     previewItems,
+    previewMeta,
+    seedBusyIds,
     loadingPreview,
     previewError,
     confirmingPreview,
@@ -605,6 +744,8 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
     handleGeneratePlaylist,
     handleClosePreview,
     handleRemovePreviewItem,
+    handleRegeneratePreview,
+    handleTogglePreviewSeed,
     handleConfirmPreview,
     addExampleMovie,
     removeExampleMovie,

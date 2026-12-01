@@ -16,8 +16,8 @@ Access to the Collections page is granted by your administrator (it's available 
 
 ## Building one
 
-1. **Describe it** — pick genre filters, write a free-text brief (e.g. *"slow-burn 70s paranoia thrillers"*), optionally add **seed titles** that steer the result, and choose movies, TV shows, or both. AI buttons can generate the brief, the name, and the description for you; when there's already text in the box, the sparkle button offers **"Build on what I wrote"** instead of starting fresh.
-2. **Preview** — nothing has been written to your media server yet. Each proposed title carries an AI-written one-line reason for why it fits; remove anything you don't want.
+1. **Describe it** — pick genre filters, write a free-text brief (e.g. *"slow-burn 70s paranoia thrillers"*), optionally add **seed titles** that steer the result, and choose movies, TV shows, or both. **Web search** (on by default) also looks on the web, through Google search and fastCRW, for titles like your seeds and keeps the ones your library has; **List size** sets the fewest and most titles (default 20–40), web finds filling up to half of it first, included seeds on top. AI buttons can generate the brief, the name, and the description for you; when there's already text in the box, the sparkle button offers **"Build on what I wrote"** instead of starting fresh.
+2. **Preview** — nothing has been written to your media server yet. Each proposed title carries an AI-written one-line reason for why it fits, and web finds a **Web** badge; remove anything you don't want. **Use as a seed** (the sprout button) makes a pick a seed, and **Regenerate** builds a new list steered by it. If fewer titles turned up than your minimum, the preview says so.
 3. **Approve** — exactly the set you approved is pushed to the media server as a collection.
 
 ---

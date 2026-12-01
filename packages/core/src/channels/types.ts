@@ -26,12 +26,15 @@ export interface ChannelRecommendation {
   score: number
   /** True when the item is one of the channel's own seeds, not a generated pick. */
   isSeed?: boolean
+  /** True when a web search (Google grounding or fastCRW) named this title as like the seeds. */
+  fromWeb?: boolean
 }
 
 export interface ChannelUpdateOptions {
   /**
-   * When true, expand the generated list with in-library titles the Web Search role
-   * considers similar to the channel's seeds (no-op if the role is unconfigured).
+   * When true, search the web for titles like the channel's seeds and keep the ones the library
+   * holds — only if the channel's own `web_expand` switch is on and a source (Google grounding,
+   * fastCRW) is configured.
    */
   webExpand?: boolean
   /**

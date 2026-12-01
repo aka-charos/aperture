@@ -10,6 +10,11 @@ export interface Channel {
   example_series_ids?: string[]
   media_types?: MediaType[]
   include_seeds?: boolean
+  /** Absent on older responses; absent means on. */
+  web_expand?: boolean
+  /** null/absent = the default range, sent by the API in `ChannelOptions.listSize`. */
+  min_items?: number | null
+  max_items?: number | null
   is_pinned_row: boolean
   is_active: boolean
   playlist_id: string | null
@@ -61,6 +66,28 @@ export interface PreviewItem {
   genres: string[]
   reason?: string
   isSeed: boolean
+  /** A web search (Google or fastCRW) named this title as like the seeds. */
+  fromWeb?: boolean
+  /** Client only: made a seed from this preview, so the card offers an undo. */
+  promotedToSeed?: boolean
+}
+
+/**
+ * What the list endpoint decides for the dialog: which web sources a generate can use, and the
+ * list size defaults and ceiling (the bundle never holds core's constants).
+ */
+export interface ChannelOptions {
+  webSearch: { google: boolean; fastcrw: boolean }
+  listSize: { defaultMin: number; defaultMax: number; ceiling: number }
+}
+
+/** What /preview decided about the list it built, beside the items. */
+export interface PreviewMeta {
+  listSize: { min: number; max: number }
+  generated: number
+  fromWeb: number
+  belowMinimum: boolean
+  webSearch: 'off' | 'unavailable' | 'noSeeds' | 'searched'
 }
 
 export interface FormData {
@@ -72,6 +99,10 @@ export interface FormData {
   exampleSeries: MediaSummary[]
   mediaTypes: MediaType[]
   includeSeeds: boolean
+  webExpand: boolean
+  /** Text as typed; empty = the default. */
+  minItems: string
+  maxItems: string
 }
 
 export interface SnackbarState {
