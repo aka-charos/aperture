@@ -1292,9 +1292,14 @@ export function MediaHero({
             anything with a twist it gives it away. Only offered when it is
             actually longer — OMDb returns the short blurb when IMDb has no
             long one, and a "read more" that reveals nothing is worse than
-            no button. */}
+            no button.
+
+            No width cap: it runs to the hero's edge, the same right edge as
+            the columns below it, which a capped box left short. It stays a
+            plain block so its lines wrap around the floated poster and then
+            take the full width under it. */}
         {(media.overview || media.plot_full) && (
-          <Box sx={{ maxWidth: 600, [HERO_SIDE_BY_SIDE]: { maxWidth: 920 } }}>
+          <Box>
             <Typography variant="body1" color="text.secondary" sx={{ lineHeight: 1.7 }}>
               {showFullPlot && media.plot_full ? shownLong : shownShort}
             </Typography>
