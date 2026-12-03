@@ -24,6 +24,15 @@ import { titleRefFor } from '../next/trail'
 import { nextPath as nextPathFor } from '../next/reasons'
 import { isMovie, isSeries } from './types'
 import type { MediaType } from './types'
+import { roomyQuery, TITLE_PAGE_CONTAINER } from './titlePageLayout'
+
+/**
+ * The columns take their side padding at the same page width as the hero
+ * takes its own, by the page's width rather than the window's: the dock and the
+ * title dialog narrow the page without narrowing the window, and a window
+ * breakpoint here left the columns 24px in from the hero's edge.
+ */
+const COLUMNS_ROOMY = roomyQuery(TITLE_PAGE_CONTAINER)
 
 interface MediaDetailPageProps {
   mediaType: MediaType
@@ -160,7 +169,7 @@ export function MediaDetailPage({
   }
 
   return (
-    <Box>
+    <Box sx={{ containerType: 'inline-size', containerName: TITLE_PAGE_CONTAINER }}>
       {/* Backdrop */}
       <MediaBackdrop
         backdropUrl={media.backdrop_url}
@@ -233,7 +242,7 @@ export function MediaDetailPage({
       )}
 
       {/* Main Content */}
-      <Box sx={{ mt: 4, px: { xs: 0, sm: 3 } }}>
+      <Box sx={{ mt: 4, px: 0, [COLUMNS_ROOMY]: { px: 3 } }}>
         <Grid container spacing={3}>
           {/* Left Column - Info */}
           <Grid item xs={12} md={6}>

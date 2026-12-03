@@ -70,6 +70,7 @@ import {
 import { genreLabel } from '@/lib/genreLabel'
 import { decorativeButtonColor, decorativeColor } from '@/theme'
 import { heroTitleInCondensedFace } from '../heroTitle'
+import { roomyQuery } from '../titlePageLayout'
 
 // The "open in <server>" CTA is branded like the app it opens, not the instance's own
 // theme — these are the media servers' own colors, not admin-configurable.
@@ -95,10 +96,19 @@ const HERO_SIDE_BY_SIDE = '@container hero (min-width: 640px)'
 
 /**
  * The hero's own width at which it takes its side padding and the full-size
- * title: roughly the 600px window breakpoint (`sm`) it replaces, less the
- * page's own padding.
+ * title. The same width as the columns below take theirs (`roomyQuery`), so
+ * the two keep one edge.
  */
-const HERO_ROOMY = '@container hero (min-width: 560px)'
+const HERO_ROOMY = roomyQuery('hero')
+
+/**
+ * The widest the hero's content runs. Nothing on a desktop up to 1920px
+ * reaches it (the page there is about 1800px less its padding); past that, on
+ * a 2K or 4K window, it keeps the synopsis from running to lines of several
+ * hundred characters. One cap on the whole hero, never one per block, so
+ * every row in it ends at the same edge.
+ */
+const HERO_MAX_WIDTH = '112rem'
 
 /** A value on a fact line: bold, in the reading colour. */
 function plainFactValue(value: string): ReactNode {
@@ -625,6 +635,7 @@ export function MediaHero({
           // with a maxWidth must be made one or the other, or the poster eats
           // into it. `flow-root` here keeps the float inside the hero.
           display: 'flow-root',
+          maxWidth: HERO_MAX_WIDTH,
           mt: -18,
           // The page already pads a phone by 16px; a second 24px here left the
           // hero 40px in from each edge.
@@ -1265,9 +1276,9 @@ export function MediaHero({
             <Typography
               variant="caption"
               color="text.secondary"
-              // flow-root, not block: beside the floated poster a plain block
-              // keeps its 600px and only its lines shorten, to about 290px.
-              sx={{ display: 'flow-root', mb: 1.5, fontStyle: 'italic', maxWidth: 600 }}
+              // No width of its own: it ends at the hero's edge like every
+              // other row, and as a plain block it wraps around the poster.
+              sx={{ display: 'block', mb: 1.5, fontStyle: 'italic' }}
             >
               "{media.rt_consensus}"
             </Typography>
@@ -1276,7 +1287,7 @@ export function MediaHero({
           {/* Awards, on the line below the scores — one sentence, not a panel. */}
           {awardsLine && (
             <Box
-              sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2, maxWidth: 600 }}
+              sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}
             >
               <EmojiEventsIcon sx={{ color: decorativeColor('warning'), fontSize: 20, flexShrink: 0 }} />
               <Typography variant="body2" color="text.secondary">
@@ -1294,10 +1305,10 @@ export function MediaHero({
             long one, and a "read more" that reveals nothing is worse than
             no button.
 
-            No width cap: it runs to the hero's edge, the same right edge as
-            the columns below it, which a capped box left short. It stays a
-            plain block so its lines wrap around the floated poster and then
-            take the full width under it. */}
+            No width of its own: it runs to the hero's edge (HERO_MAX_WIDTH
+            bounds that on very wide windows), which a box capped at 920px
+            left short. It stays a plain block so its lines wrap around the
+            floated poster and then take the full width under it. */}
         {(media.overview || media.plot_full) && (
           <Box>
             <Typography variant="body1" color="text.secondary" sx={{ lineHeight: 1.7 }}>
