@@ -6,8 +6,11 @@ import {
   evidenceLabel,
   filmEvidenceKind,
   seriesEvidenceKind,
+  storedFilmEvidenceKind,
+  storedSeriesEvidenceKind,
   SERIES_NEARLY_ALL_SHARE,
 } from './evidenceKind.js'
+import { WATCHED_FILMS_HEADING, watchedFilmEntry } from '../movies/explanations.js'
 import { REWATCH_MIN_PLAYS } from '../../taste-profile/favoriteStanding.js'
 import { completionMultiplier } from '../../taste-profile/builder.js'
 import { stripComments } from '../../testing/sourceTree.js'
@@ -65,6 +68,30 @@ test('a value the rule never writes gets the plain label, which claims the least
   assert.equal(evidenceLabel('movie', 'constructor'), 'watched')
 })
 
+test('a stored row is re-read from the live fact, so an older rule never meets today\'s words', () => {
+  // A film stored `highly_rated` at two plays by the old rule is plain now.
+  assert.equal(storedFilmEvidenceKind('highly_rated', 2), 'watched')
+  assert.equal(storedFilmEvidenceKind('watched', REWATCH_MIN_PLAYS), 'highly_rated')
+  assert.equal(storedFilmEvidenceKind('highly_rated', '4'), 'highly_rated', 'a count pg hands over as text')
+  assert.equal(storedFilmEvidenceKind('highly_rated', null), 'watched', 'no played row now')
+  // A show stored `highly_rated` past five episode rows, watched a third.
+  assert.equal(storedSeriesEvidenceKind('highly_rated', 0.33), 'watched')
+  assert.equal(storedSeriesEvidenceKind('highly_rated', undefined), 'watched')
+  assert.equal(storedSeriesEvidenceKind('watched', 0.95), 'highly_rated')
+  // A stored favourite stands: settled standing is decided at storage over the whole history.
+  assert.equal(storedFilmEvidenceKind('favorite', 1), 'favorite')
+  assert.equal(storedSeriesEvidenceKind('favorite', 0.1), 'favorite')
+})
+
+test('the film list marks each favourite and calls nothing else one', () => {
+  assert.doesNotMatch(WATCHED_FILMS_HEADING, /settled|love or rewatch/i)
+  assert.equal(
+    watchedFilmEntry({ title: 'Heat', year: 1995, favorite: true }),
+    `"Heat" (1995) (${evidenceLabel('movie', 'favorite')})`
+  )
+  assert.equal(watchedFilmEntry({ title: 'Collateral', year: 2004, favorite: false }), '"Collateral" (2004)')
+})
+
 test('both storage paths and both writers go through this module', () => {
   const read = (path: string) => stripComments(readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8'))
   assert.match(read('../storage.ts'), /const evidenceType = filmEvidenceKind\(/)
@@ -77,5 +104,8 @@ test('both storage paths and both writers go through this module', () => {
     assert.match(source, new RegExp(`const typeLabel = evidenceLabel\\('${mediaType}', e\\.evidenceType\\)`))
     // No label decided inline beside it.
     assert.doesNotMatch(source, /evidenceType === 'highly_rated'/)
+    // The loader re-reads the kind; a stored verdict is never cast through.
+    assert.match(source, mediaType === 'movie' ? /storedFilmEvidenceKind\(/ : /storedSeriesEvidenceKind\(/)
+    assert.doesNotMatch(source, /evidence_type as EvidenceKind/)
   }
 })

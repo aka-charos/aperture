@@ -28,7 +28,8 @@ import {
   WATCHLIST_SHOWN,
 } from '../shared/explanationPrompt.js'
 import type { StoredAuthorMatch } from '../shared/authorAffinity.js'
-import { evidenceLabel, type EvidenceKind } from '../shared/evidenceKind.js'
+import { evidenceLabel, storedSeriesEvidenceKind, type EvidenceKind } from '../shared/evidenceKind.js'
+import { libraryEpisodeCountSql, REGULAR_EPISODE_SQL, seriesCompletionRate } from './libraryEpisodes.js'
 import { resolveAuthorTitles } from '../authorRecord.js'
 import {
   buildEvidenceRules,
@@ -194,6 +195,11 @@ async function fetchSeriesEvidenceForRecommendations(
   runId: string,
   seriesIds: string[]
 ): Promise<Map<string, EvidenceSeries[]>> {
+  // How much of each show the viewer has watched is read NOW, as the series
+  // history reads it (played regular episodes over the library's), not
+  // trusted from the stored kind: rows stored by an older run under an older
+  // rule reach the writer through the explanation refresh
+  // (storedSeriesEvidenceKind, evidenceKind.ts).
   const result = await query<{
     series_id: string
     similar_title: string
@@ -202,6 +208,8 @@ async function fetchSeriesEvidenceForRecommendations(
     similarity: number
     evidence_type: string
     judged_connection: number | null
+    regular_watched: number | string | null
+    library_episodes: number | null
   }>(
     `SELECT
        rc.series_id,
@@ -210,9 +218,16 @@ async function fetchSeriesEvidenceForRecommendations(
        s.overview as similar_overview,
        re.similarity,
        re.evidence_type,
-       re.judged_connection
+       re.judged_connection,
+       (SELECT COUNT(DISTINCT wh.episode_id)
+          FROM watch_history wh
+          JOIN episodes e ON e.id = wh.episode_id
+         WHERE wh.user_id = r.user_id AND e.series_id = re.similar_series_id
+           AND ${REGULAR_EPISODE_SQL} AND ${WATCH_HISTORY_PLAYED_SQL}) AS regular_watched,
+       ${libraryEpisodeCountSql('re.similar_series_id')} AS library_episodes
      FROM recommendation_evidence re
      JOIN recommendation_candidates rc ON rc.id = re.candidate_id
+     JOIN recommendation_runs r ON r.id = rc.run_id
      JOIN series s ON s.id = re.similar_series_id
      WHERE rc.run_id = $1 AND rc.series_id = ANY($2)
      ORDER BY rc.series_id, re.similarity DESC, re.similar_series_id`,
@@ -229,7 +244,10 @@ async function fetchSeriesEvidenceForRecommendations(
       title: row.similar_title,
       year: row.similar_year,
       similarity: row.similarity,
-      evidenceType: row.evidence_type as EvidenceKind,
+      evidenceType: storedSeriesEvidenceKind(
+        row.evidence_type,
+        seriesCompletionRate(row.regular_watched, row.library_episodes)
+      ),
       overview: row.similar_overview,
       judgedConnection: row.judged_connection,
     })
@@ -460,16 +478,31 @@ export async function generateSeriesExplanations(
 /** One pick ready to send: its rendered block and that block's fingerprint. */
 type PreparedSeries = PreparedPick<SeriesWithEvidence>
 
+/**
+ * The heading of the viewer's series list: ordered by episodes watched, so
+ * "most watched" is what it is. The explanation checker shows its judge the
+ * same heading and entries (explanationChecks.ts).
+ */
+export const MOST_WATCHED_SERIES_HEADING = 'Most watched series:'
+
+/** How many of the list the writer's prompt shows. */
+export const MOST_WATCHED_SERIES_SHOWN = 10
+
+/** One show of the list as the writer reads it. */
+export function watchedSeriesEntry(show: { title: string; year: number | null }): string {
+  return `"${show.title}" (${show.year || 'N/A'})`
+}
+
 function buildSeriesUserContext(tasteContext: UserSeriesTasteContext): string {
   const userContextLines = [
     `Top genres: ${tasteContext.topGenres.join(', ')}`,
     '',
-    `Most watched series:`,
+    MOST_WATCHED_SERIES_HEADING,
     ...tasteContext.favoriteSeries
-      .slice(0, 10)
+      .slice(0, MOST_WATCHED_SERIES_SHOWN)
       .map(
         (s) =>
-          `- "${s.title}" (${s.year || 'N/A'}) - ${s.genres.join(', ')}${s.network ? ` on ${s.network}` : ''}`
+          `- ${watchedSeriesEntry(s)} - ${s.genres.join(', ')}${s.network ? ` on ${s.network}` : ''}`
       ),
   ]
 

@@ -59,8 +59,12 @@ import {
   type PickOrigin,
   type ViewerContext,
 } from './explanationCheck.js'
-import { getUserTasteContext } from './movies/explanations.js'
-import { getUserSeriesTasteContext } from './series/explanations.js'
+import { getUserTasteContext, WATCHED_FILMS_HEADING, watchedFilmEntry } from './movies/explanations.js'
+import {
+  getUserSeriesTasteContext,
+  MOST_WATCHED_SERIES_HEADING,
+  watchedSeriesEntry,
+} from './series/explanations.js'
 import { NEWEST_RUNS_SQL, loadJudgedTitleFacts } from './judgeEvidence.js'
 import { authorTieTexts, describeStanding, type OwnStanding } from './shared/explanationPrompt.js'
 import { readAuthorMatch, type StoredAuthorMatch } from './shared/authorAffinity.js'
@@ -227,7 +231,8 @@ async function loadViewerContexts(items: CandidateExplanation[]): Promise<Map<st
         const taste = await getUserTasteContext(userId)
         out.set(key, {
           topGenres: taste.topGenres,
-          favourites: taste.favoriteMovies.map((m) => withYear(m.title, m.year)),
+          // The writer's own heading and entries, favourites marked as it saw them.
+          titles: { heading: WATCHED_FILMS_HEADING, entries: taste.watchedFilms.map(watchedFilmEntry) },
           watchlist: taste.watchlist.map((m) => withYear(m.title, m.year)),
           tasteProfile: taste.tasteSynopsis,
         })
@@ -235,7 +240,7 @@ async function loadViewerContexts(items: CandidateExplanation[]): Promise<Map<st
         const taste = await getUserSeriesTasteContext(userId)
         out.set(key, {
           topGenres: taste.topGenres,
-          favourites: taste.favoriteSeries.map((s) => withYear(s.title, s.year)),
+          titles: { heading: MOST_WATCHED_SERIES_HEADING, entries: taste.favoriteSeries.map(watchedSeriesEntry) },
           watchlist: taste.watchlist.map((s) => withYear(s.title, s.year)),
           tasteProfile: taste.tasteSynopsis,
         })

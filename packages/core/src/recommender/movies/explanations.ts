@@ -24,7 +24,7 @@ import {
   WATCHLIST_SHOWN,
 } from '../shared/explanationPrompt.js'
 import type { StoredAuthorMatch } from '../shared/authorAffinity.js'
-import { evidenceLabel, type EvidenceKind } from '../shared/evidenceKind.js'
+import { evidenceLabel, storedFilmEvidenceKind, type EvidenceKind } from '../shared/evidenceKind.js'
 import { resolveAuthorTitles } from '../authorRecord.js'
 import {
   buildEvidenceRules,
@@ -204,8 +204,12 @@ export interface ExplanationResult {
 
 export interface UserTasteContext {
   topGenres: string[]
-  /** Watched films, settled favourites first, then by plays (never bookmarks). */
-  favoriteMovies: { title: string; year: number | null; genres: string[] }[]
+  /**
+   * Watched films (never bookmarks): settled favourites first, then by plays.
+   * `favorite` marks a settled favourite, the only entry the writer may call
+   * one; the rest are simply among the most played.
+   */
+  watchedFilms: { title: string; year: number | null; genres: string[]; favorite: boolean }[]
   /** Favourited, never played (F-201). */
   watchlist: { title: string; year: number | null }[]
   tasteSynopsis: string | null
@@ -219,6 +223,9 @@ async function fetchEvidenceForRecommendations(
   runId: string,
   movieIds: string[]
 ): Promise<Map<string, EvidenceMovie[]>> {
+  // The play count is read NOW, not trusted from the stored kind: rows stored
+  // by an older run under an older rule reach the writer through the
+  // explanation refresh (storedFilmEvidenceKind, evidenceKind.ts).
   const result = await query<{
     movie_id: string
     similar_title: string
@@ -227,6 +234,7 @@ async function fetchEvidenceForRecommendations(
     similarity: number
     evidence_type: string
     judged_connection: number | null
+    play_count: number | null
   }>(
     `SELECT
        rc.movie_id,
@@ -235,10 +243,14 @@ async function fetchEvidenceForRecommendations(
        m.overview as similar_overview,
        re.similarity,
        re.evidence_type,
-       re.judged_connection
+       re.judged_connection,
+       wh.play_count
      FROM recommendation_evidence re
      JOIN recommendation_candidates rc ON rc.id = re.candidate_id
+     JOIN recommendation_runs r ON r.id = rc.run_id
      JOIN movies m ON m.id = re.similar_movie_id
+     LEFT JOIN watch_history wh
+       ON wh.user_id = r.user_id AND wh.movie_id = re.similar_movie_id AND ${WATCH_HISTORY_PLAYED_SQL}
      WHERE rc.run_id = $1 AND rc.movie_id = ANY($2)
      ORDER BY rc.movie_id, re.similarity DESC, re.similar_movie_id`,
     [runId, movieIds]
@@ -254,7 +266,7 @@ async function fetchEvidenceForRecommendations(
       title: row.similar_title,
       year: row.similar_year,
       similarity: row.similarity,
-      evidenceType: row.evidence_type as EvidenceKind,
+      evidenceType: storedFilmEvidenceKind(row.evidence_type, row.play_count),
       overview: row.similar_overview,
       judgedConnection: row.judged_connection,
     })
@@ -333,9 +345,11 @@ export async function getUserTasteContext(
     [shownIds]
   )
   const titleById = new Map(titleRows.rows.map((r) => [r.id, r]))
-  const favoriteRows = shownIds.flatMap((id) => {
-    const row = titleById.get(id)
-    return row ? [row] : []
+  // Each entry says whether IT is a favourite: a heading naming favourites
+  // let the writer call any film near the top one (evidenceKind.ts).
+  const watchedRows = shownFilms.flatMap((film) => {
+    const row = titleById.get(film.movieId)
+    return row ? [{ ...row, favorite: film.isFavorite }] : []
   })
 
   // Bookmarks: favourited, never played. Taste input, so the writer may know
@@ -358,10 +372,11 @@ export async function getUserTasteContext(
 
   return {
     topGenres: genreResult.rows.map((r) => r.genre),
-    favoriteMovies: favoriteRows.map((r) => ({
+    watchedFilms: watchedRows.map((r) => ({
       title: r.title,
       year: r.year,
       genres: r.genres || [],
+      favorite: r.favorite,
     })),
     watchlist: watchlistResult.rows.map((r) => ({ title: r.title, year: r.year })),
     tasteSynopsis: synopsisResult.rows[0]?.taste_synopsis || null,
@@ -505,16 +520,31 @@ export async function generateExplanations(
 /** One pick ready to send: its rendered block and that block's fingerprint. */
 type PreparedMovie = PreparedPick<MovieWithEvidence>
 
+/**
+ * The heading of the viewer's film list. Not "love or rewatch": past a
+ * viewer's few settled favourites the list runs on by play count, down to
+ * films played once. Favourites are marked per entry, so the writer can tell
+ * which ones it may call favourites. The explanation checker shows its judge
+ * the same heading and entries (explanationChecks.ts).
+ */
+export const WATCHED_FILMS_HEADING = 'Films they have watched, their favourites first and marked, then those they played most:'
+
+/** How many of the list the writer's prompt shows. */
+export const WATCHED_FILMS_SHOWN = 10
+
+/** One film of the list as the writer reads it: title, year, and the favourite mark when it is one. */
+export function watchedFilmEntry(film: { title: string; year: number | null; favorite: boolean }): string {
+  return `"${film.title}" (${film.year || 'N/A'})${film.favorite ? ` (${evidenceLabel('movie', 'favorite')})` : ''}`
+}
+
 function buildMovieUserContext(tasteContext: UserTasteContext): string {
   const userContextLines = [
     `Top genres: ${tasteContext.topGenres.join(', ')}`,
     '',
-    // Not "love or rewatch": past a viewer's few settled favourites the list
-    // runs on by play count, down to films played once (evidenceKind.ts).
-    `Films they have watched (settled favourites first, then the most played):`,
-    ...tasteContext.favoriteMovies
-      .slice(0, 10)
-      .map((m) => `- "${m.title}" (${m.year || 'N/A'}) - ${m.genres.join(', ')}`),
+    WATCHED_FILMS_HEADING,
+    ...tasteContext.watchedFilms
+      .slice(0, WATCHED_FILMS_SHOWN)
+      .map((m) => `- ${watchedFilmEntry(m)} - ${m.genres.join(', ')}`),
   ]
 
   const watchlistLine = formatWatchlistLine(tasteContext.watchlist, MOVIE_NOUNS)

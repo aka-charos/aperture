@@ -53,6 +53,32 @@ export function seriesEvidenceKind(
   return show?.completion != null && show.completion > SERIES_NEARLY_ALL_SHARE ? 'highly_rated' : 'watched'
 }
 
+/**
+ * The kind the writer is given for a STORED evidence row, re-read from the
+ * live fact rather than trusted.
+ *
+ * The stored kind is a verdict made under whatever rule stood when the run was
+ * written, and a run's evidence outlives a rule change: the explanation
+ * refresh and the Rewrite button read rows stored by older runs. Rendered with
+ * today's words, a show stored as `highly_rated` under the old "more than five
+ * episode rows" rule would read "watched nearly every episode", a stronger
+ * false claim than the one the rule change removed. So anything but a
+ * favourite is decided again here from the viewer's history now. A stored
+ * favourite stands: settled standing is decided over the whole history at
+ * storage time (favoriteStanding.ts), and its rule did not change.
+ */
+export function storedFilmEvidenceKind(stored: string, playCount: number | string | null | undefined): EvidenceKind {
+  if (stored === 'favorite') return 'favorite'
+  const plays = playCount == null ? 0 : Number(playCount)
+  return filmEvidenceKind({ isFavorite: false, playCount: Number.isFinite(plays) ? plays : 0 })
+}
+
+/** As storedFilmEvidenceKind, for a show; `completion` is seriesCompletionRate now. */
+export function storedSeriesEvidenceKind(stored: string, completion: number | undefined): EvidenceKind {
+  if (stored === 'favorite') return 'favorite'
+  return seriesEvidenceKind({ isFavorite: false, completion })
+}
+
 const LABELS: Record<'movie' | 'series', Record<EvidenceKind, string>> = {
   movie: {
     favorite: '⭐ a favorite of theirs',

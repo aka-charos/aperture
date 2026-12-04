@@ -14,7 +14,8 @@
  * checker sees the data the writer saw: the pick's synopsis, director or
  * creator, themes, analysis grounding and the reception label the prompt
  * printed (and a series' status), the watched titles, the heading over them,
- * the viewer's taste block (top genres, favourites, taste profile), and — for
+ * the viewer's taste block (top genres, their own titles as listed, favourites
+ * marked, taste profile), and — for
  * a reserved-slot pick — why it was picked, plus a taste-twin pick's shared
  * titles. The first version left out the viewer block and the twin titles, so
  * an explanation citing a favourite was flagged as an unsupported link: the
@@ -125,8 +126,14 @@ export interface ExplanationCheckInput {
 /** What the writer is told about the viewer. Mirrors both writers' taste context. */
 export interface ViewerContext {
   topGenres: string[]
-  /** The favourites the prompt lists, as "Title (year)". */
-  favourites: string[]
+  /**
+   * The viewer's own titles exactly as the writer's prompt lists them: its
+   * heading, and each entry as the writer read it, a favourite marked as one.
+   * Not "favourites": past a viewer's few favourites the film list runs on by
+   * play count and the series list is the most watched, so calling the whole
+   * list favourites let a false "your favourite X" pass.
+   */
+  titles: { heading: string; entries: string[] }
   /**
    * The watchlist line (bookmarks, never played), as "Title (year)". Absent on
    * a context built before the line existed (F-201).
@@ -135,8 +142,8 @@ export interface ViewerContext {
   tasteProfile: string | null
 }
 
-/** How many favourites the writers' prompts list. Both slice to ten. */
-export const VIEWER_FAVOURITES_SHOWN = 10
+/** How many of those titles the writers' prompts list. Both slice to ten. */
+export const VIEWER_TITLES_SHOWN = 10
 
 /**
  * The key a check and a label are stored under: the explanation's own text.
@@ -249,8 +256,8 @@ function describeViewer(viewer: ViewerContext | null | undefined): Record<string
   if (!viewer) return null
   const out: Record<string, unknown> = {}
   if (viewer.topGenres.length > 0) out.topGenres = viewer.topGenres
-  const favourites = viewer.favourites.filter(Boolean).slice(0, VIEWER_FAVOURITES_SHOWN)
-  if (favourites.length > 0) out.favourites = favourites
+  const entries = viewer.titles.entries.filter(Boolean).slice(0, VIEWER_TITLES_SHOWN)
+  if (entries.length > 0) out.ownTitles = { heading: viewer.titles.heading, titles: entries }
   const watchlist = (viewer.watchlist ?? []).filter(Boolean)
   if (watchlist.length > 0) out.onWatchlistNotSeenYet = watchlist
   const profile = viewer.tasteProfile?.trim()
@@ -343,7 +350,7 @@ export function buildExplanationCheckRequest(input: ExplanationCheckInput): Expl
   questions.unsupportedLink = {
     type: 'noul',
     instructions:
-      `Does the explanation claim a connection between the recommended ${noun} and a title the viewer watched — one of the watched titles, the viewer's favourites, the titles shared with a kindred viewer, or the titles listed as by the same director or creator — that the information in the state does not support? ` +
+      `Does the explanation claim a connection between the recommended ${noun} and a title the viewer watched — one of the watched titles, the viewer's own titles (ownTitles; only entries marked as one are favourites), the titles shared with a kindred viewer, or the titles listed as by the same director or creator — that the information in the state does not support? ` +
       'Naming a title from the state is fine; asserting something they share that the state does not show is not.',
     criteria: {
       true: 'It asserts a shared creator, story, subject, theme, tone or style that nothing in the state shows',

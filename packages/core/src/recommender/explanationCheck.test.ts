@@ -82,7 +82,12 @@ test('the viewer block and twin titles the writer saw are in the state, so citin
     input({
       viewer: {
         topGenres: ['Thriller'],
-        favourites: Array.from({ length: 14 }, (_, i) => `Film ${i + 1} (2001)`),
+        titles: {
+          heading: 'Films they have watched, their favourites first and marked, then those they played most:',
+          entries: Array.from({ length: 14 }, (_, i) =>
+            i === 0 ? `"Film 1" (2001) (⭐ a favorite of theirs)` : `"Film ${i + 1}" (2001)`
+          ),
+        },
         tasteProfile: '  Drawn to slow, patient crime stories.  ',
       },
       sharedWithKindredViewer: ['Heat (1995)', ''],
@@ -91,18 +96,27 @@ test('the viewer block and twin titles the writer saw are in the state, so citin
   )
   const viewer = request.state.viewer as Record<string, unknown>
   assert.deepEqual(viewer.topGenres, ['Thriller'])
-  // The writers list ten favourites, so the checker sees the same ten.
-  assert.equal((viewer.favourites as string[]).length, 10)
+  // The writers list ten, under their own heading, so the checker sees the
+  // same ten under it: never the whole list called favourites, which let a
+  // false "your favourite X" pass. Only the marked entry is one.
+  const own = viewer.ownTitles as { heading: string; titles: string[] }
+  assert.equal(own.titles.length, 10)
+  assert.match(own.heading, /favourites first and marked/)
+  assert.equal(own.titles.filter((t) => t.includes('a favorite of theirs')).length, 1)
+  assert.equal(viewer.favourites, undefined)
   assert.equal(viewer.tasteProfile, 'Drawn to slow, patient crime stories.')
   assert.deepEqual(request.state.sharedWithKindredViewer, ['Heat (1995)'])
-  assert.match(request.questions.unsupportedLink.instructions, /favourites/)
+  assert.match(request.questions.unsupportedLink.instructions, /ownTitles; only entries marked as one are favourites/)
   // The explanation is still the last thing in the state.
   assert.equal(Object.keys(request.state).at(-1), 'explanation')
 })
 
 test('an empty viewer block, no twin titles and no status leave the state as it was', () => {
   const request = buildExplanationCheckRequest(
-    input({ viewer: { topGenres: [], favourites: [], tasteProfile: null }, sharedWithKindredViewer: [] })
+    input({
+      viewer: { topGenres: [], titles: { heading: 'Most watched series:', entries: [] }, tasteProfile: null },
+      sharedWithKindredViewer: [],
+    })
   )
   assert.equal(request.state.viewer, undefined)
   assert.equal(request.state.sharedWithKindredViewer, undefined)
