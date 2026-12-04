@@ -13,6 +13,7 @@ import {
   checkDatabaseClientCompatibility,
   warmTrailsIndex,
 } from '@aperture/core'
+import { closeInterruptedChainRuns } from '@aperture/core/jobs'
 import { closePool } from './lib/db.js'
 import { initializeScheduler, stopScheduler } from './lib/scheduler.js'
 import { reportJobConfigDrift } from './routes/jobs/configDrift.js'
@@ -105,6 +106,14 @@ async function main() {
   // Neither call throws, so a stale row can never stop the server from starting.
   await closeInterruptedSeriesGapRuns()
   await closeInterruptedGapRuns()
+
+  // A job chain is moved along by this process, so a run a restart cut short
+  // can never finish: it reads as interrupted, and its next firing starts anew.
+  try {
+    await closeInterruptedChainRuns()
+  } catch (err) {
+    console.warn('⚠️ Could not close interrupted job chain runs:', err)
+  }
 
   // The evidence threshold is a raw cosine, so it only means anything relative
   // to the embedding model that produced it -- and swapping that model is a

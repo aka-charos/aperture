@@ -19,6 +19,7 @@ import {
   runMigrations,
   warmTrailsIndex,
 } from '@aperture/core'
+import { closeInterruptedChainRuns } from '@aperture/core/jobs'
 import { getDatabaseUrl, getEnv } from '../config/env.js'
 import { refreshQuietPollState } from '../config/logging.js'
 import { refreshLogMaskingState } from '../config/logMasking.js'
@@ -26,6 +27,7 @@ import { refreshProxyTrust } from '../config/proxyTrust.js'
 import { createChildLogger } from './logger.js'
 import { refreshAllSchedules } from './scheduler.js'
 import { activeJobs } from '../routes/jobs/state.js'
+import { liveChainRunIds } from '../routes/jobs/chains/live.js'
 
 const logger = createChildLogger('after-restore')
 
@@ -64,6 +66,15 @@ export async function afterDatabaseRestored(): Promise<void> {
     [
       'interrupted movie gap scans',
       () => closeGapRunsUnlessScanning('refresh-library-gaps', closeInterruptedGapRuns),
+    ],
+    // The backup's rows of chain runs that were running when it was taken. A
+    // chain this process is moving keeps going (its row is gone with the old
+    // data, so its writes update nothing until it ends).
+    [
+      'interrupted job chain runs',
+      async () => {
+        await closeInterruptedChainRuns(liveChainRunIds())
+      },
     ],
     ['job schedules', refreshAllSchedules],
     // Read once into memory by buildServer. Left alone, the trusted proxies in force

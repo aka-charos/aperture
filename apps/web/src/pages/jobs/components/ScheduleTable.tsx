@@ -36,7 +36,7 @@ import {
   formatJobDurationMsOrDash,
 } from '../constants'
 import type { Job, JobSchedule } from '../types'
-import { describeStoredSchedule } from '../scheduleText'
+import { describeStoredSchedule, nextRunText, nextRunTimestamp } from '../scheduleText'
 
 interface ScheduleTableProps {
   jobs: Job[]
@@ -44,38 +44,6 @@ interface ScheduleTableProps {
   onHistoryClick: (jobName: string) => void
   onRunJob: (jobName: string) => void
   onToggleEnabled: (jobName: string, enabled: boolean) => void
-}
-
-/**
- * When this schedule next fires, as the server decided it: in the scheduler's
- * own time zone (the container's TZ, not this browser's), with the minute
- * offset and the biweekly skip applied. Shared by the display column and the
- * sort key so the list cannot order itself by one answer while showing another.
- * Null when there is no next run, or the API did not say.
- */
-function nextRunTimestamp(schedule: JobSchedule | null | undefined): number | null {
-  if (!schedule?.isEnabled || schedule.type === 'manual' || !schedule.nextRunAt) return null
-  const at = Date.parse(schedule.nextRunAt)
-  return Number.isFinite(at) ? at : null
-}
-
-function getNextRunTime(schedule: JobSchedule | null, t: TFunction): string {
-  const next = nextRunTimestamp(schedule)
-  if (next == null) return t('admin.jobsPage.ui.dash')
-
-  // Format relative time
-  const diff = Math.max(0, next - Date.now())
-  const hours = Math.floor(diff / (1000 * 60 * 60))
-  const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))
-  
-  if (hours > 24) {
-    const days = Math.floor(hours / 24)
-    return t('admin.jobsPage.ui.nextInDaysHours', { days, hours: hours % 24 })
-  }
-  if (hours > 0) {
-    return t('admin.jobsPage.ui.nextInHoursMinutes', { hours, minutes })
-  }
-  return t('admin.jobsPage.ui.nextInMinutes', { minutes })
 }
 
 function formatLastRun(lastRun: Job['lastRun'], t: TFunction): string {
@@ -239,7 +207,7 @@ export function ScheduleTable({
                       <Stack direction="row" spacing={0.5} alignItems="center">
                         <AccessTimeIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
                         <Typography variant="caption" color="text.secondary">
-                          {getNextRunTime(job.schedule ?? null, t)}
+                          {nextRunText(job.schedule ?? null, t)}
                         </Typography>
                       </Stack>
                     </Stack>
@@ -391,7 +359,7 @@ export function ScheduleTable({
                       <AccessTimeIcon sx={{ fontSize: 14, color: 'text.secondary' }} />
                     )}
                     <Typography variant="body2" color="text.secondary">
-                      {getNextRunTime(job.schedule ?? null, t)}
+                      {nextRunText(job.schedule ?? null, t)}
                     </Typography>
                   </Stack>
                 </TableCell>

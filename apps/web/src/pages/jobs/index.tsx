@@ -9,6 +9,7 @@ import TrendingUpIcon from '@mui/icons-material/TrendingUp'
 import ScheduleIcon from '@mui/icons-material/Schedule'
 import WarningAmberIcon from '@mui/icons-material/WarningAmber'
 import RefreshIcon from '@mui/icons-material/Refresh'
+import LinkIcon from '@mui/icons-material/Link'
 import { useJobsData, useEnrichmentStatus, useDiscoveryPrerequisites } from './hooks'
 import {
   MOVIE_JOB_CATEGORIES,
@@ -19,6 +20,11 @@ import { JobCard, JobConfigDialog, JobHistoryDialog, CancelDialog, LoadingSkelet
 import { jobFromAnchor, jobTabIndex } from './registry'
 import type { JobCategory } from './types'
 import { PageHeading } from '@/components/PageHeading'
+import { ChainsTab } from './chains/ChainsTab'
+
+/** The Chains tab's index, and the hash that opens it (`#chains`). */
+const CHAINS_TAB = 4
+const CHAINS_HASH = '#chains'
 
 interface TabPanelProps {
   children?: React.ReactNode
@@ -184,6 +190,10 @@ export function JobsPage() {
    * twice still works if the reader has since changed tab or closed the logs.
    */
   useEffect(() => {
+    if (location.hash === CHAINS_HASH) {
+      setTabValue(CHAINS_TAB)
+      return
+    }
     const job = jobFromAnchor(location.hash)
     if (!job) return
     const tab = jobTabIndex(job)
@@ -404,6 +414,7 @@ export function JobsPage() {
           iconPosition="start"
           label={t('admin.jobsPage.tabSchedule')}
         />
+        <Tab icon={<LinkIcon />} iconPosition="start" label={t('admin.jobsPage.tabChains')} />
       </Tabs>
 
       {/* Movies Tab */}
@@ -480,6 +491,14 @@ export function JobsPage() {
           onToggleEnabled={(jobName, enabled) => {
             handleUpdateConfig(jobName, { isEnabled: enabled })
           }}
+        />
+      </TabPanel>
+
+      {/* Chains Tab */}
+      <TabPanel value={tabValue} index={CHAINS_TAB}>
+        <ChainsTab
+          jobs={jobs}
+          onSwitchOffJobSchedule={(jobName) => handleUpdateConfig(jobName, { isEnabled: false })}
         />
       </TabPanel>
 

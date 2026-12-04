@@ -5,6 +5,8 @@ import {
   parseMinute,
   scheduleTakesMinute,
   scheduleTimingPayload,
+  scheduleSavePayload,
+  scheduleFormMinuteInvalid,
 } from './scheduleForm'
 
 describe('scheduleTimingPayload', () => {
@@ -65,5 +67,41 @@ describe('formatTimeOfDay', () => {
   it('formats the picker and the preview the same way, ignoring the browser zone', () => {
     assert.equal(formatTimeOfDay('en-US', 5, 45), '5:45 AM')
     assert.equal(formatTimeOfDay('en-GB', 17, 5), '17:05')
+  })
+})
+
+describe('scheduleSavePayload', () => {
+  const base = { hour: 4, minuteText: '20', daysOfWeek: [5, 1], dayOfWeek: 3, intervalMinutes: 360 }
+
+  it('sends a weekly set sorted, with the scalar at its earliest day', () => {
+    assert.deepEqual(scheduleSavePayload({ ...base, type: 'weekly' }), {
+      scheduleType: 'weekly',
+      scheduleHour: 4,
+      scheduleMinute: 20,
+      scheduleDaysOfWeek: [1, 5],
+      scheduleDayOfWeek: 1,
+    })
+  })
+
+  it('sends biweekly its one day, and the other types none', () => {
+    assert.deepEqual(scheduleSavePayload({ ...base, type: 'biweekly' }).scheduleDaysOfWeek, [3])
+    for (const type of ['daily', 'interval', 'manual'] as const) {
+      const payload = scheduleSavePayload({ ...base, type })
+      assert.equal(payload.scheduleDaysOfWeek, null, type)
+      assert.equal(payload.scheduleDayOfWeek, null, type)
+    }
+  })
+
+  it('falls back to the given minute only when the typed one does not parse', () => {
+    assert.equal(scheduleSavePayload({ ...base, type: 'daily', minuteText: 'x' }, 45).scheduleMinute, 45)
+    assert.equal(scheduleSavePayload({ ...base, type: 'daily' }, 45).scheduleMinute, 20)
+  })
+
+  it('flags an unparsable minute only where the form shows one', () => {
+    const bad = { ...base, minuteText: '61' }
+    assert.equal(scheduleFormMinuteInvalid({ ...bad, type: 'daily' }, true), true)
+    assert.equal(scheduleFormMinuteInvalid({ ...bad, type: 'daily' }, false), false)
+    assert.equal(scheduleFormMinuteInvalid({ ...bad, type: 'manual' }, true), false)
+    assert.equal(scheduleFormMinuteInvalid({ ...bad, type: 'interval', intervalMinutes: 15 }, true), false)
   })
 })

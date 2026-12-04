@@ -72,3 +72,83 @@ export function formatTimeOfDay(language: string, hour: number, minute: number):
     timeZone: 'UTC',
   }).format(Date.UTC(2000, 0, 1, hour, minute))
 }
+
+/**
+ * The schedule form as it is edited: the minute as typed (a half-typed or
+ * cleared field must not read as :00), weekly's day set and biweekly's one day
+ * held apart so switching frequency back and forth loses neither. Shared by a
+ * job's schedule dialog and the chain editor (components/ScheduleFields.tsx).
+ */
+export interface ScheduleFormState {
+  type: ScheduleType
+  hour: number
+  minuteText: string
+  daysOfWeek: number[]
+  dayOfWeek: number
+  intervalMinutes: number
+}
+
+/** A stored schedule's values (scheduleText.ts scheduleTextValues) as the form opens on them. */
+export function scheduleFormState(values: {
+  type: ScheduleType
+  hour: number
+  minute: number
+  daysOfWeek: number[]
+  dayOfWeek: number
+  intervalMinutes: number
+}): ScheduleFormState {
+  return {
+    type: values.type,
+    hour: values.hour,
+    minuteText: String(values.minute),
+    daysOfWeek: values.daysOfWeek,
+    dayOfWeek: values.dayOfWeek,
+    intervalMinutes: values.intervalMinutes,
+  }
+}
+
+/** Whether the form shows a minute field, and so whether its text must parse. */
+export function scheduleFormShowsMinute(state: ScheduleFormState, enabled: boolean): boolean {
+  return enabled && scheduleTakesMinute(state.type, state.intervalMinutes)
+}
+
+/** The minute field holds something Save would have to refuse. */
+export function scheduleFormMinuteInvalid(state: ScheduleFormState, enabled: boolean): boolean {
+  return scheduleFormShowsMinute(state, enabled) && parseMinute(state.minuteText) === undefined
+}
+
+export interface ScheduleSavePayload extends SchedulePayloadTiming {
+  scheduleType: ScheduleType
+  scheduleDaysOfWeek: number[] | null
+  scheduleDayOfWeek: number | null
+}
+
+/**
+ * The schedule fields of a save. `fallbackMinute` stands in for a minute the
+ * form does not show (manual, a sub-hour interval), which the timing payload
+ * then drops anyway. Weekly sends its set sorted with the scalar at the
+ * earliest day, so an older API build still reads a sane schedule; biweekly
+ * its one day; the rest no day.
+ */
+export function scheduleSavePayload(state: ScheduleFormState, fallbackMinute = 0): ScheduleSavePayload {
+  const minute = parseMinute(state.minuteText) ?? fallbackMinute
+  const timing = scheduleTimingPayload({
+    type: state.type,
+    hour: state.hour,
+    minute,
+    intervalMinutes: state.intervalMinutes,
+  })
+  if (state.type === 'weekly') {
+    const sorted = [...state.daysOfWeek].sort((a, b) => a - b)
+    return { scheduleType: state.type, ...timing, scheduleDaysOfWeek: sorted, scheduleDayOfWeek: sorted[0] ?? 0 }
+  }
+  if (state.type === 'biweekly') {
+    return {
+      scheduleType: state.type,
+      ...timing,
+      scheduleDaysOfWeek: [state.dayOfWeek],
+      scheduleDayOfWeek: state.dayOfWeek,
+    }
+  }
+  return { scheduleType: state.type, ...timing, scheduleDaysOfWeek: null, scheduleDayOfWeek: null }
+}

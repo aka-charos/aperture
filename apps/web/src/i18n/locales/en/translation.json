@@ -591,8 +591,130 @@
       "tabSeries": "TV Series",
       "tabGlobal": "Global",
       "tabSchedule": "Schedule",
+      "tabChains": "Chains",
       "scheduleTitle": "Job Schedules",
       "scheduleSubtitle": "Configure when each job runs automatically. Disabled jobs will only run when manually triggered.",
+      "chains": {
+        "title": "Job chains",
+        "subtitle": "Jobs that run one after another: each step starts when the one before it ends. A chain runs on its own schedule, or when you press Run now.",
+        "newChain": "New chain",
+        "blankChain": "Empty chain",
+        "templateSteps_one": "{{count}} step",
+        "templateSteps_other": "{{count}} steps",
+        "useTemplate": "Use this chain",
+        "emptyTitle": "No chains yet",
+        "emptyBody": "Start from one of these, or build your own with New chain. A chain opens in the editor first, set to run only when you start it, so nothing runs until you choose when.",
+        "templates": {
+          "movieLibrary": {
+            "name": "Movie library refresh",
+            "description": "Picks up new films, fills in their details and ratings, writes their embeddings, then translates their synopses."
+          },
+          "seriesLibrary": {
+            "name": "TV library refresh",
+            "description": "Picks up new shows and episodes, fills in their details and ratings, writes their embeddings, then translates their synopses."
+          },
+          "recommendations": {
+            "name": "Recommendations",
+            "description": "Reads what everyone watched, refreshes ratings, makes new movie and TV recommendations, then updates the Emby home rows."
+          },
+          "topPicks": {
+            "name": "Top Picks and home rows",
+            "description": "Builds the Top Picks lists, then puts them on the Emby home screen."
+          },
+          "discovery": {
+            "name": "Discovery",
+            "description": "Checks Seerr for what became of earlier requests, then looks for new suggestions without the ones already dealt with."
+          },
+          "titleAnalysis": {
+            "name": "Title analysis",
+            "description": "Writes analyses for the next titles, links the films and people they name, then translates them."
+          }
+        },
+        "manualOnly": "Runs only when you start it",
+        "scheduleOff": "Schedule switched off",
+        "nextRun": "next run {{when}}",
+        "statusStarting": "Starting…",
+        "statusRunning": "Running step {{step}} of {{count}}",
+        "statusNever": "Not run yet",
+        "statusCompleted": "Last run {{when}}: completed",
+        "statusCompletedWithFailures_one": "Last run {{when}}: completed, but {{count}} step failed and the chain carried on",
+        "statusCompletedWithFailures_other": "Last run {{when}}: completed, but {{count}} steps failed and the chain carried on",
+        "statusFailed": "Last run {{when}}: stopped because {{job}} failed",
+        "statusCancelled": "Last run {{when}}: stopped",
+        "statusInterrupted": "Last run {{when}}: cut short by a restart",
+        "stepCarriesOn": "If it fails, the chain carries on",
+        "stepWaiting": "Waiting for a run of this job that started earlier to finish. Then it runs again.",
+        "stepQueued": "Waiting its turn behind another job that reads the media server",
+        "stepJoined": "A run of this job that was already going stood in for this step",
+        "stepSkipped": "Skipped: the chain stopped before reaching it",
+        "stepOpenJob": "Click to open the job",
+        "scheduleSwitch": "Run on its schedule",
+        "runNow": "Run now",
+        "stop": "Stop",
+        "edit": "Edit",
+        "history": "History",
+        "delete": "Delete",
+        "deleteRunning": "Stop the chain before deleting it",
+        "deleteTitle": "Delete {{name}}?",
+        "deleteBody": "The chain and its run history are deleted. Its jobs aren’t touched and keep their own schedules.",
+        "advice": "{{job}} comes before {{after}}, whose output it reads. It usually goes after.",
+        "listSeparator": ", ",
+        "historyTitle": "{{name}}: runs",
+        "historyEmpty": "This chain hasn’t run yet.",
+        "runStatus": {
+          "running": "Running",
+          "completed": "Completed",
+          "failed": "Failed",
+          "cancelled": "Stopped",
+          "interrupted": "Interrupted"
+        },
+        "stepStatus": {
+          "pending": "Not started",
+          "waiting": "Waiting",
+          "running": "Running",
+          "completed": "Done",
+          "failed": "Failed",
+          "cancelled": "Stopped",
+          "skipped": "Skipped"
+        },
+        "trigger": {
+          "scheduled": "On schedule",
+          "manual": "Run now"
+        },
+        "problems": {
+          "nameRequired": "Give the chain a name.",
+          "nameTooLong": "A chain name is at most {{nameMax}} characters.",
+          "noSteps": "Add at least one step.",
+          "tooManySteps": "A chain holds at most {{max}} steps.",
+          "unknownJob": "{{job}} isn’t a job this version has. Remove it from the chain.",
+          "duplicateStep": "{{job}} is in the chain twice.",
+          "manualOnlyScheduled": "{{job}} only runs when someone starts it, so a chain that holds it can only run when you start it."
+        },
+        "editor": {
+          "titleNew": "New chain",
+          "titleEdit": "Edit chain",
+          "name": "Name",
+          "steps": "Steps",
+          "stepsHint": "In the order they run. Each step starts when the one before it ends. Drag to reorder.",
+          "noSteps": "No steps yet. Add the first job below.",
+          "addStep": "Add a step",
+          "atLimit": "A chain holds at most {{max}} steps.",
+          "otherJobs": "Other jobs",
+          "manualOnlyJob": "Only when started: allowed in a chain that runs only when you start it",
+          "dragStep": "Move {{name}}",
+          "removeStep": "Remove {{name}}",
+          "onFailureLabel": "If {{name}} fails",
+          "onFailureStop": "If it fails: stop",
+          "onFailureContinue": "If it fails: carry on",
+          "ownSchedule": "Also runs on its own: {{schedule}}.",
+          "switchOffOwnSchedule": "Switch that off",
+          "when": "When it runs",
+          "whenHint": "The same choices as a job’s schedule. A scheduled chain’s steps count as scheduled runs.",
+          "manualOption": "Only when I run it",
+          "scheduleSwitchedOff": "This chain’s schedule is switched off on its card, so it won’t run on its own until you switch it back on.",
+          "saveFailed": "The chain couldn’t be saved."
+        }
+      },
       "enrichmentTitle": "Metadata Enrichment Interrupted",
       "enrichmentBody1": "A previous enrichment run was interrupted (possibly due to a container restart).",
       "enrichmentRemaining": "{{movies}} movies and {{series}} series still need enrichment.",

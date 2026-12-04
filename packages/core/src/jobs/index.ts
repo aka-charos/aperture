@@ -39,3 +39,30 @@ export {
 } from './jobConfig.js'
 
 export { nextScheduledRun, schedulerTimeZone, DEFAULT_SCHEDULER_TIME_ZONE } from './nextRun.js'
+
+export {
+  listJobChains,
+  getJobChain,
+  createJobChain,
+  updateJobChain,
+  deleteJobChain,
+  insertChainRun,
+  saveChainRun,
+  listChainRuns,
+  getLatestChainRuns,
+  getLastCompletedChainRunStarts,
+  closeInterruptedChainRuns,
+  chainScheduleConfig,
+  readChainSteps,
+  CHAIN_RUNS_KEPT,
+  type JobChain,
+  type JobChainInput,
+  type JobChainStep,
+  type JobChainSchedule,
+  type JobChainRun,
+  type JobChainRunStep,
+  type ChainFailurePolicy,
+  type ChainTrigger,
+  type ChainStepStatus,
+  type ChainRunStatus,
+} from './chains.js'

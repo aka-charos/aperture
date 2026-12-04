@@ -4,13 +4,13 @@ Background jobs power everything periodic in Aperture — syncing, embeddings, r
 
 ## Where It Lives
 
-Admin console → **Operations** → **Jobs** (`/admin/ops/jobs`). Tabs: **Movies / TV Series / Global** job cards (34 jobs), plus a **Schedule** tab listing every job, including the six that have no card (`sync-users`, `refresh-assistant-suggestions`, `backup-database`, `cleanup-auth-state`, `refresh-library-gaps`, `refresh-series-gaps`), with enable toggles.
+Admin console → **Operations** → **Jobs** (`/admin/ops/jobs`). Tabs: **Movies / TV Series / Global** job cards (34 jobs), plus a **Schedule** tab listing every job, including the six that have no card (`sync-users`, `refresh-assistant-suggestions`, `backup-database`, `cleanup-auth-state`, `refresh-library-gaps`, `refresh-series-gaps`), with enable toggles, and a **Chains** tab for jobs that run one after another ([Job chains](job-chains.md)).
 
 A **Running Jobs** widget in the app bar shows what's active from anywhere; each row in it opens that job's card with its log. The admin search (⌘⇧K / Ctrl+Shift+K) finds every job by name.
 
 ## How Execution Works
 
-- **One slot per job** — starting a job that's already running is rejected ("Job is already running"). A cancelled job keeps its slot until it has actually stopped, and the refusal says so. *Different* jobs run concurrently; there is no queue and no sequencing
+- **One slot per job** — starting a job that's already running is rejected ("Job is already running"). A cancelled job keeps its slot until it has actually stopped, and the refusal says so. *Different* jobs run concurrently. To run jobs in order, each starting when the one before it ends, put them in a [chain](job-chains.md)
 - **Cancel is cooperative** — "Stop Job" asks for confirmation, then the job checks the cancel flag between units of work (important for paid-model jobs: a cancelled explanation job keeps what it already paid for)
 - **No auto-retry, no priority system** — a failed job waits for its next schedule or a manual run
 - **Per-job history** — the history dialog shows past runs with their logs; job cards also offer an inline "Show Logs (n)" toggle
@@ -31,4 +31,4 @@ Jobs are **running** or **idle**. Past runs are completed, failed, or cancelled.
 
 ---
 
-**Related:** [Job scheduling](job-scheduling.md) · [Global jobs](global-jobs.md) · [Movie jobs](movie-jobs.md)
+**Related:** [Job scheduling](job-scheduling.md) · [Job chains](job-chains.md) · [Global jobs](global-jobs.md) · [Movie jobs](movie-jobs.md)

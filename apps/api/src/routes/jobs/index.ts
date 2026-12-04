@@ -10,7 +10,7 @@ import { randomUUID } from 'crypto'
 import {
   createChildLogger,
 } from '@aperture/core'
-import { setJobExecutor } from '../../lib/scheduler.js'
+import { setChainExecutor, setJobExecutor } from '../../lib/scheduler.js'
 import { jobDefinitions } from './definitions.js'
 import { claimJob, releaseJob } from './state.js'
 import { runJob } from './executor.js'
@@ -25,6 +25,8 @@ import {
   registerPurgeHandlers,
 } from './handlers/index.js'
 import { jobComponentSchemas } from './schemas.js'
+import { registerChainHandlers } from './chains/handlers.js'
+import { startChain } from './chains/runner.js'
 
 const logger = createChildLogger('jobs-api')
 
@@ -61,6 +63,17 @@ const jobsRoutes: FastifyPluginAsync = async (fastify) => {
     }
   })
 
+  // A chain's schedule fires here: its steps run as scheduled runs, and the
+  // task waits for the whole chain so the scheduler's log says when it ended.
+  setChainExecutor(async (chainId: string) => {
+    const started = await startChain(chainId, 'scheduled')
+    if (!started.ok) {
+      logger.info({ chainId, error: started.error }, 'Job chain not started by its schedule')
+      return
+    }
+    await started.done
+  })
+
   // Register all handler groups
   await registerListHandlers(fastify)
   await registerRunHandlers(fastify)
@@ -70,6 +83,7 @@ const jobsRoutes: FastifyPluginAsync = async (fastify) => {
   await registerSchedulerHandlers(fastify)
   await registerEnrichmentHandlers(fastify)
   await registerPurgeHandlers(fastify)
+  await registerChainHandlers(fastify)
 }
 
 export default jobsRoutes

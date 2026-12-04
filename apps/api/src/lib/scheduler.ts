@@ -15,6 +15,14 @@ import {
   schedulerTimeZone,
   type JobConfig,
 } from '@aperture/core'
+import {
+  chainScheduleConfig,
+  getJobChain,
+  getLastCompletedChainRunStarts,
+  isBiweeklyRunDue,
+  listJobChains,
+  type JobChain,
+} from '@aperture/core/jobs'
 
 const logger = createChildLogger('scheduler')
 
@@ -27,6 +35,8 @@ interface ScheduledJob {
   config: JobConfig
 }
 const scheduledTasks: Map<string, ScheduledJob> = new Map()
+/** Job chains' tasks, by chain id: a separate map so a chain id never meets a job name. */
+const scheduledChains: Map<string, ScheduledJob> = new Map()
 
 /** Whether initializeScheduler has registered the tasks (false at boot until it has). */
 let schedulerReady = false
@@ -48,6 +58,13 @@ let jobExecutor: ((jobName: string) => Promise<void>) | null = null
  */
 export function setJobExecutor(executor: (jobName: string) => Promise<void>): void {
   jobExecutor = executor
+}
+
+// Starts a chain from its schedule; set by the jobs routes (routes/jobs/chains/runner.ts).
+let chainExecutor: ((chainId: string) => Promise<void>) | null = null
+
+export function setChainExecutor(executor: (chainId: string) => Promise<void>): void {
+  chainExecutor = executor
 }
 
 /**
@@ -119,6 +136,97 @@ function scheduleJob(config: JobConfig): void {
   logger.info({ job: config.jobName, cron: cronExpression, schedule: humanSchedule }, `📅 Job scheduled: ${config.jobName} (${humanSchedule})`)
 }
 
+function stopChainTask(chainId: string): void {
+  const existing = scheduledChains.get(chainId)
+  if (existing) {
+    existing.task.stop()
+    scheduledChains.delete(chainId)
+  }
+}
+
+/**
+ * Schedule a job chain from its stored schedule, with the job scheduler's own
+ * functions (scheduleToCron, the biweekly rule), so a chain at 03:00 fires
+ * exactly as a job at 03:00 would.
+ */
+function scheduleChain(chain: JobChain): void {
+  stopChainTask(chain.id)
+  const config = chainScheduleConfig(chain)
+  const cronExpression = scheduleToCron(config)
+  if (!cronExpression) return
+  if (!cron.validate(cronExpression)) {
+    logger.error({ chainId: chain.id, cron: cronExpression }, 'Invalid cron expression for job chain')
+    return
+  }
+  const humanSchedule = formatSchedule(config)
+
+  const task = cron.schedule(
+    cronExpression,
+    async () => {
+      if (config.scheduleType === 'biweekly') {
+        let lastRunAt: Date | null = null
+        try {
+          lastRunAt = (await getLastCompletedChainRunStarts([chain.id])).get(chain.id) ?? null
+        } catch (err) {
+          // Fail open, as a job's biweekly check does.
+          logger.warn({ err, chainId: chain.id }, 'Could not read chain history for biweekly check, running anyway')
+        }
+        if (!isBiweeklyRunDue(lastRunAt)) {
+          logger.info({ chainId: chain.id, lastRunAt }, `⏭️ Skipping chain ${chain.name}: already ran this fortnight`)
+          return
+        }
+      }
+      if (!chainExecutor) {
+        logger.error({ chainId: chain.id }, 'Chain executor not set - cannot run scheduled chain')
+        return
+      }
+      logger.info({ chainId: chain.id, schedule: humanSchedule }, `⏰ Scheduled chain starting: ${chain.name}`)
+      try {
+        await chainExecutor(chain.id)
+      } catch (err) {
+        logger.error({ err, chainId: chain.id }, `❌ Scheduled chain failed: ${chain.name}`)
+      }
+    },
+    { timezone: schedulerTimeZone(), scheduled: true }
+  )
+
+  scheduledChains.set(chain.id, { task, cronExpression, schedule: humanSchedule, config })
+  logger.info(
+    { chainId: chain.id, cron: cronExpression, schedule: humanSchedule },
+    `📅 Chain scheduled: ${chain.name} (${humanSchedule})`
+  )
+}
+
+/** The schedule node-cron is running for a chain, or null (manual, off, gone, not applied). */
+export function getRegisteredChainSchedule(chainId: string): JobConfig | null {
+  return scheduledChains.get(chainId)?.config ?? null
+}
+
+/** Re-read one chain and (re)schedule it; a deleted chain loses its task. Throws on a database failure. */
+export async function refreshChainSchedule(chainId: string): Promise<void> {
+  const chain = await getJobChain(chainId)
+  if (!chain) {
+    stopChainTask(chainId)
+    return
+  }
+  scheduleChain(chain)
+}
+
+/**
+ * Every chain's task. A failure here (the table missing on a database whose
+ * migrations have not run) is logged and costs the chains only: the jobs'
+ * own schedules are already registered.
+ */
+async function initializeChainSchedules(): Promise<void> {
+  try {
+    const chains = await listJobChains()
+    for (const chain of chains) scheduleChain(chain)
+    logger.info({ chains: chains.length, scheduled: scheduledChains.size }, '📅 Job chains scheduled')
+  } catch (err) {
+    logger.error({ err }, 'Could not load job chains; their schedules are not running')
+  }
+}
+
 /**
  * The schedule node-cron is actually running for a job, or null when it runs
  * none (manual, switched off, an invalid expression, or a refresh that failed).
@@ -155,6 +263,8 @@ export async function initializeScheduler(): Promise<void> {
       scheduleJob(config)
       scheduled++
     }
+
+    await initializeChainSchedules()
 
     schedulerReady = true
     logger.info(
@@ -199,6 +309,7 @@ export async function refreshAllSchedules(): Promise<void> {
     job.task.stop()
     scheduledTasks.delete(jobName)
   }
+  for (const chainId of [...scheduledChains.keys()]) stopChainTask(chainId)
 
   // Re-initialize
   await initializeScheduler()
@@ -216,6 +327,7 @@ export function stopScheduler(): void {
   }
   
   scheduledTasks.clear()
+  for (const chainId of [...scheduledChains.keys()]) stopChainTask(chainId)
   schedulerReady = false
   logger.info('✅ Scheduler stopped')
 }

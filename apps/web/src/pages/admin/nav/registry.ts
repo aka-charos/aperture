@@ -849,8 +849,8 @@ export const ADMIN_ENTRIES: readonly AdminEntry[] = [
     segment: 'jobs',
     titleKey: 'adminNav.jobs.title',
     blurbKey: 'adminNav.jobs.blurb',
-    docs: ['jobs-overview', 'job-scheduling', 'global-jobs', 'movie-jobs', 'series-jobs'],
-    aliases: ['jobs', 'schedule', 'cron', 'sync', 'run', 'enrichment', 'background'],
+    docs: ['jobs-overview', 'job-scheduling', 'job-chains', 'global-jobs', 'movie-jobs', 'series-jobs'],
+    aliases: ['jobs', 'schedule', 'cron', 'sync', 'run', 'enrichment', 'background', 'chain', 'chains', 'sequence', 'pipeline'],
     ownsHeading: true,
   },
   {

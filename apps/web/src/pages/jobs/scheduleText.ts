@@ -131,3 +131,36 @@ export function describeStoredSchedule(
   if (!schedule) return null
   return describeSchedule(scheduleTextValues(schedule), t, language, options)
 }
+
+/**
+ * When this schedule next fires, as the server decided it: in the scheduler's
+ * own time zone (the container's TZ, not this browser's), with the minute
+ * offset and the biweekly skip applied. Shared by the display column and the
+ * sort key so the list cannot order itself by one answer while showing another.
+ * Null when there is no next run, or the API did not say. Read by the
+ * Schedule tab and the chain cards.
+ */
+export function nextRunTimestamp(schedule: JobSchedule | null | undefined): number | null {
+  if (!schedule?.isEnabled || schedule.type === 'manual' || !schedule.nextRunAt) return null
+  const at = Date.parse(schedule.nextRunAt)
+  return Number.isFinite(at) ? at : null
+}
+
+export function nextRunText(schedule: JobSchedule | null | undefined, t: TFunction): string {
+  const next = nextRunTimestamp(schedule)
+  if (next == null) return t('admin.jobsPage.ui.dash')
+
+  // Format relative time
+  const diff = Math.max(0, next - Date.now())
+  const hours = Math.floor(diff / (1000 * 60 * 60))
+  const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))
+  
+  if (hours > 24) {
+    const days = Math.floor(hours / 24)
+    return t('admin.jobsPage.ui.nextInDaysHours', { days, hours: hours % 24 })
+  }
+  if (hours > 0) {
+    return t('admin.jobsPage.ui.nextInHoursMinutes', { hours, minutes })
+  }
+  return t('admin.jobsPage.ui.nextInMinutes', { minutes })
+}

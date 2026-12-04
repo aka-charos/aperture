@@ -16,6 +16,7 @@ import { refreshJobSchedule } from '../../../lib/scheduler.js'
 import { jobSchemas } from '../schemas.js'
 import { jobDefinitions } from '../definitions.js'
 import { runLimitError } from '../runLimit.js'
+import { scheduleInputError } from '../scheduleInput.js'
 
 /**
  * Is this a job at all?
@@ -98,69 +99,10 @@ export async function registerConfigHandlers(fastify: FastifyInstance) {
         return reply.status(404).send({ error: 'Job not found' })
       }
 
-      // Validate schedule type
-      if (
-        updates.scheduleType &&
-        !['daily', 'weekly', 'biweekly', 'interval', 'manual'].includes(updates.scheduleType)
-      ) {
-        return reply.status(400).send({
-          error: 'Invalid schedule type. Must be: daily, weekly, biweekly, interval, or manual',
-        })
-      }
-
-      // Validate hour (0-23)
-      if (updates.scheduleHour !== undefined && updates.scheduleHour !== null) {
-        if (updates.scheduleHour < 0 || updates.scheduleHour > 23) {
-          return reply.status(400).send({ error: 'Hour must be between 0 and 23' })
-        }
-      }
-
-      // Validate minute (0-59)
-      if (updates.scheduleMinute !== undefined && updates.scheduleMinute !== null) {
-        if (updates.scheduleMinute < 0 || updates.scheduleMinute > 59) {
-          return reply.status(400).send({ error: 'Minute must be between 0 and 59' })
-        }
-      }
-
-      // Validate day of week (0-6)
-      if (updates.scheduleDayOfWeek !== undefined && updates.scheduleDayOfWeek !== null) {
-        if (updates.scheduleDayOfWeek < 0 || updates.scheduleDayOfWeek > 6) {
-          return reply
-            .status(400)
-            .send({ error: 'Day of week must be between 0 (Sunday) and 6 (Saturday)' })
-        }
-      }
-
-      // Validate the day set. Rejected rather than silently filtered: a client
-      // sending 7 has a bug, and quietly scheduling on the remaining days would
-      // hide it behind a job that runs on the wrong days.
-      if (updates.scheduleDaysOfWeek !== undefined && updates.scheduleDaysOfWeek !== null) {
-        const days = updates.scheduleDaysOfWeek
-        if (!Array.isArray(days) || days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
-          return reply
-            .status(400)
-            .send({ error: 'Days of week must be integers between 0 (Sunday) and 6 (Saturday)' })
-        }
-        if (updates.scheduleType === 'weekly' && days.length === 0) {
-          return reply
-            .status(400)
-            .send({ error: 'Weekly schedules need at least one day of the week' })
-        }
-      }
-
-      // Validate interval hours
-      if (updates.scheduleIntervalHours !== undefined && updates.scheduleIntervalHours !== null) {
-        if (![1, 2, 3, 4, 6, 8, 12].includes(updates.scheduleIntervalHours)) {
-          return reply
-            .status(400)
-            .send({ error: 'Interval hours must be one of: 1, 2, 3, 4, 6, 8, 12' })
-        }
-      }
-
-      if (updates.scheduleIntervalMinutes !== undefined && updates.scheduleIntervalMinutes !== null) {
-        if (![15, 30].includes(updates.scheduleIntervalMinutes)) {
-          return reply.status(400).send({ error: 'Interval minutes must be 15 or 30' })
-        }
+      // One check for a job's schedule and a chain's (scheduleInput.ts).
+      const scheduleProblem = scheduleInputError(updates)
+      if (scheduleProblem) {
+        return reply.status(400).send({ error: scheduleProblem })
       }
 
       // The per-run cap is only accepted for a job that declares one, and only
@@ -169,23 +111,6 @@ export async function registerConfigHandlers(fastify: FastifyInstance) {
         const problem = runLimitError(definition.runLimit, updates.maxItemsPerRun)
         if (problem) {
           return reply.status(400).send({ error: problem })
-        }
-      }
-
-      if (updates.scheduleType === 'interval') {
-        const hasHours =
-          updates.scheduleIntervalHours !== undefined && updates.scheduleIntervalHours !== null
-        const hasMinutes =
-          updates.scheduleIntervalMinutes !== undefined && updates.scheduleIntervalMinutes !== null
-        if (!hasHours && !hasMinutes) {
-          return reply.status(400).send({
-            error: 'Interval schedules require scheduleIntervalHours or scheduleIntervalMinutes',
-          })
-        }
-        if (hasHours && hasMinutes) {
-          return reply.status(400).send({
-            error: 'Use either scheduleIntervalHours or scheduleIntervalMinutes, not both',
-          })
         }
       }
 
