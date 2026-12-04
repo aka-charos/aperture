@@ -212,24 +212,52 @@ export async function* streamWatcherIdentity(
     )
   }
 
-  await storeIdentity(userId, column, fullText, version)
-  logger.info({ userId, mediaType, chars: fullText.length, version }, 'Watcher identity stored')
+  const stored = await storeIdentity(userId, column, fullText, version)
+  logger.info(
+    { userId, mediaType, chars: fullText.length, version, unchanged: !stored },
+    stored ? 'Watcher identity stored' : 'Watcher identity unchanged; nothing written'
+  )
   return version == null ? 'fallback' : 'written'
 }
 
+/**
+ * The upsert behind every stored identity, skipping a write that would change
+ * nothing.
+ *
+ * The guard is what keeps a failing provider from defeating the activity gate.
+ * A fallback is stored with no version so the next refresh retries, and the
+ * refresh runs inside every recommendation run, after the run row exists. Each
+ * retry that failed again rewrote the same fallback, the row's BEFORE UPDATE
+ * trigger restamped user_preferences.updated_at, and the gate's preferences
+ * signal (shared by both media types) regenerated the viewer's next movie AND
+ * series run, which retried and failed again (F-156). The fallback is built
+ * from the evidence alone, so an unchanged history gives the same text and the
+ * guard makes the repeat a no-op. A WHERE on DO UPDATE is the only thing that
+ * stops the trigger; writing the old stamp back would not.
+ *
+ * The cost of the guard: a rewrite that comes back word for word leaves
+ * `_updated_at` where it was, so that refresh is asked again next run.
+ */
+export function identityUpsertSql(column: 'taste_synopsis' | 'series_taste_synopsis'): string {
+  return `INSERT INTO user_preferences (user_id, ${column}, ${column}_updated_at, ${column}_version)
+     VALUES ($1, $2, NOW(), $3)
+     ON CONFLICT (user_id) DO UPDATE
+       SET ${column} = EXCLUDED.${column},
+           ${column}_updated_at = EXCLUDED.${column}_updated_at,
+           ${column}_version = EXCLUDED.${column}_version
+       WHERE (user_preferences.${column}, user_preferences.${column}_version)
+             IS DISTINCT FROM (EXCLUDED.${column}, EXCLUDED.${column}_version)`
+}
+
+/** Whether a row was written (false: the stored identity already said this). */
 async function storeIdentity(
   userId: string,
   column: 'taste_synopsis' | 'series_taste_synopsis',
   text: string,
   version: number | null
-): Promise<void> {
-  await query(
-    `INSERT INTO user_preferences (user_id, ${column}, ${column}_updated_at, ${column}_version)
-     VALUES ($1, $2, NOW(), $3)
-     ON CONFLICT (user_id) DO UPDATE
-       SET ${column} = $2, ${column}_updated_at = NOW(), ${column}_version = $3`,
-    [userId, text, version]
-  )
+): Promise<boolean> {
+  const result = await query(identityUpsertSql(column), [userId, text, version])
+  return (result.rowCount ?? 0) > 0
 }
 
 function joinList(items: string[]): string {
