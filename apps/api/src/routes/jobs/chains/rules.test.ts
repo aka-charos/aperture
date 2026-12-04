@@ -9,6 +9,8 @@ import {
   chainProblem,
   chainRunStatus,
   normalizeChainSchedule,
+  onlySwitchesScheduleOff,
+  scheduleFieldsWithoutType,
   stepOutcome,
   stepStart,
 } from './rules.js'
@@ -43,29 +45,49 @@ test('a manual-only job may be in a manual chain but never in a scheduled one', 
 })
 
 test('a free slot is claimed; nothing else ever is', () => {
-  assert.equal(stepStart(null, null), 'claim')
-  assert.equal(stepStart(null, new Date()), 'claim')
+  for (const trigger of ['scheduled', 'manual'] as const) {
+    assert.equal(stepStart(null, null, trigger), 'claim')
+    assert.equal(stepStart(null, new Date(), trigger), 'claim')
+  }
 })
 
 test('a run in flight stands for the step only when it started after the step before it ended', () => {
   const previousEnded = new Date('2026-12-04T03:10:00Z')
   const before = new Date('2026-12-04T03:05:00Z')
   const after = new Date('2026-12-04T03:12:00Z')
+  const run = { status: 'running' as const, trigger: 'manual' as const }
 
-  // The first step follows nothing, so any live run will do.
-  assert.equal(stepStart({ startedAt: before, status: 'running' }, null), 'join')
-  // Started before the previous step ended: it may have missed what that step wrote.
-  assert.equal(stepStart({ startedAt: before, status: 'running' }, previousEnded), 'wait')
-  assert.equal(stepStart({ startedAt: after, status: 'running' }, previousEnded), 'join')
-  assert.equal(stepStart({ startedAt: previousEnded, status: 'running' }, previousEnded), 'join')
-  // Queued behind another media-server job: its work has not started, so it will be after.
-  assert.equal(stepStart({ startedAt: before, status: 'running', queued: true }, previousEnded), 'join')
+  for (const chain of ['scheduled', 'manual'] as const) {
+    // The first step follows nothing, so any live run will do.
+    assert.equal(stepStart({ ...run, startedAt: before }, null, chain), 'join', chain)
+    // Started before the previous step ended: it may have missed what that step wrote.
+    assert.equal(stepStart({ ...run, startedAt: before }, previousEnded, chain), 'wait', chain)
+    assert.equal(stepStart({ ...run, startedAt: after }, previousEnded, chain), 'join', chain)
+    assert.equal(stepStart({ ...run, startedAt: previousEnded }, previousEnded, chain), 'join', chain)
+    // Queued behind another media-server job: its work has not started, so it will be after.
+    assert.equal(stepStart({ ...run, startedAt: before, queued: true }, previousEnded, chain), 'join', chain)
+  }
+})
+
+test('a chain someone started joins only a run someone started; a scheduled chain joins either', () => {
+  const after = new Date('2026-12-04T03:12:00Z')
+  const previousEnded = new Date('2026-12-04T03:10:00Z')
+  // A scheduled run may skip users the activity gate thinks unchanged, which
+  // Run now promises to do: waited out, then run again as manual.
+  assert.equal(stepStart({ startedAt: after, status: 'running', trigger: 'scheduled' }, previousEnded, 'manual'), 'wait')
+  assert.equal(stepStart({ startedAt: after, status: 'running', trigger: 'scheduled' }, null, 'manual'), 'wait')
+  // Unknown is treated as scheduled: never assume the run did the work.
+  assert.equal(stepStart({ startedAt: after, status: 'running' }, null, 'manual'), 'wait')
+  assert.equal(stepStart({ startedAt: after, status: 'running', trigger: 'manual' }, null, 'manual'), 'join')
+  for (const trigger of ['scheduled', 'manual', undefined] as const) {
+    assert.equal(stepStart({ startedAt: after, status: 'running', trigger }, previousEnded, 'scheduled'), 'join')
+  }
 })
 
 test('a run winding down stands for nothing: the step waits for its slot', () => {
   const after = new Date('2026-12-04T03:12:00Z')
   for (const status of ['cancelled', 'failed', 'completed'] as const) {
-    assert.equal(stepStart({ startedAt: after, status }, null), 'wait', status)
+    assert.equal(stepStart({ startedAt: after, status, trigger: 'manual' }, null, 'manual'), 'wait', status)
   }
 })
 
@@ -164,4 +186,21 @@ test('a schedule the job dialog could not send is refused, for jobs and chains a
     scheduleInputError({ scheduleType: 'interval', scheduleIntervalHours: 1, scheduleIntervalMinutes: 15 }) ?? '',
     /not both/
   )
+})
+
+test('schedule fields without a type are refused, never dropped', () => {
+  assert.equal(scheduleFieldsWithoutType({ scheduleHour: 5 }), true)
+  assert.equal(scheduleFieldsWithoutType({ scheduleMinute: 0 }), true)
+  assert.equal(scheduleFieldsWithoutType({ scheduleType: 'daily', scheduleHour: 5 }), false)
+  assert.equal(scheduleFieldsWithoutType({ name: 'Nightly', isEnabled: true }), false)
+})
+
+test('only a body that switches the schedule off, and nothing else, skips the whole-chain check', () => {
+  assert.equal(onlySwitchesScheduleOff({ isEnabled: false }), true)
+  assert.equal(onlySwitchesScheduleOff({ isEnabled: false, name: undefined }), true)
+  // Switching ON must still be checked: a broken chain must not start firing.
+  assert.equal(onlySwitchesScheduleOff({ isEnabled: true }), false)
+  assert.equal(onlySwitchesScheduleOff({ isEnabled: false, name: 'Renamed' }), false)
+  assert.equal(onlySwitchesScheduleOff({ isEnabled: false, steps: [] }), false)
+  assert.equal(onlySwitchesScheduleOff({}), false)
 })

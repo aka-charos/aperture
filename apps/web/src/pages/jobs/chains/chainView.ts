@@ -81,3 +81,35 @@ export function moveStep<T>(steps: readonly T[], from: number, to: number): T[] 
   next.splice(to, 0, moved)
   return next
 }
+
+export type ChipColor = 'success' | 'error' | 'warning' | 'primary' | 'default'
+
+/** A step chip's colour, one table for the card and the history dialog. */
+export const TONE_CHIP_COLOR: Record<StepTone, ChipColor> = {
+  success: 'success',
+  error: 'error',
+  warning: 'warning',
+  running: 'primary',
+  waiting: 'primary',
+  muted: 'default',
+}
+
+/** A run's status chip colour. */
+export const RUN_CHIP_COLOR: Record<ChainRun['status'], ChipColor> = {
+  running: 'primary',
+  completed: 'success',
+  failed: 'error',
+  cancelled: 'warning',
+  interrupted: 'default',
+}
+
+/**
+ * Where a chain is: idle, starting (asked to run, its run not recorded yet, so
+ * there is nothing to stop), or running. The list says `running` from the
+ * moment a start is asked for, before the run row exists, and its `run` is
+ * still the previous one then.
+ */
+export function chainPhase(chain: Pick<JobChain, 'running' | 'run'>): 'idle' | 'starting' | 'running' {
+  if (!chain.running) return 'idle'
+  return chain.run?.status === 'running' ? 'running' : 'starting'
+}

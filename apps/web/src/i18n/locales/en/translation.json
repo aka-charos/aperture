@@ -597,6 +597,7 @@
       "chains": {
         "title": "Job chains",
         "subtitle": "Jobs that run one after another: each step starts when the one before it ends. A chain runs on its own schedule, or when you press Run now.",
+        "loadFailed": "Couldn’t load the chains: {{error}}. Retrying.",
         "newChain": "New chain",
         "blankChain": "Empty chain",
         "templateSteps_one": "{{count}} step",
@@ -712,7 +713,8 @@
           "whenHint": "The same choices as a job’s schedule. A scheduled chain’s steps count as scheduled runs.",
           "manualOption": "Only when I run it",
           "scheduleSwitchedOff": "This chain’s schedule is switched off on its card, so it won’t run on its own until you switch it back on.",
-          "saveFailed": "The chain couldn’t be saved."
+          "saveFailed": "The chain couldn’t be saved.",
+          "checkFailed": "Couldn’t check this chain ({{error}}). Saving checks it again."
         }
       },
       "enrichmentTitle": "Metadata Enrichment Interrupted",

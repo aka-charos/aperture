@@ -17,7 +17,7 @@
  */
 
 import { randomUUID } from 'crypto'
-import { cancelJob, createChildLogger, getJobProgress } from '@aperture/core'
+import { cancelJob, createChildLogger, getJobProgress, subscribeToAllJobs } from '@aperture/core'
 import {
   getJobChain,
   insertChainRun,
@@ -26,8 +26,10 @@ import {
   type JobChainRun,
   type JobChainRunStep,
 } from '@aperture/core/jobs'
-import { activeJobs, claimJob, releaseJob } from '../state.js'
+import { activeJobs, claimJob, releaseJob, runTriggers } from '../state.js'
 import { runJob } from '../executor.js'
+import { jobDefinitions } from '../definitions.js'
+import { chainProblem } from './rules.js'
 import { driveChain, requestStop, type ChainDeps } from './drive.js'
 import { isChainRunning, liveChains, startingChains, type LiveChain } from './live.js'
 
@@ -35,8 +37,14 @@ export { isChainRunning, liveChainRun, liveChainRunIds } from './live.js'
 
 const logger = createChildLogger('job-chains')
 
-/** How often a waiting step looks at its job's slot again. */
+/**
+ * The longest a waiting step goes without looking at its job's slot again. A
+ * run ending wakes it sooner (onRunEnded); the poll covers what sends no
+ * event, such as a cancelled run that finishes winding down.
+ */
 export const CHAIN_POLL_MS = 3000
+
+const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled'])
 
 async function persist(run: JobChainRun): Promise<void> {
   try {
@@ -52,12 +60,20 @@ function realDeps(run: JobChainRun): ChainDeps {
   return {
     slotHolder: (job) => activeJobs.get(job),
     record: (jobId) => getJobProgress(jobId),
+    trigger: (jobId) => runTriggers.get(jobId),
     claim: (job, jobId) => claimJob(job, jobId).ok,
     release: releaseJob,
     run: (job, jobId, trigger) => runJob(job, jobId, trigger),
+    cancel: (jobId) => cancelJob(jobId),
     newJobId: randomUUID,
     persist: () => persist(run),
     pollMs: CHAIN_POLL_MS,
+    // A run's terminal status is emitted just before its slot is released
+    // (the executor's finally), so look again on the next turn of the loop.
+    onRunEnded: (wake) =>
+      subscribeToAllJobs((progress) => {
+        if (TERMINAL_STATUSES.has(progress.status)) setImmediate(wake)
+      }),
     now: () => new Date(),
     log: (message, data) => logger.info({ chainId: run.chainId, runId: run.id, ...data }, `⛓️ ${message}`),
   }
@@ -80,6 +96,11 @@ export async function startChain(chainId: string, trigger: ChainTrigger): Promis
     const chain = await getJobChain(chainId)
     if (!chain) return { ok: false, status: 404, error: 'Chain not found' }
     if (chain.steps.length === 0) return { ok: false, status: 409, error: 'Chain has no steps' }
+    // A chain the catalogue no longer fits (a job removed or renamed, or one
+    // now manual-only in a scheduled chain) does not run, from its schedule or
+    // from Run now; the card says why and the editor can fix it.
+    const problem = chainProblem(chain, jobDefinitions)
+    if (problem) return { ok: false, status: 409, error: problem.message }
 
     const steps: JobChainRunStep[] = chain.steps.map((s) => ({
       job: s.job,
@@ -132,9 +153,7 @@ export function stopChain(chainId: string): { ok: true } | { ok: false; status: 
   const live = liveChains.get(chainId)
   if (!live) return { ok: false, status: 400, error: 'Chain is not running' }
 
-  requestStop(live, (jobId) => {
-    cancelJob(jobId)
-  })
+  requestStop(live)
   logger.info({ chainId, runId: live.run.id }, '🛑 Chain stop requested')
   return { ok: true }
 }

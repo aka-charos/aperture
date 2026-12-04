@@ -68,7 +68,7 @@ import {
 } from '@aperture/core'
 import { syncAllTraktRatings } from '../trakt/index.js'
 import { refreshAssistantSuggestions } from '../assistant/jobs/refreshSuggestions.js'
-import { releaseJob } from './state.js'
+import { releaseJob, runTriggers } from './state.js'
 import { MEDIA_SERVER_JOBS, mediaServerTurns, runInTurn } from './mediaServerTurns.js'
 import { jobDefinitions } from './definitions.js'
 import { resolveRunLimit } from './runLimit.js'
@@ -100,11 +100,17 @@ export async function runJob(
   jobId: string,
   trigger: JobTrigger = 'manual'
 ): Promise<void> {
-  return withInferenceContext({ feature: `job:${name}` }, () =>
-    MEDIA_SERVER_JOBS.has(name)
-      ? executeInTurn(name, jobId, trigger)
-      : executeJob(name, jobId, trigger)
-  )
+  // Read by a job chain deciding whether this run may stand for its step.
+  runTriggers.set(jobId, trigger)
+  try {
+    return await withInferenceContext({ feature: `job:${name}` }, () =>
+      MEDIA_SERVER_JOBS.has(name)
+        ? executeInTurn(name, jobId, trigger)
+        : executeJob(name, jobId, trigger)
+    )
+  } finally {
+    runTriggers.delete(jobId)
+  }
 }
 
 /** Runs a media-server job when its turn comes (mediaServerTurns.ts runInTurn). */

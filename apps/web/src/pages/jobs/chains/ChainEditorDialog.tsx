@@ -197,6 +197,7 @@ export function ChainEditorDialog({
   const [problem, setProblem] = useState<ChainProblem | null>(null)
   const [advice, setAdvice] = useState<ChainAdvice[]>([])
   const [checked, setChecked] = useState(false)
+  const [checkError, setCheckError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -216,6 +217,7 @@ export function ChainEditorDialog({
     setProblem(null)
     setAdvice([])
     setChecked(false)
+    setCheckError(null)
     setError(null)
   }, [open, chain, initial])
 
@@ -228,10 +230,16 @@ export function ChainEditorDialog({
         .then((result) => {
           setProblem(result.problem)
           setAdvice(result.advice)
+          setCheckError(null)
           setChecked(true)
         })
-        .catch(() => {
-          // An aborted or failed check leaves the last answer; Save still asks the API.
+        .catch((err: unknown) => {
+          if (controller.signal.aborted) return
+          // The check could not answer. Save stays usable: the save route runs
+          // the same checks and refuses what they would have, in its own words.
+          setProblem(null)
+          setCheckError(err instanceof Error ? err.message : String(err))
+          setChecked(true)
         })
     }, CHECK_DELAY_MS)
     return () => {
@@ -425,6 +433,9 @@ export function ChainEditorDialog({
           </Box>
 
           {showStepProblem && stepProblem && <Alert severity="error">{problemText(stepProblem)}</Alert>}
+          {checkError && (
+            <Alert severity="info">{t('admin.jobsPage.chains.editor.checkFailed', { error: checkError })}</Alert>
+          )}
           {advice.length > 0 && (
             <Alert severity="warning">
               {advice.map((a) => (

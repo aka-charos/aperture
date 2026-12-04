@@ -78,7 +78,7 @@ const updateChain = {
   tags: ['jobs'],
   summary: 'Update a job chain',
   description:
-    'Change a chain. Fields left out keep their value; a scheduleType replaces the whole schedule. A running chain finishes on the steps it started with.',
+    'Change a chain. Fields left out keep their value. A schedule is replaced whole, so schedule fields come with scheduleType. A body of only isEnabled: false is accepted even on a chain whose steps no longer fit the jobs catalogue. A running chain finishes on the steps it started with.',
   params: idParams,
   body: {
     type: 'object' as const,

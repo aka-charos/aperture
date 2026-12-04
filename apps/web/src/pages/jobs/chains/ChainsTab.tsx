@@ -31,7 +31,7 @@ import { ChainCard } from './ChainCard'
 import { ChainEditorDialog } from './ChainEditorDialog'
 import { ChainHistoryDialog } from './ChainHistoryDialog'
 import type { ChainStep, ChainTemplate, JobChain } from './types'
-import { useJobChains } from './useJobChains'
+import { ChainRequestError, useJobChains } from './useJobChains'
 
 interface ChainsTabProps {
   jobs: Job[]
@@ -41,7 +41,17 @@ interface ChainsTabProps {
 
 type EditorState =
   | { open: false }
-  | { open: true; chain: JobChain | null; initial: { name: string; steps: ChainStep[] } | null }
+  | {
+      open: true
+      chain: JobChain | null
+      initial: { name: string; steps: ChainStep[] } | null
+      /**
+       * A new chain the server saved although it refused the save (its
+       * schedule could not be applied): Save again edits this one instead of
+       * creating a second.
+       */
+      savedId?: string
+    }
 
 export function ChainsTab({ jobs, onSwitchOffJobSchedule }: ChainsTabProps) {
   const { t } = useTranslation()
@@ -157,6 +167,11 @@ export function ChainsTab({ jobs, onSwitchOffJobSchedule }: ChainsTabProps) {
         </Box>
       </Stack>
 
+      {chains.loadError && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {t('admin.jobsPage.chains.loadFailed', { error: chains.loadError })}
+        </Alert>
+      )}
       {chains.error && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => chains.setError(null)}>
           {chains.error}
@@ -208,8 +223,22 @@ export function ChainsTab({ jobs, onSwitchOffJobSchedule }: ChainsTabProps) {
         onSwitchOffJobSchedule={onSwitchOffJobSchedule}
         onClose={() => setEditor({ open: false })}
         onSave={async (draft) => {
-          if (editor.open && editor.chain) await chains.updateChain(editor.chain.id, draft)
-          else await chains.createChain(draft)
+          if (!editor.open) return
+          const id = editor.chain?.id ?? editor.savedId
+          if (id) {
+            await chains.updateChain(id, draft)
+            return
+          }
+          try {
+            await chains.createChain(draft)
+          } catch (err) {
+            if (err instanceof ChainRequestError && err.id) {
+              const savedId = err.id
+              setEditor((prev) => (prev.open ? { ...prev, savedId } : prev))
+              void chains.refresh()
+            }
+            throw err
+          }
         }}
       />
 

@@ -15,6 +15,8 @@ export interface LiveChain {
   current: number | null
   /** Ends the current pause early (Stop). */
   wake: () => void
+  /** Cancels the run the chain started for the current step; unset otherwise (drive.ts). */
+  onStop?: () => void
 }
 
 /** A chain runs once at a time. */

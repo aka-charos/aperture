@@ -14,12 +14,17 @@ import type {
 const RUNNING_POLL_MS = 4000
 const IDLE_POLL_MS = 30000
 
-/** A refusal from a chain route: the server's words, and its code when it has one. */
+/**
+ * A refusal from a chain route: the server's words, its code when it has one,
+ * and the chain's id when the chain was saved even so (a create whose schedule
+ * the scheduler could not apply), so a retry edits that chain.
+ */
 export class ChainRequestError extends Error {
   constructor(
     message: string,
     readonly code?: string,
-    readonly job?: string
+    readonly job?: string,
+    readonly id?: string
   ) {
     super(message)
   }
@@ -35,9 +40,15 @@ async function send<T>(url: string, init?: RequestInit): Promise<T> {
     error?: string
     code?: string
     job?: string
+    id?: string
   }
   if (!response.ok) {
-    throw new ChainRequestError(body.error || `Request failed (${response.status})`, body.code, body.job)
+    throw new ChainRequestError(
+      body.error || `Request failed (${response.status})`,
+      body.code,
+      body.job,
+      body.id
+    )
   }
   return body
 }
@@ -47,6 +58,9 @@ export interface UseJobChainsReturn {
   templates: ChainTemplate[]
   limits: ChainLimits | null
   loading: boolean
+  /** The list could not be read. Cleared by the next read that works. */
+  loadError: string | null
+  /** An action was refused (run, stop, save from the card, delete). Stays until dismissed. */
   error: string | null
   setError: (message: string | null) => void
   refresh: () => Promise<void>
@@ -68,6 +82,7 @@ export function useJobChains(): UseJobChainsReturn {
   const [limits, setLimits] = useState<ChainLimits | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const anyRunning = useRef(false)
 
   const refresh = useCallback(async () => {
@@ -79,8 +94,9 @@ export function useJobChains(): UseJobChainsReturn {
       setTemplates(data.templates)
       setLimits(data.limits)
       anyRunning.current = data.chains.some((c) => c.running)
+      setLoadError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setLoadError(err instanceof Error ? err.message : String(err))
     } finally {
       setLoading(false)
     }
@@ -151,6 +167,7 @@ export function useJobChains(): UseJobChainsReturn {
     templates,
     limits,
     loading,
+    loadError,
     error,
     setError,
     refresh,

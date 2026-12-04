@@ -25,11 +25,12 @@ The editor warns, without refusing, when a step comes before a job whose output 
 
 - **Each step is a normal job run.** It is started exactly as the job's **Run** button starts it, so it shows on its card and in the running-jobs widget, writes its own history row, and keeps every rule the job already has: one run at a time, the media-server jobs taking turns, the per-run item cap, the legacy-library switch
 - **A scheduled chain's steps are scheduled runs.** The recommendation jobs' activity gate behaves as it does on their own timer; **Run now** runs every step as a manual run, which always does the work
-- **If a step's job is already running** when its turn comes, the chain looks at when that run started. One that started after the previous step ended counts as the step (the chain waits for it and takes its outcome). One that started earlier may have missed what the previous step wrote, so the chain waits for it to finish and then runs the job again. The chip says which happened
-- **Stop** ends the chain: no further step starts, and a step the chain started itself is cancelled. A run it joined was started by someone else and keeps going
+- **If a step's job is already running** when its turn comes, the chain looks at when that run started. One that started after the previous step ended counts as the step (the chain waits for it and takes its outcome). One that started earlier may have missed what the previous step wrote, so the chain waits for it to finish and then runs the job again. A chain you started with **Run now** only counts a run someone else started by hand: a run on the job's own schedule may skip work (the recommendation jobs' activity gate), so it is waited out and the job runs again. The chip says which happened
+- **Stop** ends the chain: no further step starts, and a step the chain started itself is cancelled, even one that has only just begun. A run it joined was started by someone else and keeps going
 - **One run of a chain at a time.** A firing while it is still running is skipped and logged
 - **A restart** ends a running chain. Its run shows as interrupted, and its next firing starts it afresh from step one. Missed firings are not caught up, as for jobs
 - **Switching a chain's schedule off** (the switch on its card) stops its firings; **Run now** still works
+- **A chain that no longer fits the jobs** (after an update removed or renamed one of its jobs, or made one run only when started) does not run, on schedule or from Run now. Its card says why; its schedule switch still turns it off, and the editor fixes the steps
 
 ## Starting Chains
 

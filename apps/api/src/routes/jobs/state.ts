@@ -76,3 +76,13 @@ export function claimJob(name: string, jobId: string): ClaimResult {
 export function releaseJob(name: string, jobId: string): void {
   if (activeJobs.get(name) === jobId) activeJobs.delete(name)
 }
+
+/**
+ * What started each run in flight, by job ID: 'scheduled' or 'manual'
+ * (executor.ts JobTrigger). Set by runJob for as long as the run lasts. A job
+ * chain reads it before counting someone else's run as its own step: the
+ * trigger decides whether the recommendation runs consult the activity gate,
+ * so a chain started by a person must not adopt a scheduled run that may skip
+ * the work (chains/rules.ts stepStart).
+ */
+export const runTriggers: Map<string, 'scheduled' | 'manual'> = new Map()

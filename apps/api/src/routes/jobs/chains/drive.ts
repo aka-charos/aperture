@@ -12,6 +12,9 @@ import type { ChainTrigger, JobChainRunStep, JobProgress } from '@aperture/core/
 import type { LiveChain } from './live.js'
 import { afterStep, chainRunStatus, stepOutcome, stepStart, type StepOutcome } from './rules.js'
 
+/** How often a Stop that found no record to cancel tries again. */
+const STOP_RETRY_MS = 250
+
 /** What a step needs from a job's live progress record. */
 export type StepRecord = Pick<JobProgress, 'status' | 'startedAt' | 'completedAt' | 'error' | 'queued'>
 
@@ -20,31 +23,49 @@ export interface ChainDeps {
   slotHolder: (job: string) => string | undefined
   /** A run's live progress record (core getJobProgress). */
   record: (jobId: string) => StepRecord | undefined
+  /** What started a run in flight (state.ts runTriggers); undefined when unknown. */
+  trigger: (jobId: string) => ChainTrigger | undefined
   /** Take a job's slot (state.ts claimJob); false when someone holds it. */
   claim: (job: string, jobId: string) => boolean
   /** Give it back, only if still ours (state.ts releaseJob). */
   release: (job: string, jobId: string) => void
   /** Run the job; rejects on failure (executor.ts runJob). */
   run: (job: string, jobId: string, trigger: ChainTrigger) => Promise<void>
+  /** Cancel a run (core cancelJob); false when it has no running record to cancel. */
+  cancel: (jobId: string) => boolean
   newJobId: () => string
   /** Write the run's row; must not throw. */
   persist: () => Promise<void>
-  /** How long a waiting step sleeps before looking again. */
+  /** The longest a waiting step sleeps before looking again. */
   pollMs: number
+  /**
+   * Calls `wake` when some job's run ends, so a waiting step looks again at
+   * once rather than at the next poll. Returns the unsubscribe. Optional: the
+   * poll alone is correct, only slower.
+   */
+  onRunEnded?: (wake: () => void) => () => void
   now: () => Date
   log?: (message: string, data?: Record<string, unknown>) => void
 }
 
-/** Sleep, ended early by Stop (live.wake). */
-function pause(live: LiveChain, ms: number): Promise<void> {
+/** Sleep until the poll, a job's run ending, or Stop (live.wake), whichever comes first. */
+function pause(live: LiveChain, deps: ChainDeps): Promise<void> {
   return new Promise((resolve) => {
+    let unsubscribe: () => void = () => {}
+    let done = false
+    // Once only, and never touching a later pause's wake: a run's end can
+    // arrive (deferred) after this pause is over and the next has begun.
     const finish = () => {
+      if (done) return
+      done = true
       clearTimeout(timer)
-      live.wake = () => {}
+      unsubscribe()
+      if (live.wake === finish) live.wake = () => {}
       resolve()
     }
-    const timer = setTimeout(finish, ms)
+    const timer = setTimeout(finish, deps.pollMs)
     live.wake = finish
+    if (deps.onRunEnded) unsubscribe = deps.onRunEnded(finish)
   })
 }
 
@@ -103,9 +124,15 @@ async function runStep(
     const holder = holderId ? deps.record(holderId) : undefined
     const decision = stepStart(
       holderId && holder
-        ? { startedAt: holder.startedAt, status: holder.status, queued: holder.queued }
+        ? {
+            startedAt: holder.startedAt,
+            status: holder.status,
+            queued: holder.queued,
+            trigger: deps.trigger(holderId),
+          }
         : null,
-      inputsReadyAt
+      inputsReadyAt,
+      trigger
     )
 
     if (decision === 'join' && holderId && holder) {
@@ -126,6 +153,26 @@ async function runStep(
         step.startedAt = deps.now().toISOString()
         await deps.persist()
 
+        // Stop pressed while the row was being written: the job never started.
+        if (live.stopRequested) {
+          deps.release(step.job, jobId)
+          step.status = 'pending'
+          step.jobId = null
+          step.startedAt = null
+          return 'stopped'
+        }
+
+        // Stop cancels this run. A Stop that lands before the job has made its
+        // progress record finds nothing to cancel yet, so it keeps trying
+        // until the record exists (or the run ends).
+        let stopWatch: ReturnType<typeof setInterval> | undefined
+        live.onStop = () => {
+          if (deps.cancel(jobId)) return
+          stopWatch = setInterval(() => {
+            if (deps.record(jobId)?.status === 'running' && deps.cancel(jobId)) clearInterval(stopWatch)
+          }, STOP_RETRY_MS)
+        }
+
         let threw = false
         let error: string | null = null
         try {
@@ -134,6 +181,8 @@ async function runStep(
           threw = true
           error = err instanceof Error ? err.message : 'Job failed'
         } finally {
+          live.onStop = undefined
+          clearInterval(stopWatch)
           deps.release(step.job, jobId)
         }
         const record = deps.record(jobId)
@@ -148,7 +197,7 @@ async function runStep(
       step.status = 'waiting'
       await deps.persist()
     }
-    await pause(live, deps.pollMs)
+    await pause(live, deps)
   }
 }
 
@@ -168,20 +217,19 @@ async function followJoinedRun(
       step.completedAt = (record?.completedAt ?? deps.now()).toISOString()
       return stepOutcome(record?.status, false)
     }
-    await pause(live, deps.pollMs)
+    await pause(live, deps)
   }
 }
 
 /**
  * Stop a running chain: no further step starts, the step the chain started
- * itself is cancelled, and a waiting step stops waiting. A run it JOINED was
- * started by someone else (a schedule, the Run button) and is left alone.
+ * itself is cancelled (or, if its job has not made its record yet, as soon as
+ * it has), and a waiting step stops waiting. A run it JOINED was started by
+ * someone else (a schedule, the Run button) and is left alone: only a step
+ * the chain started sets `onStop`.
  */
-export function requestStop(live: LiveChain, cancel: (jobId: string) => void): void {
+export function requestStop(live: LiveChain): void {
   live.stopRequested = true
-  const step = live.current === null ? null : live.run.steps[live.current]
-  if (step && step.jobId && !step.joined && step.status === 'running') {
-    cancel(step.jobId)
-  }
+  live.onStop?.()
   live.wake()
 }

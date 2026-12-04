@@ -30,6 +30,8 @@ import { formatJobName, formatRelativePastTime } from '../constants'
 import { jobConsoleLink } from '../registry'
 import { describeStoredSchedule, nextRunText } from '../scheduleText'
 import {
+  TONE_CHIP_COLOR,
+  chainPhase,
   currentStepIndex,
   displaySteps,
   failedCarriedOn,
@@ -39,15 +41,6 @@ import {
   type StepTone,
 } from './chainView'
 import type { JobChain } from './types'
-
-const TONE_COLOR: Record<StepTone, 'success' | 'error' | 'warning' | 'primary' | 'default'> = {
-  success: 'success',
-  error: 'error',
-  warning: 'warning',
-  running: 'primary',
-  waiting: 'primary',
-  muted: 'default',
-}
 
 function toneIcon(tone: StepTone, status: DisplayStep['status']): ReactElement {
   switch (tone) {
@@ -91,6 +84,7 @@ export function ChainCard({
   const steps = displaySteps(chain)
   const run = chain.run
   const current = currentStepIndex(run)
+  const phase = chainPhase(chain)
   const scheduled = chain.schedule.type !== 'manual'
 
   const scheduleText =
@@ -100,7 +94,9 @@ export function ChainCard({
     }) ?? t('admin.jobsPage.chains.manualOnly')
 
   const statusText = (): string | null => {
-    if (chain.running && run) {
+    // Asked to run, its run not recorded yet: the run shown is the previous one.
+    if (phase === 'starting') return t('admin.jobsPage.chains.statusStarting')
+    if (phase === 'running' && run) {
       return current === null
         ? t('admin.jobsPage.chains.statusStarting')
         : t('admin.jobsPage.chains.statusRunning', { step: current + 1, count: run.steps.length })
@@ -178,7 +174,15 @@ export function ChainCard({
             </Tooltip>
           )}
           {chain.running ? (
-            <Button size="small" variant="outlined" color="error" startIcon={<StopIcon />} onClick={onStop} disabled={busy}>
+            // Nothing to stop until the run exists; the next poll shows it.
+            <Button
+              size="small"
+              variant="outlined"
+              color="error"
+              startIcon={<StopIcon />}
+              onClick={onStop}
+              disabled={busy || phase === 'starting'}
+            >
               {t('admin.jobsPage.chains.stop')}
             </Button>
           ) : (
@@ -235,7 +239,7 @@ export function ChainCard({
                   clickable
                   size="small"
                   variant="outlined"
-                  color={TONE_COLOR[tone]}
+                  color={TONE_CHIP_COLOR[tone]}
                   icon={toneIcon(tone, step.status)}
                   label={`${index + 1}. ${formatJobName(step.job, t)}${percent}`}
                   sx={{

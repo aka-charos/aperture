@@ -11,6 +11,7 @@ import type {
   ChainFailurePolicy,
   ChainRunStatus,
   ChainStepStatus,
+  ChainTrigger,
   JobChainStep,
   JobProgress,
   ScheduleType,
@@ -152,6 +153,8 @@ export interface StepHolder {
   status: JobProgress['status']
   /** Waiting for its media-server turn: its work has not started yet. */
   queued?: boolean
+  /** What started that run (state.ts runTriggers); absent when unknown. */
+  trigger?: ChainTrigger
 }
 
 export type StepStart = 'claim' | 'join' | 'wait'
@@ -167,10 +170,22 @@ export type StepStart = 'claim' | 'join' | 'wait'
  * job again. A queued run has not started its work, so whenever it does, it is
  * after. A run already cancelled, failed or finished is winding down and stands
  * for nothing: wait for its slot.
+ *
+ * A chain someone started (Run now, `manual`) joins only a run someone started
+ * too. The trigger decides whether the recommendation runs consult the
+ * activity gate, so a scheduled run may skip users that a person pressing Run
+ * now expects to be done; such a run, or one whose trigger is unknown, is
+ * waited out and the job run again. A scheduled chain may join either: a
+ * manual run does at least the work a scheduled one would.
  */
-export function stepStart(holder: StepHolder | null, inputsReadyAt: Date | null): StepStart {
+export function stepStart(
+  holder: StepHolder | null,
+  inputsReadyAt: Date | null,
+  chainTrigger: ChainTrigger
+): StepStart {
   if (!holder) return 'claim'
   if (holder.status !== 'running' && holder.status !== 'pending') return 'wait'
+  if (chainTrigger === 'manual' && holder.trigger !== 'manual') return 'wait'
   if (inputsReadyAt === null || holder.queued === true) return 'join'
   return holder.startedAt.getTime() >= inputsReadyAt.getTime() ? 'join' : 'wait'
 }
@@ -361,3 +376,31 @@ export const CHAIN_TEMPLATES: readonly ChainTemplate[] = [
     ],
   },
 ]
+
+/** The schedule fields a chain body may carry beside scheduleType. */
+export const CHAIN_SCHEDULE_FIELDS = [
+  'scheduleHour',
+  'scheduleMinute',
+  'scheduleDaysOfWeek',
+  'scheduleIntervalHours',
+  'scheduleIntervalMinutes',
+] as const
+
+/**
+ * A body naming schedule fields without scheduleType. A schedule is replaced
+ * whole (its type says which fields it reads), so such a body is refused
+ * rather than answered 200 with the fields dropped.
+ */
+export function scheduleFieldsWithoutType(body: Record<string, unknown>): boolean {
+  return body.scheduleType === undefined && CHAIN_SCHEDULE_FIELDS.some((field) => body[field] !== undefined)
+}
+
+/**
+ * A body that only switches the schedule off. Accepted on a chain the job
+ * catalogue no longer fits, so a broken chain can always be stopped from
+ * firing; its steps are fixed in the editor, which re-checks the whole chain.
+ */
+export function onlySwitchesScheduleOff(body: Record<string, unknown>): boolean {
+  const keys = Object.keys(body).filter((key) => body[key] !== undefined)
+  return body.isEnabled === false && keys.every((key) => key === 'isEnabled')
+}

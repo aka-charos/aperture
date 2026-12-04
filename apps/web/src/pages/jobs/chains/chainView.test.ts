@@ -1,6 +1,14 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { currentStepIndex, displaySteps, failedCarriedOn, moveStep, stepTone, stoppingStep } from './chainView'
+import {
+  chainPhase,
+  currentStepIndex,
+  displaySteps,
+  failedCarriedOn,
+  moveStep,
+  stepTone,
+  stoppingStep,
+} from './chainView'
 import type { ChainRun, ChainRunStep, ChainStep } from './types'
 
 const step = (job: string, onFailure: ChainStep['onFailure'] = 'stop'): ChainStep => ({ job, onFailure })
@@ -81,5 +89,16 @@ describe('moveStep', () => {
     assert.deepEqual(moveStep(['a', 'b', 'c'], 0, 2), ['b', 'c', 'a'])
     assert.deepEqual(moveStep(['a', 'b', 'c'], 2, 0), ['c', 'a', 'b'])
     assert.deepEqual(moveStep(['a', 'b'], 0, 5), ['a', 'b'])
+  })
+})
+
+describe('chainPhase', () => {
+  it('reads a chain asked to run, whose run is not recorded yet, as starting', () => {
+    assert.equal(chainPhase({ running: false, run: null }), 'idle')
+    assert.equal(chainPhase({ running: true, run: null }), 'starting')
+    assert.equal(chainPhase({ running: true, run: run('completed', []) }), 'starting')
+    assert.equal(chainPhase({ running: true, run: run('running', []) }), 'running')
+    // A stored run left running with no live chain behind it reads as idle.
+    assert.equal(chainPhase({ running: false, run: run('running', []) }), 'idle')
   })
 })

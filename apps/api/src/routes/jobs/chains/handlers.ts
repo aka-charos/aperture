@@ -41,6 +41,8 @@ import {
   chainOrderAdvice,
   chainProblem,
   normalizeChainSchedule,
+  onlySwitchesScheduleOff,
+  scheduleFieldsWithoutType,
 } from './rules.js'
 import { isChainRunning, liveChainRun, startChain, stopChain } from './runner.js'
 import { chainSchemas } from './schemas.js'
@@ -109,8 +111,17 @@ function mergeInput(body: ChainBody, current: JobChain | null): JobChainInput {
 
 /** Why a body cannot be stored, in the shape every refusal here takes. */
 function refusal(input: JobChainInput, body: ChainBody) {
-  const scheduleError = body.scheduleType !== undefined ? scheduleInputError(body) : null
+  // A schedule is replaced whole, so its fields come with their type; a lone
+  // hour or minute would otherwise be dropped while the route answered 200.
+  if (scheduleFieldsWithoutType({ ...body })) {
+    return {
+      error: 'Send scheduleType with the schedule fields: a schedule is replaced whole',
+      code: 'schedule',
+    }
+  }
+  const scheduleError = scheduleInputError(body)
   if (scheduleError) return { error: scheduleError, code: 'schedule' }
+  if (onlySwitchesScheduleOff({ ...body })) return null
   const problem = chainProblem(input, jobDefinitions)
   return problem ? { error: problem.message, code: problem.code, job: problem.job } : null
 }
@@ -126,6 +137,11 @@ async function applySchedule(chainId: string): Promise<boolean> {
   }
 }
 
+/**
+ * The chain is stored but its schedule is not running. A create answers it
+ * with the new chain's `id`, so a retry PATCHes that chain rather than
+ * creating a second one.
+ */
 const SCHEDULE_NOT_APPLIED =
   'The chain was saved, but the scheduler could not apply its schedule. Save again to retry.'
 

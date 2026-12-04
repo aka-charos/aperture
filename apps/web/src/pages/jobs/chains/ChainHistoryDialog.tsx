@@ -14,26 +14,12 @@ import {
   Typography,
 } from '@mui/material'
 import { formatJobDurationMsOrDash, formatJobName } from '../constants'
-import { stepTone, type StepTone } from './chainView'
+import { RUN_CHIP_COLOR, TONE_CHIP_COLOR, stepTone } from './chainView'
 import type { ChainRun, JobChain } from './types'
 import type { UseJobChainsReturn } from './useJobChains'
 
-const RUN_COLOR: Record<ChainRun['status'], 'success' | 'error' | 'warning' | 'primary' | 'default'> = {
-  running: 'primary',
-  completed: 'success',
-  failed: 'error',
-  cancelled: 'warning',
-  interrupted: 'default',
-}
-
-const TONE_COLOR: Record<StepTone, 'success' | 'error' | 'warning' | 'primary' | 'default'> = {
-  success: 'success',
-  error: 'error',
-  warning: 'warning',
-  running: 'primary',
-  waiting: 'primary',
-  muted: 'default',
-}
+/** How often the dialog reads again while the newest run is still going. */
+const HISTORY_POLL_MS = 4000
 
 interface ChainHistoryDialogProps {
   chain: JobChain | null
@@ -49,13 +35,25 @@ export function ChainHistoryDialog({ chain, fetchRuns, onClose }: ChainHistoryDi
   useEffect(() => {
     if (!chain) return
     let current = true
+    let timer: ReturnType<typeof setTimeout> | undefined
     setRuns(null)
     setError(null)
-    fetchRuns(chain.id)
-      .then((result) => current && setRuns(result))
-      .catch((err: unknown) => current && setError(err instanceof Error ? err.message : String(err)))
+    const load = async () => {
+      try {
+        const result = await fetchRuns(chain.id)
+        if (!current) return
+        setRuns(result)
+        setError(null)
+        // While the newest run is going, read again so its steps follow.
+        if (result[0]?.status === 'running') timer = setTimeout(load, HISTORY_POLL_MS)
+      } catch (err) {
+        if (current) setError(err instanceof Error ? err.message : String(err))
+      }
+    }
+    void load()
     return () => {
       current = false
+      if (timer) clearTimeout(timer)
     }
   }, [chain, fetchRuns])
 
@@ -88,7 +86,7 @@ export function ChainHistoryDialog({ chain, fetchRuns, onClose }: ChainHistoryDi
                   <Chip
                     size="small"
                     variant="outlined"
-                    color={RUN_COLOR[run.status]}
+                    color={RUN_CHIP_COLOR[run.status]}
                     label={t(`admin.jobsPage.chains.runStatus.${run.status}`)}
                   />
                   <Typography variant="body2">{when(run.startedAt)}</Typography>
@@ -109,7 +107,7 @@ export function ChainHistoryDialog({ chain, fetchRuns, onClose }: ChainHistoryDi
                         key={`${step.job}-${index}`}
                         size="small"
                         variant="outlined"
-                        color={TONE_COLOR[stepTone(step.status, step.onFailure)]}
+                        color={TONE_CHIP_COLOR[stepTone(step.status, step.onFailure)]}
                         label={`${index + 1}. ${formatJobName(step.job, t)} · ${t(
                           `admin.jobsPage.chains.stepStatus.${step.status}`
                         )}${stepDuration != null ? ` · ${formatJobDurationMsOrDash(stepDuration, t)}` : ''}`}
