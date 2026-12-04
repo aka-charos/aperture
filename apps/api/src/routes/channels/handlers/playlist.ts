@@ -124,7 +124,7 @@ async function attachPreviewReasons(
 
   const reasons = await generateChannelPickReasons(
     channelId,
-    generated.map(({ itemId, title, year, overview }) => ({ itemId, title, year, overview }))
+    generated.map(({ itemId, title, year, overview, fromWeb }) => ({ itemId, title, year, overview, fromWeb }))
   )
 
   if (reasons.size === 0) return items
@@ -134,39 +134,71 @@ async function attachPreviewReasons(
   })
 }
 
+interface PreviewResult {
+  items: Array<HydratedPreviewItem & { reason?: string }>
+  listSize: { min: number; max: number }
+  generated: number
+  fromWeb: number
+  belowMinimum: boolean
+  webSearch: string
+  /** The web searches that ran, and the tags library picks were kept to. */
+  webQueries: string[]
+  themeKeywords: string[]
+  /** True while the one-line reasons are still being written (a published partial). */
+  reasonsPending: boolean
+}
+
 /**
  * Build what a generate would write, with what the dialog needs to explain it. Runs in the
- * background (`previewRuns`), so its length is never bounded by a proxy's patience.
+ * background (`previewRuns`), so its length is never bounded by a proxy's patience. The list is
+ * published as soon as it exists; the reasons, the slowest part, follow in the final result.
  */
-async function buildPreview(channelId: string) {
+async function buildPreview(
+  channelId: string,
+  publish: (partial: PreviewResult) => void
+): Promise<PreviewResult> {
   // Same options a manual generate uses, so the preview is what would actually be written.
   const plan = await buildChannelPlan(channelId, { webExpand: true })
   const hydrated = await hydratePreviewItems(plan.items)
-  // Costs one short model call per 8 picks. Worth it: without a rationale the preview asks the
-  // owner to approve a ranked list whose ranking they cannot see.
-  const items = await attachPreviewReasons(channelId, hydrated)
   // Decided here: the dialog words these, it never compares counts itself.
-  return {
-    items,
+  const facts = {
     listSize: plan.listSize,
     generated: plan.generated,
     fromWeb: plan.fromWeb,
     belowMinimum: plan.generated < plan.listSize.min,
     webSearch: plan.webSearch,
+    webQueries: plan.webQueries,
+    themeKeywords: plan.themeKeywords,
   }
+  // The owner can switch the reasons off per list (channels.explain_picks, absent = on): the list
+  // is then final as built, with no model calls after it.
+  const explain = await queryOne<{ explain_picks: boolean | null }>(
+    'SELECT explain_picks FROM channels WHERE id = $1',
+    [channelId]
+  )
+  if (explain?.explain_picks === false) return { items: hydrated, ...facts, reasonsPending: false }
+
+  publish({ items: hydrated, ...facts, reasonsPending: true })
+  // Costs one short model call per 8 picks. Worth it: without a rationale the preview asks the
+  // owner to approve a ranked list whose ranking they cannot see.
+  const items = await attachPreviewReasons(channelId, hydrated)
+  return { items, ...facts, reasonsPending: false }
 }
 
-const previewRuns = new PreviewRuns<Awaited<ReturnType<typeof buildPreview>>>()
+const previewRuns = new PreviewRuns<PreviewResult>()
 
 /** Who may read a run: the person who started it, for that channel. */
 const previewKey = (userId: string, channelId: string) => `${userId}:${channelId}`
+
+/** The channel's version: every edit (the dialog, a seed from the preview) restamps `updated_at`. */
+const channelVersion = (channel: ChannelRow) => new Date(channel.updated_at).toISOString()
 
 export function registerPlaylistHandlers(fastify: FastifyInstance) {
   /**
    * POST /api/channels/:id/preview
    * Compute what a generate would write, without touching the media server.
    */
-  fastify.post<{ Params: { id: string } }>(
+  fastify.post<{ Params: { id: string }; Body?: { fresh?: unknown } }>(
     '/api/channels/:id/preview',
     { preHandler: requireAuth, schema: { tags: ["playlists"] } },
     async (request, reply) => {
@@ -183,15 +215,18 @@ export function registerPlaylistHandlers(fastify: FastifyInstance) {
         return reply.status(403).send({ error: 'Forbidden' })
       }
 
-      // Started, not awaited: the page polls the GET below. A second start while one is running
-      // for the same person and channel joins it.
+      // Started, not awaited: the page polls the GET below. A start for the same person and
+      // channel picks up the build already running, or its result if nobody has read it (the
+      // preview was closed, or the page left, while it built); `fresh` (Regenerate) never does.
       const { id: previewId, joined } = previewRuns.start(
         previewKey(currentUser.id, id),
-        () => buildPreview(id),
+        (publish) => buildPreview(id, publish),
         (err) => {
           request.log.error({ err, channelId: id }, 'Failed to preview channel output')
           return 'Failed to build the preview'
-        }
+        },
+        // A build of the channel as it was before an edit is never handed out again.
+        { fresh: request.body?.fresh === true, stamp: channelVersion(channel) }
       )
       return reply.status(202).send({ previewId, joined })
     }
@@ -214,6 +249,24 @@ export function registerPlaylistHandlers(fastify: FastifyInstance) {
       }
       if (run.status === 'done') return reply.send({ status: 'done', ...run.result })
       return reply.send(run)
+    }
+  )
+
+  /**
+   * DELETE /api/channels/:id/preview/:previewId
+   * The person closed a preview that was on screen: the next start builds anew rather than
+   * handing it back. The build itself is not stopped.
+   */
+  fastify.delete<{ Params: { id: string; previewId: string } }>(
+    '/api/channels/:id/preview/:previewId',
+    { preHandler: requireAuth, schema: { tags: ["playlists"] } },
+    async (request, reply) => {
+      const { id, previewId } = request.params
+      const currentUser = request.user as SessionUser
+      if (!previewRuns.discard(previewId, previewKey(currentUser.id, id))) {
+        return reply.status(404).send({ error: 'Preview not found' })
+      }
+      return reply.status(204).send()
     }
   )
 

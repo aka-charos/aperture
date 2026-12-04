@@ -74,6 +74,8 @@ interface CandidateContext {
   scope: LibraryScope
   watchedIds: Set<string>
   poolSize: number
+  /** Keep the pool to titles carrying at least one of these TMDb keywords (`theme.ts`); empty = no limit. */
+  requireKeywords: string[]
 }
 
 /**
@@ -97,6 +99,14 @@ async function fetchCandidatePool(
     params.push(ctx.genreFilters)
   }
 
+  // The seeds' shared theme, as a fact on the title. An array overlap, so the GIN index on
+  // `keywords` answers it; the theme is lowercased (`theme.ts`) and stored keywords are TMDb's
+  // own lowercase form.
+  if (ctx.requireKeywords.length > 0) {
+    whereClauses.push(`t.keywords && $${paramIndex++}::text[]`)
+    params.push(ctx.requireKeywords)
+  }
+
   // The owner's scope: libraries and parental rating.
   whereClauses.push(
     libraryScopeSql(ctx.scope, 't', (value) => {
@@ -106,6 +116,50 @@ async function fetchCandidatePool(
   )
 
   const fetchLimit = ctx.poolSize + ctx.watchedIds.size
+
+  if (tasteProfile && modelId && ctx.requireKeywords.length > 0) {
+    // A theme is a narrow filter (a few hundred titles), and a filtered nearest-neighbour scan
+    // gives up after `hnsw.max_scan_tuples` rows, so it could come back short of themed titles
+    // that exist. Instead: the themed ids first (from the keyword index), then each one's vector
+    // looked up by id and every one sorted by exact distance. Ordering by the similarity
+    // expression, not the bare `<=>`, keeps the planner off the HNSW index; the id list keeps it
+    // off a join over every stored vector (it misjudges the theme's size and hash-joins them).
+    // Measured on a 12,700-film library, "christmas": 186 titles, 12 ms warm (5.8 s as a join).
+    const tableName = await getActiveEmbeddingTableName(source.embeddingTable)
+    const modelParam = paramIndex++
+    const vectorParam = paramIndex++
+    const limitParam = paramIndex++
+    const result = await query<{
+      id: string
+      provider_item_id: string
+      title: string
+      year: number | null
+      similarity: number
+    }>(
+      `WITH themed AS MATERIALIZED (
+         SELECT t.id FROM ${source.table} t WHERE ${whereClauses.join(' AND ')}
+       )
+       SELECT t.id, t.provider_item_id, t.title, t.year,
+              1 - (e.embedding <=> $${vectorParam}::halfvec) AS similarity
+       FROM ${tableName} e
+       JOIN ${source.table} t ON t.id = e.${source.joinColumn}
+       WHERE e.${source.joinColumn} = ANY(ARRAY(SELECT id FROM themed)) AND e.model = $${modelParam}
+       ORDER BY similarity DESC
+       LIMIT $${limitParam}`,
+      [...params, modelId, `[${tasteProfile.join(',')}]`, fetchLimit]
+    )
+    return result.rows
+      .filter((r) => !ctx.watchedIds.has(r.id) && !!r.provider_item_id)
+      .slice(0, ctx.poolSize)
+      .map((r) => ({
+        mediaType,
+        itemId: r.id,
+        providerItemId: r.provider_item_id,
+        title: r.title,
+        year: r.year,
+        score: Number(r.similarity),
+      }))
+  }
 
   if (tasteProfile && modelId) {
     const tableName = await getActiveEmbeddingTableName(source.embeddingTable)
@@ -180,53 +234,136 @@ async function fetchCandidatePool(
     }))
 }
 
+/** A seed of the media the channel holds, as one build reads it. */
+export interface ChannelSeed {
+  mediaType: ChannelMediaType
+  id: string
+  providerItemId: string | null
+  title: string
+  year: number | null
+  keywords: string[] | null
+}
+
+/** The channel row as a build reads it, with the owner's parental rating. */
+export interface ChannelContextRow {
+  id: string
+  owner_id: string
+  name: string
+  description: string | null
+  genre_filters: string[] | null
+  text_preferences: string | null
+  example_movie_ids: string[] | null
+  example_series_ids: string[] | null
+  media_types: string[] | null
+  include_seeds: boolean
+  web_expand: boolean | null
+  min_items: number | null
+  max_items: number | null
+  max_parental_rating: number | null
+}
+
 /**
- * Resolve a channel's seed ids into recommendation entries.
- *
- * Seeds are what the user picked by hand, so nothing is filtered here beyond needing a
- * provider item id — in particular they are NOT dropped for being watched, which is the whole
- * point of including them (a seed is usually a film the owner already loves).
+ * Everything one build reads about its channel and owner, read once and shared by the web
+ * search, the theme and the library fill (`build.ts`).
  */
-async function fetchSeedItems(
-  movieIds: string[],
-  seriesIds: string[]
-): Promise<ChannelRecommendation[]> {
-  const seeds: ChannelRecommendation[] = []
+export interface ChannelContext {
+  channel: ChannelContextRow
+  mediaTypes: ChannelMediaType[]
+  /** Seeds of the media the channel holds, in the order they were picked. */
+  seeds: ChannelSeed[]
+  /** What the owner has played, per media type. */
+  watchedIds: Record<ChannelMediaType, Set<string>>
+  /** The OWNER's scope: the list is written to their media server. */
+  scope: LibraryScope
+}
 
+/**
+ * Seeds of the media the channel holds: a series seed left from when it was mixed would spend
+ * a search and a theme vote on titles the list can never keep. Picked order preserved.
+ */
+async function loadSeeds(
+  channel: ChannelContextRow,
+  mediaTypes: ChannelMediaType[]
+): Promise<ChannelSeed[]> {
+  const seeds: ChannelSeed[] = []
   for (const [mediaType, ids] of [
-    ['movie', movieIds],
-    ['series', seriesIds],
+    ['movie', channel.example_movie_ids ?? []],
+    ['series', channel.example_series_ids ?? []],
   ] as const) {
-    if (ids.length === 0) continue
-
+    if (!mediaTypes.includes(mediaType) || ids.length === 0) continue
     const result = await query<{
       id: string
       provider_item_id: string | null
       title: string
       year: number | null
+      keywords: string[] | null
     }>(
-      `SELECT id, provider_item_id, title, year FROM ${MEDIA_SOURCES[mediaType].table} WHERE id = ANY($1)`,
+      `SELECT id, provider_item_id, title, year, keywords FROM ${MEDIA_SOURCES[mediaType].table} WHERE id = ANY($1)`,
       [ids]
     )
-
-    // Preserve the order the seeds were picked in rather than whatever the table returns.
     const byId = new Map(result.rows.map((r) => [r.id, r]))
     for (const id of ids) {
       const row = byId.get(id)
-      if (!row?.provider_item_id) continue
+      if (!row) continue
       seeds.push({
         mediaType,
-        itemId: row.id,
+        id: row.id,
         providerItemId: row.provider_item_id,
         title: row.title,
         year: row.year,
-        score: 1,
-        isSeed: true,
+        keywords: row.keywords,
       })
     }
   }
-
   return seeds
+}
+
+export async function loadChannelContext(channelId: string): Promise<ChannelContext> {
+  const channel = await queryOne<ChannelContextRow>(
+    `SELECT c.id, c.owner_id, c.name, c.description, c.genre_filters, c.text_preferences,
+            c.example_movie_ids, c.example_series_ids, c.media_types, c.include_seeds,
+            c.web_expand, c.min_items, c.max_items, u.max_parental_rating
+     FROM channels c
+     JOIN users u ON u.id = c.owner_id
+     WHERE c.id = $1`,
+    [channelId]
+  )
+  if (!channel) throw new Error(`Channel not found: ${channelId}`)
+
+  const mediaTypes = parseChannelMediaTypes(channel.media_types)
+  const none = Promise.resolve(new Set<string>())
+  const [seeds, watchedMovies, watchedSeries, scope] = await Promise.all([
+    loadSeeds(channel, mediaTypes),
+    mediaTypes.includes('movie') ? getWatchedMovieIds(channel.owner_id) : none,
+    mediaTypes.includes('series') ? getWatchedSeriesIds(channel.owner_id) : none,
+    getLibraryScopeForUser(channel.owner_id),
+  ])
+  return { channel, mediaTypes, seeds, watchedIds: { movie: watchedMovies, series: watchedSeries }, scope }
+}
+
+/**
+ * A channel's seeds as recommendation entries.
+ *
+ * Seeds are what the user picked by hand, so nothing is filtered here beyond needing a
+ * provider item id — in particular they are NOT dropped for being watched, which is the whole
+ * point of including them (a seed is usually a film the owner already loves).
+ */
+function seedItems(seeds: ChannelSeed[]): ChannelRecommendation[] {
+  return seeds.flatMap((seed) =>
+    seed.providerItemId
+      ? [
+          {
+            mediaType: seed.mediaType,
+            itemId: seed.id,
+            providerItemId: seed.providerItemId,
+            title: seed.title,
+            year: seed.year,
+            score: 1,
+            isSeed: true,
+          },
+        ]
+      : []
+  )
 }
 
 export interface ChannelRecommendationOptions {
@@ -234,6 +371,10 @@ export interface ChannelRecommendationOptions {
   limit?: number
   /** Titles already in the list (web picks): never picked again. */
   excludeIds?: Iterable<string>
+  /** Keep picks to titles carrying one of these keywords (the seeds' theme); empty = no limit. */
+  requireKeywords?: string[]
+  /** The channel as the build already read it (`loadChannelContext`); read here when absent. */
+  context?: ChannelContext
 }
 
 /**
@@ -246,31 +387,8 @@ export async function generateChannelRecommendations(
   const opts = typeof options === 'number' ? { limit: options } : options
   const limit = Math.max(0, opts.limit ?? 20)
   const excludeIds = new Set(opts.excludeIds ?? [])
-  // Get channel details with owner's parental rating
-  const channel = await queryOne<{
-    id: string
-    owner_id: string
-    name: string
-    genre_filters: string[]
-    text_preferences: string | null
-    example_movie_ids: string[]
-    example_series_ids: string[] | null
-    media_types: string[] | null
-    include_seeds: boolean
-    max_parental_rating: number | null
-  }>(
-    `SELECT c.*, u.max_parental_rating
-     FROM channels c
-     JOIN users u ON u.id = c.owner_id
-     WHERE c.id = $1`,
-    [channelId]
-  )
-
-  if (!channel) {
-    throw new Error(`Channel not found: ${channelId}`)
-  }
-
-  const mediaTypes = parseChannelMediaTypes(channel.media_types)
+  const context = opts.context ?? (await loadChannelContext(channelId))
+  const { channel, mediaTypes } = context
 
   logger.info({
     channelId,
@@ -319,12 +437,6 @@ export async function generateChannelRecommendations(
     tasteProfile = averageEmbeddings(embeddings)
   }
 
-  // Get the owner's watch history to exclude what they have already seen, per media type
-  const [watchedMovieIds, watchedSeriesIds] = await Promise.all([
-    mediaTypes.includes('movie') ? getWatchedMovieIds(channel.owner_id) : Promise.resolve(new Set<string>()),
-    mediaTypes.includes('series') ? getWatchedSeriesIds(channel.owner_id) : Promise.resolve(new Set<string>()),
-  ])
-
   let modelId: string | null = null
   if (tasteProfile) {
     modelId = await getActiveEmbeddingModelId()
@@ -335,7 +447,6 @@ export async function generateChannelRecommendations(
 
   // Fetch more candidates than needed (3x) to enable variety through weighted sampling
   const poolSize = limit * 3
-  const ownerScope = await getLibraryScopeForUser(channel.owner_id)
 
   // Titles the list already holds count as unavailable, like watched ones; the pool query
   // over-fetches by the size of this set, so excluding them never shrinks the pool.
@@ -350,9 +461,10 @@ export async function generateChannelRecommendations(
           mediaTypes.map((mediaType) =>
             fetchCandidatePool(mediaType, tasteProfile, modelId, {
               genreFilters: channel.genre_filters ?? [],
-              scope: ownerScope,
-              watchedIds: unavailable(mediaType === 'movie' ? watchedMovieIds : watchedSeriesIds),
+              scope: context.scope,
+              watchedIds: unavailable(context.watchedIds[mediaType]),
               poolSize,
+              requireKeywords: opts.requireKeywords ?? [],
             })
           )
         )
@@ -368,12 +480,7 @@ export async function generateChannelRecommendations(
   // Opt-in: put the channel's own seeds in the output, ahead of the picks they inspired. They sit
   // on top of the limit rather than eating into it — the user asked for these titles by name, so
   // they should not cost the channel any recommendations.
-  const seeds = channel.include_seeds
-    ? await fetchSeedItems(
-        mediaTypes.includes('movie') ? (channel.example_movie_ids ?? []) : [],
-        mediaTypes.includes('series') ? (channel.example_series_ids ?? []) : []
-      )
-    : []
+  const seeds = channel.include_seeds ? seedItems(context.seeds) : []
   const seedIds = new Set(seeds.map((s) => s.itemId))
   const result = [...seeds, ...candidates.filter((c) => !seedIds.has(c.itemId))]
 

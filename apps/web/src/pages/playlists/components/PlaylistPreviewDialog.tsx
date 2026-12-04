@@ -23,6 +23,8 @@ interface PlaylistPreviewDialogProps {
   items: PreviewItem[]
   /** What the server decided about this list (absent while loading or on an older API). */
   meta?: PreviewMeta | null
+  /** The list is shown and its one-line reasons are still being written. */
+  reasonsPending?: boolean
   loading: boolean
   error: string | null
   confirming: boolean
@@ -48,6 +50,7 @@ export function PlaylistPreviewDialog({
   channel,
   items,
   meta,
+  reasonsPending = false,
   loading,
   error,
   confirming,
@@ -72,8 +75,8 @@ export function PlaylistPreviewDialog({
       ? pt('previewWebFound', { count: meta.fromWeb })
       : meta?.webSearch === 'unavailable'
         ? pt('previewWebUnavailable')
-        : meta?.webSearch === 'noSeeds'
-          ? pt('previewWebNoSeeds')
+        : meta?.webSearch === 'noBrief'
+          ? pt('previewWebNoBrief')
         : meta?.webSearch === 'off'
           ? pt('previewWebOff')
           : null
@@ -142,6 +145,24 @@ export function PlaylistPreviewDialog({
               <Typography variant="caption" color="text.secondary" display="block">
                 {webLine}
               </Typography>
+            )}
+            {meta && meta.webQueries.length > 0 && (
+              <Typography variant="caption" color="text.secondary" display="block">
+                {pt('previewWebQueries', { queries: meta.webQueries.map((q) => `“${q}”`).join(', ') })}
+              </Typography>
+            )}
+            {meta && meta.themeKeywords.length > 0 && (
+              <Typography variant="caption" color="text.secondary" display="block">
+                {pt('previewThemeKeywords', { tags: meta.themeKeywords.join(', ') })}
+              </Typography>
+            )}
+            {reasonsPending && (
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <CircularProgress size={12} />
+                <Typography variant="caption" color="text.secondary">
+                  {pt('previewReasonsPending')}
+                </Typography>
+              </Box>
             )}
             {seedCount > 0 && (
               <Typography variant="caption" color="text.secondary" display="block">

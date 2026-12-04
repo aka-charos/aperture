@@ -49,7 +49,7 @@
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsc -p tsconfig.build.json --watch",
     "typecheck": "tsc --noEmit",
-    "test:channels": "node --import tsx --test src/channels/listSize.test.ts",
+    "test:channels": "node --import tsx --test src/channels/listSize.test.ts src/channels/theme.test.ts src/channels/webQueries.test.ts",
     "test:justwatch": "node --import tsx --test src/justwatch/normalize.test.ts",
     "test:strm": "node --import tsx --test src/strm/posterOverlay.test.ts src/strm/artwork.test.ts src/strm/nfo.test.ts src/strm/legacyOutputRules.test.ts",
     "test:taste-centroid": "node --import tsx --test src/taste-profile/tasteCentroid.test.ts src/taste-profile/tasteCentroidCallSites.test.ts",

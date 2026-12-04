@@ -36,12 +36,14 @@ export function CollectionsPage() {
     formData,
     setFormData,
     editingChannel,
-    generatingChannelId,
+    generatingChannelIds,
     snackbar,
     setSnackbar,
     previewChannel,
     previewItems,
     previewMeta,
+    reasonsPending,
+    readyChannelIds,
     seedBusyIds,
     loadingPreview,
     previewError,
@@ -138,7 +140,8 @@ export function CollectionsPage() {
             <Grid item xs={12} sm={6} md={4} key={channel.id}>
               <PlaylistCard
                 channel={channel}
-                generatingChannelId={generatingChannelId}
+                generatingChannelIds={generatingChannelIds}
+                readyChannelIds={readyChannelIds}
                 onEdit={handleOpenDialog}
                 onDelete={handleDelete}
                 onGenerate={handleGeneratePlaylist}
@@ -190,6 +193,7 @@ export function CollectionsPage() {
         channel={previewChannel}
         items={previewItems}
         meta={previewMeta}
+        reasonsPending={reasonsPending}
         loading={loadingPreview}
         error={previewError}
         confirming={confirmingPreview}

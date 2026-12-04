@@ -22,15 +22,16 @@ export {
   resolveListSize,
   listSizeProblem,
   assembleChannelList,
-  webShareOf,
   type ListSize,
   type ListSizeProblem,
 } from './listSize.js'
 export {
   getChannelWebSearchSources,
-  CHANNEL_CRW_QUERIES,
+  CHANNEL_CRW_BUDGET_MS,
   type ChannelWebSearchSources,
 } from './webExpand.js'
+export { CHANNEL_WEB_QUERIES, parseSearchQueries, fallbackSearchQueries } from './webQueries.js'
+export { sharedThemeKeywords } from './theme.js'
 
 // Re-export utilities
 export { weightedRandomSample } from './utils.js'

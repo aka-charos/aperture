@@ -15,6 +15,8 @@ export interface ChannelRow {
   include_seeds: boolean
   /** Absent on rows read before migration 0233; absent means on. */
   web_expand?: boolean
+  /** Absent on rows read before migration 0234; absent means on. */
+  explain_picks?: boolean
   min_items?: number | null
   max_items?: number | null
   is_pinned_row: boolean
@@ -38,6 +40,8 @@ export interface ChannelCreateBody {
   includeSeeds?: boolean
   /** Checked at runtime (no body schema): anything but a boolean is refused. */
   webExpand?: unknown
+  /** Checked at runtime (no body schema): anything but a boolean is refused. */
+  explainPicks?: unknown
   /** null = the default (core `channels/listSize.ts`). Checked at runtime. */
   minItems?: unknown
   maxItems?: unknown
@@ -56,6 +60,8 @@ export interface ChannelUpdateBody {
   includeSeeds?: boolean
   /** Checked at runtime (no body schema): anything but a boolean is refused. */
   webExpand?: unknown
+  /** Checked at runtime (no body schema): anything but a boolean is refused. */
+  explainPicks?: unknown
   /** null = the default (core `channels/listSize.ts`). Checked at runtime. */
   minItems?: unknown
   maxItems?: unknown

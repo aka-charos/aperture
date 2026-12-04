@@ -12,6 +12,8 @@ export interface Channel {
   include_seeds?: boolean
   /** Absent on older responses; absent means on. */
   web_expand?: boolean
+  /** Absent on older responses; absent means on. */
+  explain_picks?: boolean
   /** null/absent = the default range, sent by the API in `ChannelOptions.listSize`. */
   min_items?: number | null
   max_items?: number | null
@@ -87,7 +89,11 @@ export interface PreviewMeta {
   generated: number
   fromWeb: number
   belowMinimum: boolean
-  webSearch: 'off' | 'unavailable' | 'noSeeds' | 'searched'
+  webSearch: 'off' | 'unavailable' | 'noBrief' | 'searched'
+  /** The web searches that ran. */
+  webQueries: string[]
+  /** The tags (shared by the seeds) the library picks were kept to; empty = none. */
+  themeKeywords: string[]
 }
 
 export interface FormData {
@@ -100,6 +106,8 @@ export interface FormData {
   mediaTypes: MediaType[]
   includeSeeds: boolean
   webExpand: boolean
+  /** Ask a model for a one-line "why it fits" per pick in the preview. */
+  explainPicks: boolean
   /** Text as typed; empty = the default. */
   minItems: string
   maxItems: string

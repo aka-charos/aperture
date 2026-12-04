@@ -76,20 +76,10 @@ export function listSizeProblem(
 }
 
 /**
- * Most web picks that go in ahead of the embedding picks: half the list, rounded up. Web picks
- * past it still fill in when the library runs short, so nothing found is lost, but a search that
- * resolves many titles can never push every embedding pick out. At the default maximum this is
- * the 20 web picks a generate always allowed.
- */
-export function webShareOf(max: number): number {
-  return Math.ceil(max / 2)
-}
-
-/**
- * Put a generated list together: seeds first (not counted), then web picks up to their share
- * (`webShareOf`), then embedding picks, then any further web picks while room is left; each title
- * once, generated titles cut at `max`. Web picks go first because a search named them as like
- * the seeds.
+ * Put a generated list together: seeds first (not counted), then web picks, then embedding
+ * picks, each title once, generated titles cut at `max`. With web search on, the web does the
+ * finding (searches written from what the list is for); embedding nearness only fills what the
+ * web left, so web picks are never capped below the maximum.
  */
 export function assembleChannelList(parts: {
   seeds: ChannelRecommendation[]
@@ -105,9 +95,7 @@ export function assembleChannelList(parts: {
     out.push(seed)
   }
   let generated = 0
-  const share = webShareOf(parts.max)
-  const ordered = [...parts.web.slice(0, share), ...parts.library, ...parts.web.slice(share)]
-  for (const pick of ordered) {
+  for (const pick of [...parts.web, ...parts.library]) {
     if (generated >= parts.max) break
     if (seen.has(pick.itemId)) continue
     seen.add(pick.itemId)

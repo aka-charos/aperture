@@ -40,6 +40,12 @@ export interface ChannelPickReasonInput {
   title: string
   year: number | null
   overview: string | null
+  /**
+   * Where the pick came from: a web search for this list (true) or nearness to the reference
+   * titles in the library (false/absent). Told to the writer, so it never invents a link the
+   * pick was not chosen for.
+   */
+  fromWeb?: boolean
 }
 
 function truncate(text: string, max: number): string {
@@ -90,10 +96,21 @@ function buildBrief(channel: {
   return parts.join('\n')
 }
 
-function buildPrompt(brief: string, picks: ChannelPickReasonInput[], langBlock: string): string {
+function buildPrompt(
+  brief: string,
+  picks: ChannelPickReasonInput[],
+  langBlock: string,
+  hasSeeds: boolean
+): string {
+  // A library pick is near the list's taste vector: its reference titles when it has some, else
+  // only its own words. Never claim reference titles a list does not have.
+  const libraryLabel = hasSeeds
+    ? '[picked for closeness to the reference titles]'
+    : '[picked for closeness to what the list asks for]'
   const lines = picks.map((pick, i) => {
     const parts = [`${i + 1}. ${pick.title}`]
     if (pick.year) parts.push(`(${pick.year})`)
+    parts.push(pick.fromWeb ? '[found by a web search for this list]' : libraryLabel)
     if (pick.overview) parts.push(`— synopsis: ${truncate(pick.overview, MAX_SYNOPSIS_CHARS)}`)
     return parts.join(' ')
   })
@@ -103,7 +120,8 @@ function buildPrompt(brief: string, picks: ChannelPickReasonInput[], langBlock: 
     'For each numbered title below, write ONE sentence telling the user why it earns a place on that list.\n' +
     'Rules:\n' +
     '- Tie it to the brief: the specific quality, tone, era or technique the list is built around. If the brief names reference titles, say what this shares with them.\n' +
-    '- Be concrete and confident. Never hedge or attribute: no "is often described as", "fans of X might enjoy", "is considered".\n' +
+    '- Be concrete. Never hedge or attribute: no "is often described as", "fans of X might enjoy", "is considered".\n' +
+    '- Be honest. If the title plainly does not fit what the list is for, do not invent a link: start the sentence with "Weak fit:" and say what is missing. The bracketed note says how it was picked; never claim another reason.\n' +
     '- Do NOT summarize the plot — the card shows the synopsis next to your note.\n' +
     '- Never invent facts. If you know little about a title, say what the synopsis and the brief have in common and stop there.\n' +
     '- Around 20-30 words. No title, no markdown, no bullet points.\n\n' +
@@ -137,6 +155,7 @@ async function writeChunk(
   writer: ShortTextWriter,
   brief: string,
   langBlock: string,
+  hasSeeds: boolean,
   chunk: IndexedPick[]
 ): Promise<Array<{ index: number; reason: string }>> {
   const text = await generateShortText({
@@ -146,7 +165,8 @@ async function writeChunk(
     prompt: buildPrompt(
       brief,
       chunk.map((entry) => entry.pick),
-      langBlock
+      langBlock,
+      hasSeeds
     ),
   })
 
@@ -223,7 +243,7 @@ export async function generateChannelPickReasons(
   for (let pass = 0; pass < 2 && remaining.length > 0; pass++) {
     const results = await Promise.all(
       chunkBy(remaining, BATCH_SIZE).map((chunk) =>
-        writeChunk(writer, brief, langBlock, chunk).catch((err) => {
+        writeChunk(writer, brief, langBlock, seedTitles.length > 0, chunk).catch((err) => {
           firstError ??= err
           return [] as Array<{ index: number; reason: string }>
         })

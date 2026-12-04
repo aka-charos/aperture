@@ -24,15 +24,16 @@ Navigate to **Playlists** in the sidebar (playlist icon).
    - **Genres** to match
    - **Media** — Movies, TV shows, or Both
    - **Seed titles** — "movies that define this playlist's vibe"; they steer generation, and an *Include the seed titles* toggle decides whether they're also *in* it
-   - **Web search** — on by default: also searches the web (Google search and fastCRW, whichever your admin set up) for titles like your seeds, and keeps the ones your library has
-   - **List size** — the fewest and most titles the playlist holds (default 20–40). Web finds fill up to half the list first, then picks from your library up to the maximum; included seeds come on top
+   - **Explain each pick** — on by default: an AI model writes one line on why each title fits, shown in the preview. Turn it off for quicker previews without those lines
+   - **Web search** — on by default: searches the web (Google search and fastCRW, whichever your admin set up) for titles that fit your description and preferences, and keeps the ones your library has
+   - **List size** — the fewest and most titles the playlist holds (default 20–40). Web finds go in first, then picks from your library fill the rest up to the maximum; included seeds come on top. When most of your seeds share a tag (say *christmas*), library picks stick to titles with it
    - **Preferences** — free text ("Dark atmosphere, morally complex characters, twist endings…")
 2. The sparkle buttons generate the preferences, name, or description for you — and when there's already text in the box, they offer **"Build on what I wrote"** instead of overwriting it
 3. Save — the playlist exists, empty, until you generate
 
 ## Generating: Preview, Then Approve
 
-Click a card's generate/refresh button and nothing is written yet — a **preview** opens first:
+Click a card's generate/refresh button and nothing is written yet — a **preview** opens first. Building it can take a minute or two; you can close it meanwhile, and the card shows **Preview ready** when it's done:
 
 - Every proposed title carries an **AI-written one-line reason** for why it fits; titles found by web search carry a **Web** badge
 - Remove anything you don't want

@@ -25,6 +25,7 @@ const initialFormData: FormData = {
   mediaTypes: ['movie'],
   includeSeeds: false,
   webExpand: true,
+  explainPicks: true,
   minItems: '',
   maxItems: '',
 }
@@ -34,6 +35,16 @@ const PREVIEW_POLL_MS = 2000
 const PREVIEW_GIVE_UP_MS = 15 * 60_000
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** A preview answer from the server: the list so far or final, with what it decided. */
+type PreviewResponse = { items?: PreviewItem[]; reasonsPending?: boolean } & Partial<PreviewMeta>
+
+/** One build being followed: its server id once known, and the list published so far. */
+interface PreviewBuild {
+  token: number
+  previewId: string | null
+  latest: PreviewResponse | null
+}
 
 /** A size field as typed: empty = the default (null); anything else is sent as a number. */
 function sizeValue(text: string): number | null {
@@ -64,15 +75,67 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
 
   // Generation state. A generate is a two-step flow: build the list, show it, then write the
   // approved set to the media server — so nothing lands in the library unseen.
-  const [generatingChannelId, setGeneratingChannelId] = useState<string | null>(null)
+  // Channels with a build or a write in flight (several builds may run at once, each in the
+  // background once its preview is closed).
+  const [generatingChannelIds, setGeneratingChannelIds] = useState<ReadonlySet<string>>(new Set())
   const [previewChannel, setPreviewChannel] = useState<Channel | null>(null)
   const [previewItems, setPreviewItems] = useState<PreviewItem[]>([])
   const [previewMeta, setPreviewMeta] = useState<PreviewMeta | null>(null)
   // Preview item ids (provider ids) whose seed change is being saved.
   const [seedBusyIds, setSeedBusyIds] = useState<Set<string>>(new Set())
-  // Bumped whenever a preview starts or closes; a poll whose number is stale stops and drops its
-  // answer, so a closed (or restarted) preview is never filled in by an old build.
-  const previewGeneration = useRef(0)
+  // The builds in flight, one per channel, each with the list the server has published so far.
+  // A poll whose entry was replaced or dropped stops and drops its answer.
+  const buildsRef = useRef(new Map<string, PreviewBuild>())
+  const buildTokens = useRef(0)
+  const unmountedRef = useRef(false)
+  // Which channel's preview is on screen (null = closed), and which build's list it shows.
+  const openPreviewRef = useRef<string | null>(null)
+  const displayedTokenRef = useRef<number | null>(null)
+  // Builds that finished while their preview was closed, waiting on their cards.
+  const [readyPreviews, setReadyPreviews] = useState<ReadonlyMap<string, PreviewResponse>>(new Map())
+  // The list is shown and its one-line reasons are still being written.
+  const [reasonsPending, setReasonsPending] = useState(false)
+
+  // Leaving the page stops asking; the server keeps an unread result for the next Generate.
+  useEffect(() => {
+    unmountedRef.current = false
+    return () => {
+      unmountedRef.current = true
+    }
+  }, [])
+
+  const markGenerating = (channelId: string, on: boolean) =>
+    setGeneratingChannelIds((prev) => {
+      if (prev.has(channelId) === on) return prev
+      const next = new Set(prev)
+      if (on) next.add(channelId)
+      else next.delete(channelId)
+      return next
+    })
+  const setReady = (channelId: string, data: PreviewResponse | null) =>
+    setReadyPreviews((prev) => {
+      if (!data && !prev.has(channelId)) return prev
+      const next = new Map(prev)
+      if (data) next.set(channelId, data)
+      else next.delete(channelId)
+      return next
+    })
+  /**
+   * Stop following a channel's build: its poll stops at the next answer. `discard` also tells
+   * the server, so the next Generate builds anew instead of handing it back.
+   */
+  const dropBuild = (channelId: string, opts: { discard?: boolean } = {}) => {
+    const build = buildsRef.current.get(channelId)
+    if (!build) return
+    buildsRef.current.delete(channelId)
+    markGenerating(channelId, false)
+    if (opts.discard && build.previewId) {
+      void fetch(`/api/channels/${channelId}/preview/${build.previewId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      }).catch(() => {})
+    }
+  }
   const [loadingPreview, setLoadingPreview] = useState(false)
   const [previewError, setPreviewError] = useState<string | null>(null)
   const [confirmingPreview, setConfirmingPreview] = useState(false)
@@ -217,6 +280,7 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
         mediaTypes: channel.media_types?.length ? channel.media_types : ['movie'],
         includeSeeds: !!channel.include_seeds,
         webExpand: channel.web_expand !== false,
+        explainPicks: channel.explain_picks !== false,
         minItems: channel.min_items != null ? String(channel.min_items) : '',
         maxItems: channel.max_items != null ? String(channel.max_items) : '',
       })
@@ -244,6 +308,7 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
       mediaTypes: formData.mediaTypes,
       includeSeeds: formData.includeSeeds,
       webExpand: formData.webExpand,
+      explainPicks: formData.explainPicks,
       minItems: sizeValue(formData.minItems),
       maxItems: sizeValue(formData.maxItems),
       // Honoured by POST (create); ignored by PUT (output type is immutable after creation).
@@ -262,6 +327,11 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
       })
 
       if (response.ok) {
+        // An edited list: a preview built from its old settings is out of date, waiting or not.
+        if (editingChannel) {
+          dropBuild(editingChannel.id, { discard: true })
+          setReady(editingChannel.id, null)
+        }
         handleCloseDialog()
         fetchChannels()
         setSnackbar({
@@ -342,30 +412,76 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
   /**
    * Step 1 of a generate: build the list and show it. Nothing is written yet, so a preview that
    * looks wrong can simply be cancelled.
+   *
+   * The build runs on the server (it can outlast a proxy's patience); this starts it and asks
+   * until it is done. The list is shown as soon as the server has it, and the one-line reasons
+   * fill in after. Closing the preview while the list is still being built does NOT stop it:
+   * the card keeps its spinner, and the finished list waits on the card (and on the server, if
+   * the page is left) until Generate is pressed again. `fresh` (Regenerate) always builds anew.
    */
-  const handleGeneratePlaylist = async (channelId: string) => {
+  const handleGeneratePlaylist = async (channelId: string, opts: { fresh?: boolean } = {}) => {
     const channel = channels.find((c) => c.id === channelId) ?? null
-    setPreviewChannel(channel)
+    const showPreviewOf = () => {
+      openPreviewRef.current = channelId
+      setPreviewChannel(channel)
+      setPreviewError(null)
+    }
+
+    // A build of this channel still running after its preview was closed: show it again.
+    const running = buildsRef.current.get(channelId)
+    if (!opts.fresh && running) {
+      showPreviewOf()
+      if (running.latest) {
+        showPreviewData(running.latest, false, running.token)
+      } else {
+        displayedTokenRef.current = null
+        setPreviewItems([])
+        setPreviewMeta(null)
+        setReasonsPending(false)
+        setLoadingPreview(true)
+      }
+      return
+    }
+
+    // A build that finished while its preview was closed: open the waiting list.
+    const ready = readyPreviews.get(channelId)
+    if (!opts.fresh && ready) {
+      showPreviewOf()
+      showPreviewData(ready, true, ++buildTokens.current)
+      setReady(channelId, null)
+      return
+    }
+
+    setReady(channelId, null)
+    // Regenerate replaces this channel's build; the server never hands the old one out again.
+    buildsRef.current.delete(channelId)
+    const build: PreviewBuild = { token: ++buildTokens.current, previewId: null, latest: null }
+    buildsRef.current.set(channelId, build)
+    showPreviewOf()
+    displayedTokenRef.current = null
     setPreviewItems([])
     setPreviewMeta(null)
-    setPreviewError(null)
+    setReasonsPending(false)
     setLoadingPreview(true)
-    setGeneratingChannelId(channelId)
+    markGenerating(channelId, true)
 
-    const generation = ++previewGeneration.current
-    const current = () => previewGeneration.current === generation
+    const current = () => !unmountedRef.current && buildsRef.current.get(channelId) === build
+    const open = () => openPreviewRef.current === channelId
+    const failMessage = `Failed to build the ${noun.toLowerCase()}`
 
     try {
-      // The build runs on the server in the background (it can outlast a proxy's patience); this
-      // starts it, then asks until it is done.
       const start = await fetch(`/api/channels/${channelId}/preview`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
+        body: JSON.stringify({ fresh: opts.fresh === true }),
       })
       if (!start.ok) throw new Error()
       const { previewId } = await start.json()
+      build.previewId = previewId
 
-      let data: ({ status: string; items?: PreviewItem[] } & Partial<PreviewMeta>) | null = null
+      let final: PreviewResponse | null = null
+      let failed = false
       const startedAt = Date.now()
       while (current() && Date.now() - startedAt < PREVIEW_GIVE_UP_MS) {
         await sleep(PREVIEW_POLL_MS)
@@ -375,43 +491,93 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
         })
         if (!poll.ok) throw new Error()
         const body = await poll.json()
-        if (body.status !== 'running') {
-          data = body
-          break
+        if (body.status === 'running') {
+          // The list exists; the reasons are still being written. Show it once, if open.
+          if (body.partial && current()) {
+            build.latest = body.partial
+            if (open() && displayedTokenRef.current !== build.token) {
+              showPreviewData(body.partial, false, build.token)
+            }
+          }
+          continue
         }
+        if (body.status === 'done') final = body
+        else failed = true
+        break
       }
       if (!current()) return
+      dropBuild(channelId)
 
-      if (data?.status === 'done') {
-        setPreviewItems(data.items || [])
-        setPreviewMeta(
-          data.listSize
-            ? {
-                listSize: data.listSize,
-                generated: data.generated ?? 0,
-                fromWeb: data.fromWeb ?? 0,
-                belowMinimum: data.belowMinimum === true,
-                webSearch: data.webSearch ?? 'off',
-              }
-            : null
-        )
+      if (!final || failed) throw new Error()
+      if (open()) {
+        showPreviewData(final, true, build.token)
       } else {
-        setPreviewError(`Failed to build the ${noun.toLowerCase()}`)
+        // Finished while its preview was closed: it waits on the card.
+        setReady(channelId, final)
+        setSnackbar({
+          open: true,
+          message: t(`${ns}.previewReady`, { name: channel?.name ?? '' }),
+          severity: 'success',
+        })
       }
     } catch {
-      if (current()) setPreviewError(`Failed to build the ${noun.toLowerCase()}`)
-    } finally {
-      if (current()) {
+      if (!current()) return
+      dropBuild(channelId)
+      if (open()) {
+        setPreviewError(failMessage)
         setLoadingPreview(false)
-        setGeneratingChannelId(null)
+        setReasonsPending(false)
+      } else {
+        setSnackbar({ open: true, message: failMessage, severity: 'error' })
       }
     }
   }
 
-  const handleClosePreview = () => {
-    previewGeneration.current++
+  /**
+   * Put a preview response on screen. A final answer for the build already on screen only adds
+   * the reasons, so titles removed or made seeds in the meantime stay as the owner left them.
+   */
+  const showPreviewData = (data: PreviewResponse, final: boolean, token: number) => {
+    const alreadyShown = displayedTokenRef.current === token
+    displayedTokenRef.current = token
+    if (final && alreadyShown) {
+      const reasons = new Map((data.items ?? []).map((item) => [item.id, item.reason]))
+      setPreviewItems((items) =>
+        items.map((item) => (item.reason ? item : { ...item, reason: reasons.get(item.id) }))
+      )
+    } else {
+      setPreviewItems(data.items ?? [])
+    }
+    setPreviewMeta(
+      data.listSize
+        ? {
+            listSize: data.listSize,
+            generated: data.generated ?? 0,
+            fromWeb: data.fromWeb ?? 0,
+            belowMinimum: data.belowMinimum === true,
+            webSearch: data.webSearch ?? 'off',
+            webQueries: data.webQueries ?? [],
+            themeKeywords: data.themeKeywords ?? [],
+          }
+        : null
+    )
     setLoadingPreview(false)
-    setGeneratingChannelId(null)
+    setReasonsPending(!final && data.reasonsPending !== false)
+  }
+
+  const handleClosePreview = () => {
+    const channelId = openPreviewRef.current
+    openPreviewRef.current = null
+    // Still building the list: let it finish in the background (the card keeps its spinner and
+    // then holds the result). Its list already on screen: closing dismisses it, here and on the
+    // server, so the next Generate does not bring it back.
+    const build = channelId ? buildsRef.current.get(channelId) : undefined
+    if (channelId && build && displayedTokenRef.current === build.token) {
+      dropBuild(channelId, { discard: true })
+    }
+    displayedTokenRef.current = null
+    setLoadingPreview(false)
+    setReasonsPending(false)
     setPreviewChannel(null)
     setPreviewItems([])
     setPreviewMeta(null)
@@ -420,7 +586,7 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
 
   /** Build the preview again — after seeds changed, or just for another draw. */
   const handleRegeneratePreview = () => {
-    if (previewChannel) void handleGeneratePlaylist(previewChannel.id)
+    if (previewChannel) void handleGeneratePlaylist(previewChannel.id, { fresh: true })
   }
 
   /**
@@ -480,7 +646,7 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
 
     const channelId = previewChannel.id
     setConfirmingPreview(true)
-    setGeneratingChannelId(channelId)
+    markGenerating(channelId, true)
 
     try {
       const response = await fetch(`/api/channels/${channelId}/generate`, {
@@ -506,7 +672,7 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
       setSnackbar({ open: true, message: `Failed to generate ${noun.toLowerCase()}`, severity: 'error' })
     } finally {
       setConfirmingPreview(false)
-      setGeneratingChannelId(null)
+      markGenerating(channelId, false)
     }
   }
 
@@ -705,7 +871,7 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
     formData,
     setFormData,
     editingChannel,
-    generatingChannelId,
+    generatingChannelIds,
     snackbar,
     setSnackbar,
     // Preview (pre-push) state
@@ -713,6 +879,8 @@ export function usePlaylistsData(outputType: 'playlist' | 'collection' = 'playli
     previewItems,
     previewMeta,
     seedBusyIds,
+    reasonsPending,
+    readyChannelIds: new Set(readyPreviews.keys()) as ReadonlySet<string>,
     loadingPreview,
     previewError,
     confirmingPreview,

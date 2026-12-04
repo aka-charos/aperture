@@ -14,8 +14,8 @@
 import { generateObject, generateText, type LanguageModel } from 'ai'
 import { z } from 'zod'
 import { createChildLogger } from '../lib/logger.js'
-import { query, queryOne } from '../lib/db.js'
-import { getLibraryScopeForUser, type LibraryScope } from '../lib/libraryScope.js'
+import { query } from '../lib/db.js'
+import type { LibraryScope } from '../lib/libraryScope.js'
 import {
   withWebSearchModel,
   getWebSearchProviderTools,
@@ -25,22 +25,59 @@ import {
 } from '../lib/ai-provider.js'
 import { getCrwConfig, isCrwEnabled } from '../lib/crw.js'
 import { searchCrwForWebPicks } from '../lib/crwChatSearch.js'
+import { generateShortText, getShortTextWriter } from '../lib/shortText.js'
+import { CHANNEL_WEB_QUERIES, fallbackSearchQueries, parseSearchQueries } from './webQueries.js'
 import { groundingSearchCount } from '../lib/groundingSearches.js'
-import { WATCH_HISTORY_PLAYED_SQL } from '../recommender/watchedExclusion.js'
-import { parseChannelMediaTypes } from './recommendations.js'
+import type { ChannelContext } from './recommendations.js'
 import type { ChannelMediaType, ChannelRecommendation } from './types.js'
 
 const logger = createChildLogger('channels-web-expand')
 
-const CandidateSchema = z.object({
-  title: z.string(),
-  year: z.number().int().optional(),
+/** A web-named title, cleaned (`toCandidates`), on its way to being matched to the library. */
+interface WebCandidate {
+  title: string
+  year?: number
   /** The model's own guess at what this is; only used to decide which table to try first. */
-  type: z.enum(['movie', 'show']).optional(),
-  imdbId: z.string().optional(),
-  tmdbId: z.string().optional(),
+  type?: 'movie' | 'show'
+  imdbId?: string
+  tmdbId?: string
+}
+
+/**
+ * What a structuring model is asked to return. Lenient on purpose: Gemini writes `null` for a
+ * field it has no value for and may give a year as a fraction, and a strict schema then refuses
+ * the WHOLE answer, handing the job to a slower model. No length cap here either (a long page
+ * list can name more than any cap); `toCandidates` cleans and cuts it.
+ */
+const StructuredCandidateSchema = z.object({
+  title: z.string(),
+  year: z.number().nullish(),
+  type: z.enum(['movie', 'show']).nullish(),
+  imdbId: z.string().nullish(),
+  tmdbId: z.string().nullish(),
 })
-type WebCandidate = z.infer<typeof CandidateSchema>
+const CandidatesSchema = z.object({ candidates: z.array(StructuredCandidateSchema) })
+
+/** Most candidates kept from one structuring answer; more only costs resolution time. */
+const MAX_CANDIDATES = 100
+
+function toCandidates(raw: Array<z.infer<typeof StructuredCandidateSchema>>): WebCandidate[] {
+  const out: WebCandidate[] = []
+  for (const item of raw) {
+    const title = item.title.trim()
+    if (!title) continue
+    const year = typeof item.year === 'number' && Number.isFinite(item.year) ? Math.round(item.year) : undefined
+    out.push({
+      title,
+      ...(year ? { year } : {}),
+      ...(item.type ? { type: item.type } : {}),
+      ...(item.imdbId?.trim() ? { imdbId: item.imdbId.trim() } : {}),
+      ...(item.tmdbId?.trim() ? { tmdbId: item.tmdbId.trim() } : {}),
+    })
+    if (out.length >= MAX_CANDIDATES) break
+  }
+  return out
+}
 
 interface Seed {
   id: string
@@ -96,12 +133,6 @@ function seedLabel(seed: Seed): string {
 }
 
 /**
- * Seeds asked about on fastCRW per run. CRW serializes searches on one browser tab and each
- * search may take up to `CHAT_CRW_REQUEST_TIMEOUT_MS`, so this bounds what a preview can wait on
- * it. A different few seeds are asked each run, so regenerating explores the rest.
- */
-export const CHANNEL_CRW_QUERIES = 3
-/**
  * No new fastCRW search starts once this much time has gone by, so a slow or queued CRW costs a
  * build at most this plus one search, not every search at its full cap.
  */
@@ -123,64 +154,97 @@ export async function getChannelWebSearchSources(): Promise<ChannelWebSearchSour
   return { google, fastcrw }
 }
 
-/** Fisher–Yates on a copy. */
-function shuffled<T>(items: T[]): T[] {
-  const out = [...items]
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[out[i], out[j]] = [out[j], out[i]]
-  }
-  return out
+/** What the list is for, as every web step sees it. */
+interface ListBrief {
+  name: string
+  description: string | null
+  textPreferences: string | null
+  genres: string[]
+  seeds: Seed[]
+  /** "movies", "TV series" or "movies and TV series". */
+  wanted: string
+}
+
+function briefText(brief: ListBrief): string {
+  return [
+    `List name: ${brief.name}`,
+    brief.description?.trim() ? `Description: ${brief.description.trim()}` : '',
+    brief.textPreferences?.trim() ? `What it is for: ${brief.textPreferences.trim()}` : '',
+    brief.genres.length ? `Genres: ${brief.genres.join(', ')}` : '',
+    brief.seeds.length ? `Reference titles: ${brief.seeds.map(seedLabel).join('; ')}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 
 /**
- * Google grounding: one grounded call naming similar titles per seed. Returns its prose, or null
- * when the Web Search role is unconfigured, refused or answered nothing.
+ * The searches fastCRW runs, written by a model from the list's brief (`webQueries.ts` says why
+ * seed-based searches miss). Chat first: the build is waiting. Falls back to the seed-based
+ * searches when no model answers.
+ */
+async function writeSearchQueries(brief: ListBrief): Promise<string[]> {
+  try {
+    const text = await generateShortText({
+      purpose: 'playlist web search queries',
+      writer: await getShortTextWriter({ preferChat: true, fallbackToChat: true }),
+      prompt:
+        `${briefText(brief)}\n\n` +
+        `Write ${CHANNEL_WEB_QUERIES} web search queries that would find articles and lists recommending ${brief.wanted} ` +
+        'that belong on this list. Each query takes a different angle of the brief (its theme, its moods, the kinds ' +
+        'of titles it asks for), is written the way people search for recommendations ("best … movies", "… films ' +
+        'list"), is in English, and is 3 to 9 words. Do not search for the reference titles themselves.\n' +
+        'Reply with one query per line and nothing else.',
+    })
+    const queries = parseSearchQueries(text)
+    if (queries.length > 0) return queries
+  } catch (err) {
+    logger.info(
+      { err: err instanceof Error ? err.message : String(err) },
+      'Channel web expansion: no model wrote search queries; using the seed-based ones'
+    )
+  }
+  return fallbackSearchQueries(brief.name, brief.seeds)
+}
+
+/**
+ * Google grounding: one grounded call finding titles that belong on the list, from its brief.
+ * Returns its prose and the searches Google ran, or null when the Web Search role is
+ * unconfigured, refused or answered nothing.
  */
 async function groundedSuggestions(
-  seeds: Seed[],
-  wanted: string,
-  textPreferences: string | null,
-  genres: string[]
-): Promise<string | null> {
-  const prefLine = textPreferences?.trim()
-    ? `\nViewer preferences to honour: ${textPreferences.trim()}`
-    : ''
-  const genreLine = genres.length ? `\nLean toward these genres: ${genres.join(', ')}` : ''
-
+  brief: ListBrief,
+  count: number
+): Promise<{ text: string; queries: string[] } | null> {
   try {
     const tools = await getWebSearchProviderTools()
-    return await withWebSearchModel<string | null>(async (model, _attempt, noteSearches) => {
-      const pass = await generateText({
-        model,
-        tools,
-        prompt:
-          `Using current web information, recommend ${wanted} that are SIMILAR to each of the seed titles below — ` +
-          'same franchise or creator/director, or strongly comparable in theme, tone and style. ' +
-          `Recommend ONLY ${wanted}. ` +
-          `Give about 4-6 similar titles for EACH seed. For each, state the exact title, release year, ` +
-          'and whether it is a movie or a TV series. ' +
-          'Include an IMDb id (tt…) or TMDb id ONLY if it appears in a source you actually used; otherwise omit it.' +
-          prefLine +
-          genreLine +
-          `\n\nSeed titles: ${seeds.map(seedLabel).join('; ')}`,
-      })
-      noteSearches(groundingSearchCount(pass.providerMetadata))
-      const grounding = (
-        pass.providerMetadata?.google as
-          | { groundingMetadata?: { webSearchQueries?: string[] } }
-          | undefined
-      )?.groundingMetadata
-      logger.info(
-        {
-          seeds: seeds.length,
-          webSearchQueries: grounding?.webSearchQueries ?? [],
-          sources: pass.sources?.length ?? 0,
-        },
-        'Channel web expansion: grounding completed'
-      )
-      return { value: pass.text?.trim() ? pass.text : null, usage: pass.usage }
-    })
+    return await withWebSearchModel<{ text: string; queries: string[] } | null>(
+      async (model, _attempt, noteSearches) => {
+        const pass = await generateText({
+          model,
+          tools,
+          prompt:
+            `${briefText(brief)}\n\n` +
+            `Using current web information, find ${brief.wanted} that belong on this list. Run several searches ` +
+            "from different angles of the list's description and purpose, not only titles like the reference ones. " +
+            `Recommend ONLY ${brief.wanted}, about ${count} of them, each one fitting the list as described. ` +
+            'Leave out the reference titles themselves. For each, state the exact title, release year, and whether ' +
+            'it is a movie or a TV series. Include an IMDb id (tt…) or TMDb id ONLY if it appears in a source you ' +
+            'actually used; otherwise omit it.',
+        })
+        noteSearches(groundingSearchCount(pass.providerMetadata))
+        const grounding = (
+          pass.providerMetadata?.google as
+            | { groundingMetadata?: { webSearchQueries?: string[] } }
+            | undefined
+        )?.groundingMetadata
+        const queries = grounding?.webSearchQueries ?? []
+        logger.info(
+          { webSearchQueries: queries, sources: pass.sources?.length ?? 0 },
+          'Channel web expansion: grounding completed'
+        )
+        return { value: pass.text?.trim() ? { text: pass.text, queries } : null, usage: pass.usage }
+      }
+    )
   } catch (err) {
     // Includes "Web Search role not configured": this source is simply off then.
     logger.info({ err: err instanceof Error ? err.message : String(err) }, 'Channel web expansion: no grounding')
@@ -189,17 +253,16 @@ async function groundedSuggestions(
 }
 
 /**
- * fastCRW: a "films like X" search for a few seeds, pages cleaned and trimmed by core
- * `searchCrwForWebPicks`. Sequential, because CRW runs one search at a time anyway.
+ * fastCRW: the written searches, one at a time (CRW runs one at a time anyway), pages cleaned and
+ * trimmed by core `searchCrwForWebPicks`.
  */
-async function crwSuggestions(seeds: Seed[]): Promise<string | null> {
-  const asked = shuffled(seeds).slice(0, CHANNEL_CRW_QUERIES)
+async function crwSuggestions(queries: string[]): Promise<{ text: string | null; queries: string[] }> {
   const blocks: string[] = []
+  const ran: string[] = []
   const startedAt = Date.now()
-  for (const seed of asked) {
+  for (const query of queries) {
     if (Date.now() - startedAt >= CHANNEL_CRW_BUDGET_MS) break
-    const noun = seed.mediaType === 'series' ? 'tv shows' : 'movies'
-    const query = `${noun} like ${seed.title}${seed.year ? ` ${seed.year}` : ''}`
+    ran.push(query)
     const pages = await searchCrwForWebPicks(query)
     if (!pages?.length) continue
     blocks.push(
@@ -207,70 +270,68 @@ async function crwSuggestions(seeds: Seed[]): Promise<string | null> {
         pages.map((p) => `### ${p.title || p.domain} (${p.domain})\n${p.text}`).join('\n\n')
     )
   }
-  logger.info(
-    { asked: asked.map((s) => s.title), answered: blocks.length },
-    'Channel web expansion: fastCRW completed'
-  )
-  return blocks.length > 0 ? blocks.join('\n\n') : null
+  logger.info({ queries: ran, answered: blocks.length }, 'Channel web expansion: fastCRW completed')
+  return { text: blocks.length > 0 ? blocks.join('\n\n') : null, queries: ran }
 }
-
-const CandidatesSchema = z.object({ candidates: z.array(CandidateSchema).max(100) })
 
 /**
  * Turn the gathered web material into typed candidates. Google structures when grounding
- * contributed (it is evidently working and its structured output is reliable); otherwise the
- * Text Generation model, then Chat, so fastCRW's pages survive a Google outage or a setup
- * without Google.
+ * contributed (it is evidently working, and its structured output is quick and reliable);
+ * otherwise Chat, then Text Generation, so fastCRW's pages survive a Google outage or a setup
+ * without Google. Chat goes first of the two because someone is waiting on this: Text
+ * Generation is tuned for batch prose and may run on a slow service tier or high reasoning
+ * effort (one preview spent 75 s structuring there).
  */
 async function structureCandidates(
   material: string,
-  context: {
-    preferGoogle: boolean
-    seeds: Seed[]
-    wanted: string
-    textPreferences: string | null
-    genres: string[]
-  }
+  brief: ListBrief,
+  preferGoogle: boolean
 ): Promise<WebCandidate[]> {
-  const brief = [
-    context.textPreferences?.trim() ? `What this list is for: ${context.textPreferences.trim()}` : '',
-    context.genres.length ? `Genres it leans toward: ${context.genres.join(', ')}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n')
   const prompt =
-    `Below is web material about ${context.wanted} similar to these seed titles: ` +
-    `${context.seeds.map(seedLabel).join('; ')}.\n\n` +
-    `Extract the ${context.wanted} it recommends as similar to the seeds into structured candidates.\n` +
-    '- Only titles the material presents as recommendations or as similar. Skip site menus, ' +
-    '"trending" or "popular now" lists, adverts, and the seed titles themselves.\n' +
-    (brief
-      ? '- Keep only titles that plausibly fit the brief below; drop ones that clearly do not.\n'
-      : '') +
+    `${briefText(brief)}\n\n` +
+    `Below is web material found for this list. Extract the ${brief.wanted} it recommends that belong on the ` +
+    'list into structured candidates.\n' +
+    '- Only titles the material presents as recommendations. Skip site menus, "trending" or "popular now" ' +
+    'lists, adverts, and the reference titles themselves.\n' +
+    '- Keep only titles that fit the list as described above; drop ones that clearly do not.\n' +
     '- Set type to "movie" or "show" based on what the material says it is.\n' +
+    '- Give the release year when the material states it.\n' +
     '- Set imdbId/tmdbId ONLY if explicitly present in the material — never guess or invent an id.\n' +
-    (brief ? `\n${brief}\n` : '') +
     `\n---\n${material}`
 
   const viaGoogle = async () =>
     withWebSearchModel<WebCandidate[]>(async (model) => {
       const { object, usage } = await generateObject({ model, schema: CandidatesSchema, prompt })
-      return { value: object.candidates, usage }
+      return { value: toCandidates(object.candidates), usage }
     })
   const viaModel = (get: () => Promise<LanguageModel>) => async () => {
     const { object } = await generateObject({ model: await get(), schema: CandidatesSchema, prompt })
-    return object.candidates
+    return toCandidates(object.candidates)
   }
-  const order = context.preferGoogle
-    ? [viaGoogle, viaModel(getTextGenerationModelInstance), viaModel(getChatModelInstance)]
-    : [viaModel(getTextGenerationModelInstance), viaModel(getChatModelInstance), viaGoogle]
+  const order: Array<[string, () => Promise<WebCandidate[]>]> = preferGoogle
+    ? [
+        ['webSearch', viaGoogle],
+        ['chat', viaModel(getChatModelInstance)],
+        ['textGeneration', viaModel(getTextGenerationModelInstance)],
+      ]
+    : [
+        ['chat', viaModel(getChatModelInstance)],
+        ['textGeneration', viaModel(getTextGenerationModelInstance)],
+        ['webSearch', viaGoogle],
+      ]
 
-  for (const attempt of order) {
+  for (const [role, attempt] of order) {
+    const startedAt = Date.now()
     try {
-      return await attempt()
+      const candidates = await attempt()
+      logger.info(
+        { role, candidates: candidates.length, ms: Date.now() - startedAt },
+        'Channel web expansion: structured'
+      )
+      return candidates
     } catch (err) {
       logger.warn(
-        { err: err instanceof Error ? err.message : String(err) },
+        { role, ms: Date.now() - startedAt, err: err instanceof Error ? err.message : String(err) },
         'Channel web expansion: structuring attempt failed; trying the next model'
       )
     }
@@ -279,35 +340,31 @@ async function structureCandidates(
 }
 
 /**
- * Ask every configured web source for titles like the seeds, concurrently, and structure what
- * came back in one pass. Empty when no source is configured or none found anything.
+ * Search the web for titles that belong on the list, from its brief: Google grounding and
+ * fastCRW (running searches a model wrote from the brief) concurrently, then one structuring
+ * pass. Also returns the searches that ran, for the preview to show.
  */
-async function gatherSimilarCandidates(
-  seeds: Seed[],
-  mediaTypes: ChannelMediaType[],
-  textPreferences: string | null,
-  genres: string[]
-): Promise<WebCandidate[]> {
-  const wanted = describeWanted(mediaTypes)
+async function gatherListCandidates(
+  brief: ListBrief,
+  sources: ChannelWebSearchSources,
+  count: number
+): Promise<{ candidates: WebCandidate[]; queries: string[] }> {
   const [grounded, crawled] = await Promise.all([
-    groundedSuggestions(seeds, wanted, textPreferences, genres),
-    crwSuggestions(seeds),
+    sources.google ? groundedSuggestions(brief, count) : Promise.resolve(null),
+    sources.fastcrw
+      ? writeSearchQueries(brief).then((queries) => crwSuggestions(queries))
+      : Promise.resolve({ text: null, queries: [] as string[] }),
   ])
+  const queries = [...new Set([...crawled.queries, ...(grounded?.queries ?? [])])]
   const material = [
-    grounded ? `# Web search answer\n${grounded}` : '',
-    crawled ? `# Web pages\n${crawled}` : '',
+    grounded ? `# Web search answer\n${grounded.text}` : '',
+    crawled.text ? `# Web pages\n${crawled.text}` : '',
   ]
     .filter(Boolean)
     .join('\n\n')
-  if (!material) return []
+  if (!material) return { candidates: [], queries }
 
-  return structureCandidates(material, {
-    preferGoogle: !!grounded,
-    seeds,
-    wanted,
-    textPreferences,
-    genres,
-  })
+  return { candidates: await structureCandidates(material, brief, !!grounded), queries }
 }
 
 /**
@@ -356,7 +413,16 @@ async function resolveToLibraryItems(
   const seen = new Set<string>(excludeIds)
   const pending = [...candidates]
 
-  const accept = (row: LibraryRow, cand: WebCandidate, mediaType: ChannelMediaType): boolean => {
+  // Which web name became which library title, and how: written to the log, so a wrong pick can
+  // be traced to its match.
+  const matchLog: Array<{ web: string; library: string; via: string }> = []
+
+  const accept = (
+    row: LibraryRow,
+    cand: WebCandidate,
+    mediaType: ChannelMediaType,
+    via: string
+  ): boolean => {
     if (!row.provider_item_id) return false
     // Held in a library the owner may not open (lib/libraryScope.ts).
     if (allowedLibraries && (!row.provider_library_id || !allowedLibraries.has(row.provider_library_id))) return false
@@ -375,6 +441,11 @@ async function resolveToLibraryItems(
       year: row.year,
       score: 0.5,
       fromWeb: true,
+    })
+    matchLog.push({
+      web: cand.year ? `${cand.title} (${cand.year})` : cand.title,
+      library: row.year ? `${row.title} (${row.year})` : row.title,
+      via,
     })
     return true
   }
@@ -403,7 +474,7 @@ async function resolveToLibraryItems(
         const row = (rowsByType.get(mediaType) ?? []).find(
           (r) => !!r[column] && r[column] === candId
         )
-        if (row && titlesAgree(row.title, cand.title) && accept(row, cand, mediaType)) {
+        if (row && titlesAgree(row.title, cand.title) && accept(row, cand, mediaType, column)) {
           pending.splice(i, 1)
           break
         }
@@ -411,9 +482,12 @@ async function resolveToLibraryItems(
     }
   }
 
-  // Tier 3 — residual: title contained in a library title (both folded by aperture_search_key,
-  // the stored, trigram-indexed key) + year (±1), exact title first. One query per media type
-  // for every remaining candidate, rather than one per candidate.
+  // Tier 3 — residual: the WHOLE title, never a title merely containing the name ("Elf" must not
+  // become "The Man Who Cheated Himself"). Both sides folded by aperture_search_key. A library
+  // title matches when it equals the name once edition notes in brackets are dropped ("Lethal
+  // Weapon (Remastered)"), or when its part before a colon equals the name and the years agree
+  // ("Rare Exports: A Christmas Tale"). The trigram-indexed containment test only narrows the
+  // rows; it decides nothing. One query per media type for every remaining candidate.
   const residualRows = new Map<ChannelMediaType, Map<number, LibraryRow[]>>()
   if (pending.length > 0) {
     const titles = pending.map((c) => c.title)
@@ -423,12 +497,22 @@ async function resolveToLibraryItems(
         `SELECT q.idx::int AS idx, m.*
          FROM unnest($1::text[]) WITH ORDINALITY AS q(title, idx)
          CROSS JOIN LATERAL (
+           SELECT aperture_search_key(q.title) AS key, ($2::int[])[q.idx] AS year
+         ) k
+         CROSS JOIN LATERAL (
            SELECT ${RESOLVE_COLUMNS.split(', ').map((c) => `t.${c}`).join(', ')}
            FROM ${MEDIA_TABLES[mediaType]} t
-           WHERE aperture_search_key(q.title) <> ''
-             AND t.title_search_key LIKE '%' || aperture_search_key(q.title) || '%'
-           ORDER BY (t.title_search_key = aperture_search_key(q.title)) DESC,
-                    ABS(COALESCE(t.year, 0) - COALESCE(($2::int[])[q.idx], 0))
+           WHERE k.key <> ''
+             AND t.title_search_key LIKE '%' || k.key || '%'
+             AND (
+               aperture_search_key(regexp_replace(t.title, '[[:space:]]*[(][^)]*[)]', '', 'g')) = k.key
+               OR (
+                 position(':' in t.title) > 0
+                 AND aperture_search_key(split_part(t.title, ':', 1)) = k.key
+                 AND k.year IS NOT NULL AND t.year IS NOT NULL AND ABS(t.year - k.year) <= 1
+               )
+             )
+           ORDER BY ABS(COALESCE(t.year, 0) - COALESCE(k.year, 0))
            LIMIT 5
          ) m`,
         [titles, years]
@@ -448,6 +532,10 @@ async function resolveToLibraryItems(
     for (const mediaType of resolutionOrder(cand, mediaTypes)) {
       // WITH ORDINALITY counts from 1.
       const rows = residualRows.get(mediaType)?.get(index + 1) ?? []
+      // A name without a year that the library holds as two different works ("A Christmas
+      // Carol", 1938 and 2009) says neither: no pick is better than the wrong one. Copies of one
+      // work (same TMDb id) are not a choice.
+      if (!cand.year && distinctWorks(rows) > 1) continue
       const row = rows.find(
         (r) =>
           !seen.has(r.id) &&
@@ -455,107 +543,68 @@ async function resolveToLibraryItems(
           !!r.provider_item_id &&
           (!cand.year || !r.year || Math.abs(r.year - cand.year) <= 1)
       )
-      if (row && accept(row, cand, mediaType)) break
+      if (row && accept(row, cand, mediaType, 'title')) break
     }
   }
 
+  logger.info({ matches: matchLog.slice(0, limit) }, 'Channel web expansion: matched to the library')
   return matched.slice(0, limit)
 }
 
-/**
- * What a web expansion did: searched (whatever it found), or had no seeds to search for. A
- * search needs seeds; a channel defined by genres and preferences alone has nothing to ask.
- */
+/** How many different works some library rows are: copies sharing a TMDb id count once. */
+function distinctWorks(rows: LibraryRow[]): number {
+  return new Set(rows.map((r) => (r.tmdb_id ? `tmdb:${r.tmdb_id}` : `row:${r.id}`))).size
+}
+
+/** What a web expansion did, and the searches it ran. */
 export interface WebExpansion {
   items: ChannelRecommendation[]
-  outcome: 'searched' | 'noSeeds'
+  /** Searched (whatever it found), or had nothing to search from: no description, preferences or seeds. */
+  outcome: 'searched' | 'noBrief'
+  /** The searches that ran (fastCRW's written ones, then Google's own), for the preview to show. */
+  queries: string[]
+}
+
+/** Titles asked of the web per build: enough to fill the list after library matching loses some. */
+function webAskCount(limit: number): number {
+  return Math.min(80, Math.max(20, Math.ceil(limit * 1.5)))
 }
 
 /**
- * Expand a channel's recommendation pool with in-library titles the web considers similar to
- * the channel's seeds. `existing` is excluded so we only add net-new items.
+ * Search the web for titles that belong on the channel, from its name, description,
+ * preferences and seeds, and keep the ones the owner's library holds. `existing` is excluded so
+ * only net-new items come back.
  */
 export async function gatherWebExpansion(
-  channelId: string,
+  context: ChannelContext,
   existing: ChannelRecommendation[],
-  limit = 20
+  limit = 20,
+  sources?: ChannelWebSearchSources
 ): Promise<WebExpansion> {
-  const channel = await queryOne<{
-    owner_id: string
-    genre_filters: string[] | null
-    text_preferences: string | null
-    example_movie_ids: string[] | null
-    example_series_ids: string[] | null
-    media_types: string[] | null
-    max_parental_rating: number | null
-  }>(
-    `SELECT c.owner_id, c.genre_filters, c.text_preferences, c.example_movie_ids,
-            c.example_series_ids, c.media_types, u.max_parental_rating
-     FROM channels c JOIN users u ON u.id = c.owner_id
-     WHERE c.id = $1`,
-    [channelId]
-  )
+  const { channel, mediaTypes } = context
+  const channelId = channel.id
+  // Seeds of the media the channel holds (`loadChannelContext`).
+  const seeds: Seed[] = context.seeds.map(({ id, title, year, mediaType }) => ({ id, title, year, mediaType }))
 
-  if (!channel) return { items: [], outcome: 'noSeeds' }
+  // Something to search from: the list's own words or its reference titles. A name alone says
+  // too little to search on.
+  const hasWords = !!channel.description?.trim() || !!channel.text_preferences?.trim()
+  if (seeds.length === 0 && !hasWords) return { items: [], outcome: 'noBrief', queries: [] }
 
-  const mediaTypes = parseChannelMediaTypes(channel.media_types)
-  const seeds: Seed[] = []
-
-  // Only seeds of the media the channel holds now: a series seed left from when it was mixed
-  // would spend a search on titles it can never keep.
-  if (mediaTypes.includes('movie') && channel.example_movie_ids?.length) {
-    const rows = await query<{ id: string; title: string; year: number | null }>(
-      'SELECT id, title, year FROM movies WHERE id = ANY($1)',
-      [channel.example_movie_ids]
-    )
-    seeds.push(...rows.rows.map((r) => ({ ...r, mediaType: 'movie' as const })))
-  }
-
-  if (mediaTypes.includes('series') && channel.example_series_ids?.length) {
-    const rows = await query<{ id: string; title: string; year: number | null }>(
-      'SELECT id, title, year FROM series WHERE id = ANY($1)',
-      [channel.example_series_ids]
-    )
-    seeds.push(...rows.rows.map((r) => ({ ...r, mediaType: 'series' as const })))
-  }
-
-  if (seeds.length === 0) return { items: [], outcome: 'noSeeds' }
-
-  const candidates = await gatherSimilarCandidates(
+  const brief: ListBrief = {
+    name: channel.name,
+    description: channel.description,
+    textPreferences: channel.text_preferences,
+    genres: channel.genre_filters ?? [],
     seeds,
-    mediaTypes,
-    channel.text_preferences,
-    channel.genre_filters ?? []
+    wanted: describeWanted(mediaTypes),
+  }
+  const { candidates, queries } = await gatherListCandidates(
+    brief,
+    sources ?? (await getChannelWebSearchSources()),
+    webAskCount(limit)
   )
-  if (candidates.length === 0) return { items: [], outcome: 'searched' }
-
-  const watchedIdsByType: Record<ChannelMediaType, Set<string>> = {
-    movie: new Set<string>(),
-    series: new Set<string>(),
-  }
-
-  // Played, not "has a row" — a favorited-but-unwatched title has one, and
-  // excluding it here is the opposite of what a channel is for.
-  if (mediaTypes.includes('movie')) {
-    const watched = await query<{ movie_id: string }>(
-      `SELECT wh.movie_id FROM watch_history wh
-       WHERE wh.user_id = $1 AND ${WATCH_HISTORY_PLAYED_SQL}`,
-      [channel.owner_id]
-    )
-    watchedIdsByType.movie = new Set(watched.rows.map((r) => r.movie_id))
-  }
-
-  if (mediaTypes.includes('series')) {
-    const watched = await query<{ series_id: string }>(
-      `SELECT DISTINCT e.series_id
-       FROM watch_history wh
-       JOIN episodes e ON e.id = wh.episode_id
-       WHERE wh.user_id = $1 AND wh.media_type = 'episode' AND e.series_id IS NOT NULL
-         AND ${WATCH_HISTORY_PLAYED_SQL}`,
-      [channel.owner_id]
-    )
-    watchedIdsByType.series = new Set(watched.rows.map((r) => r.series_id))
-  }
+  if (candidates.length === 0) return { items: [], outcome: 'searched', queries }
 
   // A seed is never a web pick: included seeds are already in the list, and an excluded one
   // was left out on purpose.
@@ -565,8 +614,10 @@ export async function gatherWebExpansion(
     candidates,
     mediaTypes,
     excludeIds,
-    watchedIdsByType,
-    await getLibraryScopeForUser(channel.owner_id),
+    // Played, not "has a row" — a favorited-but-unwatched title has one, and excluding it here
+    // is the opposite of what a channel is for.
+    context.watchedIds,
+    context.scope,
     limit
   )
 
@@ -581,5 +632,5 @@ export async function gatherWebExpansion(
     'Channel web expansion resolved'
   )
 
-  return { items: extras, outcome: 'searched' }
+  return { items: extras, outcome: 'searched', queries }
 }

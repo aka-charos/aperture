@@ -8,7 +8,6 @@ import {
   generatedCount,
   listSizeProblem,
   resolveListSize,
-  webShareOf,
 } from './listSize.js'
 import type { ChannelRecommendation } from './types.js'
 
@@ -70,9 +69,7 @@ test('the list is seeds, then web picks, then embedding picks, cut at max', () =
   assert.equal(generatedCount(list), 4)
 })
 
-test('web picks take at most half the list ahead of the embedding picks', () => {
-  assert.equal(webShareOf(40), 20)
-  assert.equal(webShareOf(5), 3)
+test('web picks fill first and may take the whole list', () => {
   const list = assembleChannelList({
     seeds: [],
     web: [rec('w1'), rec('w2'), rec('w3'), rec('w4')],
@@ -81,7 +78,7 @@ test('web picks take at most half the list ahead of the embedding picks', () => 
   })
   assert.deepEqual(
     list.map((r) => r.itemId),
-    ['w1', 'w2', 'l1', 'l2']
+    ['w1', 'w2', 'w3', 'w4']
   )
 })
 
@@ -102,15 +99,15 @@ test('a title appears once, its first appearance wins', () => {
   )
 })
 
-test('web picks past their share fill in when the library runs short', () => {
+test('embedding picks fill what the web left', () => {
   const list = assembleChannelList({
     seeds: [],
-    web: [rec('w1'), rec('w2'), rec('w3'), rec('w4')],
-    library: [rec('l1')],
-    max: 4,
+    web: [rec('w1')],
+    library: [rec('l1'), rec('l2'), rec('l3')],
+    max: 3,
   })
   assert.deepEqual(
     list.map((r) => r.itemId),
-    ['w1', 'w2', 'l1', 'w3']
+    ['w1', 'l1', 'l2']
   )
 })

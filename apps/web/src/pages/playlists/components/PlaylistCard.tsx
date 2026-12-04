@@ -16,6 +16,7 @@ import {
 import EditIcon from '@mui/icons-material/Edit'
 import DeleteIcon from '@mui/icons-material/Delete'
 import RefreshIcon from '@mui/icons-material/Refresh'
+import PlaylistAddCheckIcon from '@mui/icons-material/PlaylistAddCheck'
 import HomeIcon from '@mui/icons-material/Home'
 import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined'
 import PlaylistPlayIcon from '@mui/icons-material/PlaylistPlay'
@@ -27,7 +28,10 @@ import type { Channel, PlaylistItem } from '../types'
 
 interface PlaylistCardProps {
   channel: Channel
-  generatingChannelId: string | null
+  /** Channels with a build or a write in flight. */
+  generatingChannelIds: ReadonlySet<string>
+  /** Previews built while their popup was closed, waiting to be reviewed. */
+  readyChannelIds?: ReadonlySet<string>
   onEdit: (channel: Channel) => void
   onDelete: (channelId: string, channelName: string) => void
   onGenerate: (channelId: string) => void
@@ -40,7 +44,8 @@ interface PlaylistCardProps {
 
 export function PlaylistCard({
   channel,
-  generatingChannelId,
+  generatingChannelIds,
+  readyChannelIds,
   onEdit,
   onDelete,
   onGenerate,
@@ -61,7 +66,8 @@ export function PlaylistCard({
   const [descriptionExpanded, setDescriptionExpanded] = useState(false)
   const [descriptionOverflowing, setDescriptionOverflowing] = useState(false)
 
-  const isGenerating = generatingChannelId === channel.id
+  const isGenerating = generatingChannelIds.has(channel.id)
+  const isReady = !isGenerating && !!readyChannelIds?.has(channel.id)
   const onHomeScreen = !!channel.home_section_tag
 
   const handleHomeScreenClick = (e: React.MouseEvent) => {
@@ -281,9 +287,20 @@ export function PlaylistCard({
             </Box>
           )}
 
-          {/* Overlay for generating state */}
-          {isGenerating && (
+          {/* Overlay while a preview builds (its popup may be closed: click to watch it again),
+              and once one built in the background is waiting (click to review it). */}
+          {(isGenerating || isReady) && (
             <Box
+              role="button"
+              tabIndex={0}
+              onClick={handleGenerateClick}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  onGenerate(channel.id)
+                }
+              }}
               sx={{
                 position: 'absolute',
                 inset: 0,
@@ -293,11 +310,21 @@ export function PlaylistCard({
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: 1,
+                cursor: 'pointer',
+                textAlign: 'center',
+                px: 2,
               }}
             >
-              <CircularProgress size={32} sx={{ color: 'white' }} />
-              <Typography variant="caption" sx={{ color: 'white' }}>
-                {pt('cardGenerating')}
+              {isGenerating ? (
+                <CircularProgress size={32} sx={{ color: 'white' }} />
+              ) : (
+                <PlaylistAddCheckIcon sx={{ fontSize: 36, color: 'white' }} />
+              )}
+              <Typography variant="caption" sx={{ color: 'white', fontWeight: 600 }}>
+                {pt(isGenerating ? 'cardGenerating' : 'cardPreviewReady')}
+              </Typography>
+              <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.8)' }}>
+                {pt(isGenerating ? 'cardGeneratingWatch' : 'cardPreviewReadyHint')}
               </Typography>
             </Box>
           )}
@@ -448,7 +475,6 @@ export function PlaylistCard({
             <IconButton
               size="small"
               onClick={handleGenerateClick}
-              disabled={isGenerating}
               color="primary"
             >
               {isGenerating ? (

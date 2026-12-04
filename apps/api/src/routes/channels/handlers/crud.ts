@@ -26,11 +26,14 @@ import {
  * here: a string "false" must not switch the web search on.
  */
 function channelFieldProblem(
-  body: { webExpand?: unknown; minItems?: unknown; maxItems?: unknown },
+  body: { webExpand?: unknown; explainPicks?: unknown; minItems?: unknown; maxItems?: unknown },
   stored?: { min: number | null; max: number | null }
 ): { error: string; code: string; ceiling?: number } | null {
   if (body.webExpand !== undefined && typeof body.webExpand !== 'boolean') {
     return { error: 'webExpand must be true or false', code: 'INVALID_WEB_EXPAND' }
+  }
+  if (body.explainPicks !== undefined && typeof body.explainPicks !== 'boolean') {
+    return { error: 'explainPicks must be true or false', code: 'INVALID_EXPLAIN_PICKS' }
   }
   const problem = listSizeProblem(body.minItems, body.maxItems, stored)
   if (!problem) return null
@@ -97,6 +100,7 @@ export function registerCrudHandlers(fastify: FastifyInstance) {
         mediaTypes,
         includeSeeds,
         webExpand,
+        explainPicks,
         minItems,
         maxItems,
         isPinnedRow,
@@ -107,7 +111,7 @@ export function registerCrudHandlers(fastify: FastifyInstance) {
         return reply.status(400).send({ error: 'Name is required' })
       }
 
-      const fieldProblem = channelFieldProblem({ webExpand, minItems, maxItems })
+      const fieldProblem = channelFieldProblem({ webExpand, explainPicks, minItems, maxItems })
       if (fieldProblem) return reply.status(400).send(fieldProblem)
 
       // Collections are server-wide (visible to everyone), so gate their creation behind an
@@ -117,8 +121,8 @@ export function registerCrudHandlers(fastify: FastifyInstance) {
       }
 
       const channel = await queryOne<ChannelRow>(
-        `INSERT INTO channels (owner_id, name, description, genre_filters, text_preferences, example_movie_ids, example_series_ids, media_types, include_seeds, is_pinned_row, output_type, web_expand, min_items, max_items)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+        `INSERT INTO channels (owner_id, name, description, genre_filters, text_preferences, example_movie_ids, example_series_ids, media_types, include_seeds, is_pinned_row, output_type, web_expand, min_items, max_items, explain_picks)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
          RETURNING *`,
         [
           currentUser.id,
@@ -136,6 +140,8 @@ export function registerCrudHandlers(fastify: FastifyInstance) {
           webExpand !== false,
           minItems ?? null,
           maxItems ?? null,
+          // Absent = on, the behaviour every preview had before the switch.
+          explainPicks !== false,
         ]
       )
 
@@ -209,6 +215,7 @@ export function registerCrudHandlers(fastify: FastifyInstance) {
         mediaTypes,
         includeSeeds,
         webExpand,
+        explainPicks,
         minItems,
         maxItems,
         isPinnedRow,
@@ -216,7 +223,7 @@ export function registerCrudHandlers(fastify: FastifyInstance) {
       } = request.body
 
       const fieldProblem = channelFieldProblem(
-        { webExpand, minItems, maxItems },
+        { webExpand, explainPicks, minItems, maxItems },
         { min: existing.min_items ?? null, max: existing.max_items ?? null }
       )
       if (fieldProblem) return reply.status(400).send(fieldProblem)
@@ -260,6 +267,10 @@ export function registerCrudHandlers(fastify: FastifyInstance) {
       if (webExpand !== undefined) {
         updates.push(`web_expand = $${paramIndex++}`)
         values.push(webExpand)
+      }
+      if (explainPicks !== undefined) {
+        updates.push(`explain_picks = $${paramIndex++}`)
+        values.push(explainPicks)
       }
       if (minItems !== undefined) {
         updates.push(`min_items = $${paramIndex++}`)

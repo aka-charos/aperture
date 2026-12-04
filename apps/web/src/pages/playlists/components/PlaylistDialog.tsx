@@ -836,6 +836,34 @@ export function PlaylistDialog({
           />
         </Box>
 
+        {/* The model-written "why it fits" line per preview pick. Off: no model calls after the
+            list is built, so previews are quicker. On by default, as previews always were. */}
+        <Box sx={{ px: 0.5 }}>
+          <FormControlLabel
+            control={
+              <Switch
+                size="small"
+                checked={formData.explainPicks}
+                onChange={(e) => {
+                  const explainPicks = e.target.checked
+                  setFormData((prev) => ({ ...prev, explainPicks }))
+                }}
+              />
+            }
+            label={
+              <Box>
+                <Typography variant="body2" fontWeight={500}>
+                  {pt('explainPicksLabel')}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {pt('explainPicksHint')}
+                </Typography>
+              </Box>
+            }
+            sx={{ alignItems: 'center', m: 0 }}
+          />
+        </Box>
+
         {/* Web search — titles the web names as like the seeds, kept when the library holds
             them. On by default: every generate searched before this switch existed. */}
         <Section

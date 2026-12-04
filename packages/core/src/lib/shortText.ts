@@ -53,10 +53,20 @@ export interface ShortTextWriter {
  * dialogs do not, so an unconfigured role says so instead of quietly using another.
  */
 export async function getShortTextWriter(
-  options: { fallbackToChat?: boolean } = {}
+  options: { fallbackToChat?: boolean; preferChat?: boolean } = {}
 ): Promise<ShortTextWriter> {
   let role: ShortTextWriter['role'] = 'textGeneration'
   let config = await getFunctionConfig('textGeneration')
+  // `preferChat`: the Chat model first, for a step someone is waiting on mid-build (a
+  // playlist's web search queries). Text Generation is tuned for batch prose and may run on a
+  // slow service tier; it stands in only when Chat is not configured.
+  if (options.preferChat) {
+    const chat = await getFunctionConfig('chat')
+    if (chat) {
+      role = 'chat'
+      config = chat
+    }
+  }
   if (!config && options.fallbackToChat) {
     role = 'chat'
     config = await getFunctionConfig('chat')
