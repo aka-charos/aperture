@@ -107,14 +107,43 @@ const getMovieRecommendations = {
   },
 }
 
+/** Shared by both regenerate routes: wait for the run instead of answering 202. */
+const regenerateQuerystring = {
+  type: 'object' as const,
+  properties: {
+    sync: {
+      type: 'string' as const,
+      enum: ['true', 'false'],
+      description:
+        'Wait for the run to finish and answer 200 with its count (500 with the reason on failure). A run takes minutes, longer than many proxies hold a request open.',
+    },
+  },
+}
+
 const regenerateMovieRecommendations = {
   tags: ['recommendations'],
   summary: 'Regenerate movie recommendations',
-  description: 'Trigger a new recommendation generation for movies. This runs the AI recommendation algorithm using the user\'s watch history and preferences. Requires embeddings to be generated.',
+  description:
+    "Start a new movie recommendation run for the user: watch-history sync, scoring and explanations. Answers 202 with the run's state at once (joining a run already going for this user); poll GET on the same path for the outcome. The current list stays until the new run completes. Requires embeddings to be generated.",
   params: {
     type: 'object' as const,
     properties: {
       userId: { type: 'string' as const, format: 'uuid', description: 'User ID to regenerate recommendations for' },
+    },
+    required: ['userId'] as string[],
+  },
+  querystring: regenerateQuerystring,
+}
+
+const getMovieRegeneration = {
+  tags: ['recommendations'],
+  summary: 'Get movie regeneration status',
+  description:
+    "How the user's movie regeneration is going: idle, running, done (with the run id and pick count) or failed (with the reason). A finished state is kept for 30 minutes; the server forgets runs on restart.",
+  params: {
+    type: 'object' as const,
+    properties: {
+      userId: { type: 'string' as const, format: 'uuid', description: 'User ID' },
     },
     required: ['userId'] as string[],
   },
@@ -200,11 +229,27 @@ const getSeriesRecommendations = {
 const regenerateSeriesRecommendations = {
   tags: ['recommendations'],
   summary: 'Regenerate series recommendations',
-  description: 'Trigger a new recommendation generation for series. This runs the AI recommendation algorithm using the user\'s watch history and preferences. Requires embeddings to be generated.',
+  description:
+    "Start a new series recommendation run for the user: watch-history sync, scoring and explanations. Answers 202 with the run's state at once (joining a run already going for this user); poll GET on the same path for the outcome. The current list stays until the new run completes. Requires embeddings to be generated.",
   params: {
     type: 'object' as const,
     properties: {
       userId: { type: 'string' as const, format: 'uuid', description: 'User ID to regenerate recommendations for' },
+    },
+    required: ['userId'] as string[],
+  },
+  querystring: regenerateQuerystring,
+}
+
+const getSeriesRegeneration = {
+  tags: ['recommendations'],
+  summary: 'Get series regeneration status',
+  description:
+    "How the user's series regeneration is going: idle, running, done (with the run id and pick count) or failed (with the reason). A finished state is kept for 30 minutes; the server forgets runs on restart.",
+  params: {
+    type: 'object' as const,
+    properties: {
+      userId: { type: 'string' as const, format: 'uuid', description: 'User ID' },
     },
     required: ['userId'] as string[],
   },
@@ -310,11 +355,13 @@ const updatePreferences = {
 export const recommendationSchemas = {
   getMovieRecommendations,
   regenerateMovieRecommendations,
+  getMovieRegeneration,
   refreshExplanations,
   refreshPickExplanation,
   getMovieInsights,
   getSeriesRecommendations,
   regenerateSeriesRecommendations,
+  getSeriesRegeneration,
   getSeriesInsights,
   getHistory,
   getEvidence,

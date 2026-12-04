@@ -30,7 +30,7 @@ Toggle between display modes:
 
 ### Regenerate
 
-The **Regenerate** button re-runs recommendations for you, right now — no need to wait for the scheduled job or ask an admin. It syncs your latest watch history first, then scores and ranks; it can take a little while.
+The **Regenerate** button re-runs recommendations for you, right now — no need to wait for the scheduled job or ask an admin. It syncs your latest watch history first, then scores and ranks; it usually takes a few minutes. Your current list stays on screen until the new one is ready, and you can leave the page meanwhile: the run carries on, and the page picks it up again when you come back. If a run fails, you keep the list you had.
 
 ---
 

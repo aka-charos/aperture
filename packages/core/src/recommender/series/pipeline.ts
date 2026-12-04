@@ -63,7 +63,12 @@ import { judgeRunEvidence } from '../judgeEvidence.js'
 import { loadInterestMatchIndex } from '../interestMatches.js'
 import { findNearestSharedTitles, storedSharedFields } from '../twinNearShared.js'
 import { noveltyForExplanation, ownStandingAt } from '../shared/explanationPrompt.js'
-import { twinMatchExtras, type StoredTwinPick } from '../storage.js'
+import {
+  readRunFailure,
+  twinMatchExtras,
+  type RegenerateResult,
+  type StoredTwinPick,
+} from '../storage.js'
 import { getSeriesEmbeddings } from './embeddings.js'
 import {
   embeddingColumnFor,
@@ -1930,12 +1935,13 @@ export async function clearAndRebuildAllSeriesRecommendations(existingJobId?: st
 }
 
 /**
- * Regenerate series recommendations for a user (user-initiated)
+ * Regenerate series recommendations for a user (user-initiated).
+ *
+ * Nothing is cleared first, as in the movie mirror (see
+ * regenerateUserRecommendations): the newest completed run replaces the list
+ * when it completes, and a failed run leaves the old one in place.
  */
-export async function regenerateUserSeriesRecommendations(userId: string): Promise<{
-  runId: string
-  count: number
-}> {
+export async function regenerateUserSeriesRecommendations(userId: string): Promise<RegenerateResult> {
   // Get user info
   const user = await queryOne<{
     id: string
@@ -1955,10 +1961,6 @@ export async function regenerateUserSeriesRecommendations(userId: string): Promi
     '🔄 User-initiated series recommendation regeneration'
   )
 
-  // Clear existing series recommendations for this user
-  await clearUserSeriesRecommendations(userId)
-
-  // Generate new recommendations
   const result = await generateSeriesRecommendationsForUser({
     id: user.id,
     username: user.username,
@@ -1980,5 +1982,6 @@ export async function regenerateUserSeriesRecommendations(userId: string): Promi
   return {
     runId: result.runId,
     count: result.recommendations.length,
+    failure: await readRunFailure(result.runId),
   }
 }

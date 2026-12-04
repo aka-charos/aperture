@@ -508,6 +508,29 @@ export async function clearUserRecommendations(userId: string): Promise<void> {
   ])
 }
 
+/** What a person-initiated regeneration produced (both media types). */
+export interface RegenerateResult {
+  runId: string
+  /** Picks the new run stored; 0 when it failed. */
+  count: number
+  /**
+   * Why the run produced no list (its stored error), or null when it completed.
+   * A run that fails early is finalized 'failed' and returns no picks rather
+   * than throwing, so without this a caller reported it as "0 new picks".
+   */
+  failure: string | null
+}
+
+/** The stored outcome of one run: null when it completed, else its reason. */
+export async function readRunFailure(runId: string): Promise<string | null> {
+  const run = await queryOne<{ status: string; error_message: string | null }>(
+    `SELECT status, error_message FROM recommendation_runs WHERE id = $1`,
+    [runId]
+  )
+  if (run?.status === 'completed') return null
+  return run?.error_message ?? 'The run did not complete'
+}
+
 /**
  * Clear every user's movie recommendation data (the full-reset job).
  *

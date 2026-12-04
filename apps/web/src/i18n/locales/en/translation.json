@@ -5495,6 +5495,8 @@
     "regenerateError": "✗ {{message}}",
     "regenerateFailed": "Failed to regenerate",
     "regenerateRegenerating": "Regenerating…",
+    "regenerateInProgress": "Building your new picks. This usually takes a few minutes; your current list stays here until the new one is ready, and you can leave this page meanwhile.",
+    "regenerateLost": "Lost track of the regeneration, probably because the server restarted. Showing your latest list; press Regenerate to try again.",
     "regenerate": "Regenerate",
     "tabMovies": "Movies",
     "tabSeries": "TV Series",

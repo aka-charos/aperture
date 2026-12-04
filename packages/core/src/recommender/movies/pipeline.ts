@@ -40,9 +40,10 @@ import {
   storeEvidence,
   finalizeRun,
   createRecommendationRun,
-  clearUserRecommendations,
   clearAllRecommendations,
   getMovieOverviews,
+  readRunFailure,
+  type RegenerateResult,
   type StoredTwinPick,
   type StoredAcclaimedPick,
 } from '../storage.js'
@@ -1393,12 +1394,18 @@ export async function clearAndRebuildAllRecommendations(existingJobId?: string):
 }
 
 /**
- * Regenerate recommendations for a single user (user-initiated)
+ * Regenerate recommendations for a single user (user-initiated).
+ *
+ * Nothing is cleared first. The page serves the newest COMPLETED run, so the
+ * new run replaces the old list the moment it completes, and until then the
+ * viewer keeps the list they had. Clearing first (as this did) blanked the
+ * page for the minutes a run takes, and a run that failed left nothing at
+ * all, which is exactly what keeping failed runs out of 'completed' exists to
+ * prevent. Old runs are pruned by the run itself (pruneOldRecommendationRuns),
+ * and reused explanations live in their own table, so the clear removed
+ * nothing a regeneration needed gone.
  */
-export async function regenerateUserRecommendations(userId: string): Promise<{
-  runId: string
-  count: number
-}> {
+export async function regenerateUserRecommendations(userId: string): Promise<RegenerateResult> {
   // Get user info
   const user = await queryOne<{
     id: string
@@ -1415,10 +1422,6 @@ export async function regenerateUserRecommendations(userId: string): Promise<{
 
   logger.info({ userId, username: user.username }, '🔄 User-initiated recommendation regeneration')
 
-  // Clear existing recommendations for this user
-  await clearUserRecommendations(userId)
-
-  // Generate new recommendations
   const result = await generateRecommendationsForUser({
     id: user.id,
     username: user.username,
@@ -1436,5 +1439,6 @@ export async function regenerateUserRecommendations(userId: string): Promise<{
   return {
     runId: result.runId,
     count: result.recommendations.length,
+    failure: await readRunFailure(result.runId),
   }
 }

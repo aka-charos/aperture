@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react'
+import React, { useEffect, useState, useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useNavigate } from 'react-router-dom'
@@ -58,6 +58,13 @@ import { PageHeading } from '@/components/PageHeading'
 import { formatRuntime } from '@/pages/media-detail/hooks'
 import { genreLabel } from '@/lib/genreLabel'
 import { LocalizedOverview } from '@/components/LocalizedOverview'
+import {
+  pollStep,
+  regenerationPath,
+  REGENERATION_POLL_MS,
+  type PollStep,
+  type RegenerationStatus,
+} from '@/pages/my-recommendations/regeneration'
 
 interface MovieRecommendation {
   movie_id: string
@@ -182,8 +189,27 @@ export function MyRecommendationsPage() {
   
   // Shared state
   const { viewMode, setViewMode } = useViewMode('recommendations')
-  const [regenerating, setRegenerating] = useState(false)
-  const [regenerateMessage, setRegenerateMessage] = useState<string | null>(null)
+  // Per media type: a movie run in the background must not grey out the Series
+  // tab's button, and each is followed separately (my-recommendations/regeneration.ts).
+  const [regenerating, setRegenerating] = useState<Record<MediaType, boolean>>({
+    movies: false,
+    series: false,
+  })
+  const [regenerateMessage, setRegenerateMessage] = useState<{
+    text: string
+    severity: 'success' | 'error' | 'info'
+  } | null>(null)
+  const pollTimers = useRef<Partial<Record<MediaType, ReturnType<typeof setTimeout>>>>({})
+  // A poll in flight when the page goes away must not schedule another.
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    const timers = pollTimers.current
+    return () => {
+      alive.current = false
+      for (const timer of Object.values(timers)) if (timer) clearTimeout(timer)
+    }
+  }, [])
   const [trailerLoadingId, setTrailerLoadingId] = useState<string | null>(null)
   const [trailerModal, setTrailerModal] = useState<{
     open: boolean
@@ -236,51 +262,116 @@ export function MyRecommendationsPage() {
     fetchSeriesRecommendations()
   }, [fetchMovieRecommendations, fetchSeriesRecommendations])
 
-  const handleRegenerate = async () => {
-    if (!user || regenerating) return
+  // A run ended (or was lost): say how, then reload that tab's list. The list
+  // was never cleared, so this swaps old picks for new without a blank page.
+  const finishRegeneration = useCallback(
+    async (type: MediaType, step: Exclude<PollStep, { next: 'wait' }>) => {
+      setRegenerating((prev) => ({ ...prev, [type]: false }))
+      if (step.next === 'done') {
+        setRegenerateMessage({
+          severity: 'success',
+          text:
+            type === 'movies'
+              ? t('myRecommendations.regenerateSuccessMovie', { count: step.count })
+              : t('myRecommendations.regenerateSuccessSeries', { count: step.count }),
+        })
+      } else if (step.next === 'failed') {
+        setRegenerateMessage({
+          severity: 'error',
+          text: t('myRecommendations.regenerateError', { message: step.error }),
+        })
+      } else {
+        setRegenerateMessage({ severity: 'info', text: t('myRecommendations.regenerateLost') })
+      }
+      if (type === 'movies') await fetchMovieRecommendations()
+      else await fetchSeriesRecommendations()
+    },
+    [t, fetchMovieRecommendations, fetchSeriesRecommendations]
+  )
 
-    setRegenerating(true)
+  // Ask the server how the run is going until it is done, failed or lost.
+  const followRegeneration = useCallback(
+    (type: MediaType) => {
+      if (!user) return
+      const began = Date.now()
+      setRegenerating((prev) => ({ ...prev, [type]: true }))
+
+      const tick = async () => {
+        let answer: RegenerationStatus | null = null
+        try {
+          const response = await fetch(regenerationPath(user.id, type), { credentials: 'include' })
+          if (response.ok) answer = (await response.json()) as RegenerationStatus
+        } catch {
+          // A failed poll says nothing about the run; pollStep keeps asking.
+        }
+        if (!alive.current) return
+        const step = pollStep(answer, Date.now() - began)
+        if (step.next === 'wait') {
+          pollTimers.current[type] = setTimeout(tick, REGENERATION_POLL_MS)
+          return
+        }
+        delete pollTimers.current[type]
+        await finishRegeneration(type, step)
+      }
+
+      clearTimeout(pollTimers.current[type])
+      pollTimers.current[type] = setTimeout(tick, REGENERATION_POLL_MS)
+    },
+    [user, finishRegeneration]
+  )
+
+  // A run started earlier (another tab, before a reload, by an admin) is
+  // picked up rather than offered again.
+  useEffect(() => {
+    if (!user) return
+    const types: MediaType[] = [...(hasMovies ? ['movies' as const] : []), ...(hasSeries ? ['series' as const] : [])]
+    for (const type of types) {
+      fetch(regenerationPath(user.id, type), { credentials: 'include' })
+        .then((response) => (response.ok ? (response.json() as Promise<RegenerationStatus>) : null))
+        .then((answer) => {
+          if (alive.current && answer?.status === 'running') followRegeneration(type)
+        })
+        .catch(() => undefined)
+    }
+  }, [user, hasMovies, hasSeries, followRegeneration])
+
+  const handleRegenerate = async () => {
+    const type = mediaType
+    if (!user || regenerating[type]) return
+
+    setRegenerating((prev) => ({ ...prev, [type]: true }))
     setRegenerateMessage(null)
 
-    const endpoint = mediaType === 'movies'
-      ? `/api/recommendations/${user.id}/regenerate`
-      : `/api/recommendations/${user.id}/series/regenerate`
-
     try {
-      const response = await fetch(endpoint, {
+      // 202 at once: the run goes on in the background (or this joined one
+      // already going), and the poll reports how it ends.
+      const response = await fetch(regenerationPath(user.id, type), {
         method: 'POST',
         credentials: 'include',
       })
 
       if (response.ok) {
-        const data = await response.json()
-        setRegenerateMessage(
-          mediaType === 'movies'
-            ? t('myRecommendations.regenerateSuccessMovie', { count: data.count })
-            : t('myRecommendations.regenerateSuccessSeries', { count: data.count })
-        )
-        // Refresh the recommendations list
-        if (mediaType === 'movies') {
-          setMovieLoading(true)
-          await fetchMovieRecommendations()
-        } else {
-          setSeriesLoading(true)
-          await fetchSeriesRecommendations()
-        }
+        followRegeneration(type)
       } else {
-        const errorData = await response.json()
-        setRegenerateMessage(
-          t('myRecommendations.regenerateError', {
+        const errorData = await response.json().catch(() => ({}) as { error?: string })
+        setRegenerating((prev) => ({ ...prev, [type]: false }))
+        setRegenerateMessage({
+          severity: 'error',
+          text: t('myRecommendations.regenerateError', {
             message: errorData.error || t('myRecommendations.regenerateFailed'),
-          })
-        )
+          }),
+        })
       }
     } catch {
-      setRegenerateMessage(t('myRecommendations.regenerateError', { message: t('myRecommendations.errorConnect') }))
-    } finally {
-      setRegenerating(false)
+      setRegenerating((prev) => ({ ...prev, [type]: false }))
+      setRegenerateMessage({
+        severity: 'error',
+        text: t('myRecommendations.regenerateError', { message: t('myRecommendations.errorConnect') }),
+      })
     }
   }
+
+  const regeneratingHere = regenerating[mediaType]
 
   // Get current state based on tab
   const recommendations = mediaType === 'movies' ? movieRecommendations : seriesRecommendations
@@ -379,27 +470,27 @@ export function MyRecommendationsPage() {
           space above the buttons. */}
       <Box display="flex" gap={1} mb={2} alignItems="center">
         {isMobile ? (
-          <Tooltip title={regenerating ? t('myRecommendations.regenerateRegenerating') : t('myRecommendations.regenerate')}>
+          <Tooltip title={regeneratingHere ? t('myRecommendations.regenerateRegenerating') : t('myRecommendations.regenerate')}>
             <span>
               <IconButton
                 onClick={handleRegenerate}
-                disabled={regenerating}
+                disabled={regeneratingHere}
                 size="small"
                 sx={{ border: 1, borderColor: 'divider' }}
               >
-                {regenerating ? <CircularProgress size={18} /> : <RefreshIcon fontSize="small" />}
+                {regeneratingHere ? <CircularProgress size={18} /> : <RefreshIcon fontSize="small" />}
               </IconButton>
             </span>
           </Tooltip>
         ) : (
           <Button
             variant="outlined"
-            startIcon={regenerating ? <CircularProgress size={16} /> : <RefreshIcon />}
+            startIcon={regeneratingHere ? <CircularProgress size={16} /> : <RefreshIcon />}
             onClick={handleRegenerate}
-            disabled={regenerating}
+            disabled={regeneratingHere}
             size="small"
           >
-            {regenerating ? t('myRecommendations.regenerateRegenerating') : t('myRecommendations.regenerate')}
+            {regeneratingHere ? t('myRecommendations.regenerateRegenerating') : t('myRecommendations.regenerate')}
           </Button>
         )}
 
@@ -522,14 +613,21 @@ export function MyRecommendationsPage() {
         </Typography>
       )}
 
+      {/* A run going in the background; the list below stays until it is done */}
+      {regeneratingHere && (
+        <Alert severity="info" sx={{ mb: 3, borderRadius: 2 }}>
+          {t('myRecommendations.regenerateInProgress')}
+        </Alert>
+      )}
+
       {/* Regenerate message */}
       {regenerateMessage && (
-        <Alert 
-          severity={regenerateMessage.startsWith('✓') ? 'success' : 'error'} 
+        <Alert
+          severity={regenerateMessage.severity}
           sx={{ mb: 3, borderRadius: 2 }}
           onClose={() => setRegenerateMessage(null)}
         >
-          {regenerateMessage}
+          {regenerateMessage.text}
         </Alert>
       )}
 

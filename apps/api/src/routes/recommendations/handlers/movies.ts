@@ -24,6 +24,7 @@ import { resolveAuthorMatch } from '../../../lib/authorMatch.js'
 import { withInterestEvidenceOnRead } from '../../../lib/interestEvidenceOnRead.js'
 import { RATING_SCALE_EXAMPLES, qualityBasisField } from '../../../lib/qualityRating.js'
 import type { MovieRecommendationCandidate, RecommendationRun } from '../types.js'
+import { regenerationKey, regenerations, replyToRegenerate } from '../regenerations.js'
 import {
   WATCH_HISTORY_TASTE_SQL,
   binderFor,
@@ -116,9 +117,10 @@ export async function registerMovieHandlers(fastify: FastifyInstance) {
 
   /**
    * POST /api/recommendations/:userId/regenerate
-   * Regenerate movie recommendations for a user
+   * Start regenerating movie recommendations for a user; answers 202 and the
+   * page polls the GET below (regenerations.ts). `?sync=true` waits instead.
    */
-  fastify.post<{ Params: { userId: string } }>(
+  fastify.post<{ Params: { userId: string }; Querystring: { sync?: 'true' | 'false' } }>(
     '/api/recommendations/:userId/regenerate',
     { preHandler: requireAuth, schema: recommendationSchemas.regenerateMovieRecommendations },
     async (request, reply) => {
@@ -129,18 +131,33 @@ export async function registerMovieHandlers(fastify: FastifyInstance) {
         return reply.status(403).send({ error: 'Forbidden' })
       }
 
-      try {
-        const result = await regenerateUserRecommendations(userId)
-        return reply.send({
-          message: 'Recommendations regenerated successfully',
-          runId: result.runId,
-          count: result.count,
-        })
-      } catch (err) {
-        const error = err instanceof Error ? err.message : 'Unknown error'
-        fastify.log.error({ err, userId }, 'Failed to regenerate recommendations')
-        return reply.status(500).send({ error: `Failed to regenerate: ${error}` })
+      return replyToRegenerate(reply, {
+        userId,
+        mediaType: 'movie',
+        sync: request.query.sync === 'true',
+        log: fastify.log,
+        regenerate: regenerateUserRecommendations,
+        doneMessage: 'Recommendations regenerated successfully',
+      })
+    }
+  )
+
+  /**
+   * GET /api/recommendations/:userId/regenerate
+   * How the user's movie regeneration is going: idle, running, done or failed.
+   */
+  fastify.get<{ Params: { userId: string } }>(
+    '/api/recommendations/:userId/regenerate',
+    { preHandler: requireAuth, schema: recommendationSchemas.getMovieRegeneration },
+    async (request, reply) => {
+      const { userId } = request.params
+      const currentUser = request.user as SessionUser
+
+      if (userId !== currentUser.id && !currentUser.isAdmin) {
+        return reply.status(403).send({ error: 'Forbidden' })
       }
+
+      return reply.send(regenerations.get(regenerationKey(userId, 'movie')))
     }
   )
 
