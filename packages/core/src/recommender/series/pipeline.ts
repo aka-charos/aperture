@@ -147,6 +147,13 @@ export interface WatchedSeriesData {
   episodesWatched: number
   totalEpisodes: number | null
   /**
+   * Played regular episodes over the library's (seriesCompletionRate);
+   * undefined when unknown or for a bookmark. What the evidence label reads
+   * (evidenceKind.ts): `episodesWatched` counts taste rows, specials and
+   * unplayed favourites included, so it cannot say how much was watched.
+   */
+  completion?: number
+  /**
    * A favourite the viewer kept after moving on (favoriteStanding.ts): the
    * only kind the evidence may call "a favorite of theirs".
    */
@@ -261,10 +268,12 @@ async function getSeriesWatchHistory(
 
   const watched = result.rows.map((row): WatchedSeriesData => {
     const bookmark = row.has_favorites === true && row.any_played !== true
+    const completion = seriesCompletionRate(row.regular_watched, row.total_episodes)
     return {
       seriesId: row.series_id,
       episodesWatched: Number(row.episodes_watched),
       totalEpisodes: row.total_episodes,
+      completion,
       isFavorite: settled.has(row.series_id),
       played: row.any_played === true,
       lastPlayedAt: row.last_played_at,
@@ -272,7 +281,7 @@ async function getSeriesWatchHistory(
       // fallback single-centroid path and has never had one.
       weight: seriesFallbackWeight(
         bookmark ? 'bookmark' : settled.has(row.series_id) ? 'settled' : 'plain',
-        seriesCompletionRate(row.regular_watched, row.total_episodes)
+        completion
       ),
     }
   })

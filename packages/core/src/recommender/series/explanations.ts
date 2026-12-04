@@ -28,6 +28,7 @@ import {
   WATCHLIST_SHOWN,
 } from '../shared/explanationPrompt.js'
 import type { StoredAuthorMatch } from '../shared/authorAffinity.js'
+import { evidenceLabel, type EvidenceKind } from '../shared/evidenceKind.js'
 import { resolveAuthorTitles } from '../authorRecord.js'
 import {
   buildEvidenceRules,
@@ -147,7 +148,7 @@ export interface EvidenceSeries {
   title: string
   year: number | null
   similarity: number
-  evidenceType: 'favorite' | 'highly_rated' | 'watched'
+  evidenceType: EvidenceKind
   /** See EvidenceMovie.overview — the model needs to know what these shows are. */
   overview: string | null
   /** See EvidenceMovie.judgedConnection. */
@@ -228,7 +229,7 @@ async function fetchSeriesEvidenceForRecommendations(
       title: row.similar_title,
       year: row.similar_year,
       similarity: row.similarity,
-      evidenceType: row.evidence_type as 'favorite' | 'highly_rated' | 'watched',
+      evidenceType: row.evidence_type as EvidenceKind,
       overview: row.similar_overview,
       judgedConnection: row.judged_connection,
     })
@@ -497,12 +498,8 @@ function renderSeriesBlock(
     s.evidence.length > 0
       ? s.evidence
           .map((e) => {
-            const typeLabel =
-              e.evidenceType === 'favorite'
-                ? '⭐ a favorite of theirs'
-                : e.evidenceType === 'highly_rated'
-                  ? '🔥 binged'
-                  : 'watched'
+            // Only facts the rule established; the model repeats them (evidenceKind.ts).
+            const typeLabel = evidenceLabel('series', e.evidenceType)
             const plot = clip(e.overview, EVIDENCE_PLOT_CHARS)
             return `      - "${e.title}" (${e.year || 'N/A'}, ${typeLabel})${plot ? `: ${plot}` : ''}`
           })

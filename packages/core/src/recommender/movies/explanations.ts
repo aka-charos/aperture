@@ -24,6 +24,7 @@ import {
   WATCHLIST_SHOWN,
 } from '../shared/explanationPrompt.js'
 import type { StoredAuthorMatch } from '../shared/authorAffinity.js'
+import { evidenceLabel, type EvidenceKind } from '../shared/evidenceKind.js'
 import { resolveAuthorTitles } from '../authorRecord.js'
 import {
   buildEvidenceRules,
@@ -153,7 +154,7 @@ export interface EvidenceMovie {
   title: string
   year: number | null
   similarity: number
-  evidenceType: 'favorite' | 'highly_rated' | 'watched'
+  evidenceType: EvidenceKind
   /**
    * What this film is about. Carried so the model can say what the pick and
    * this share instead of asserting a link from two titles — see
@@ -203,7 +204,7 @@ export interface ExplanationResult {
 
 export interface UserTasteContext {
   topGenres: string[]
-  /** Watched films they love or rewatch (never bookmarks). */
+  /** Watched films, settled favourites first, then by plays (never bookmarks). */
   favoriteMovies: { title: string; year: number | null; genres: string[] }[]
   /** Favourited, never played (F-201). */
   watchlist: { title: string; year: number | null }[]
@@ -253,7 +254,7 @@ async function fetchEvidenceForRecommendations(
       title: row.similar_title,
       year: row.similar_year,
       similarity: row.similarity,
-      evidenceType: row.evidence_type as 'favorite' | 'highly_rated' | 'watched',
+      evidenceType: row.evidence_type as EvidenceKind,
       overview: row.similar_overview,
       judgedConnection: row.judged_connection,
     })
@@ -319,7 +320,7 @@ export async function getUserTasteContext(
     [userId]
   )
 
-  // The films they love or rewatch, all of them WATCHED: settled favourites
+  // Films they watched, all of them PLAYED: settled favourites
   // first (taste-profile/favoriteStanding.ts: a flag still set after the
   // viewer moved on), then play count. Ordering used to be `is_favorite DESC`
   // over the taste population, so for one viewer nine of the ten films shown
@@ -508,7 +509,9 @@ function buildMovieUserContext(tasteContext: UserTasteContext): string {
   const userContextLines = [
     `Top genres: ${tasteContext.topGenres.join(', ')}`,
     '',
-    `Films they love or rewatch (all watched):`,
+    // Not "love or rewatch": past a viewer's few settled favourites the list
+    // runs on by play count, down to films played once (evidenceKind.ts).
+    `Films they have watched (settled favourites first, then the most played):`,
     ...tasteContext.favoriteMovies
       .slice(0, 10)
       .map((m) => `- "${m.title}" (${m.year || 'N/A'}) - ${m.genres.join(', ')}`),
@@ -541,12 +544,8 @@ function renderMovieBlock(m: MovieWithEvidence, titleContext: Map<string, TitleC
     m.evidence.length > 0
       ? m.evidence
           .map((e) => {
-            const typeLabel =
-              e.evidenceType === 'favorite'
-                ? '⭐ a favorite of theirs'
-                : e.evidenceType === 'highly_rated'
-                  ? '🔥 rewatched often'
-                  : 'watched'
+            // Only facts the rule established; the model repeats them (evidenceKind.ts).
+            const typeLabel = evidenceLabel('movie', e.evidenceType)
             const plot = clip(e.overview, EVIDENCE_PLOT_CHARS)
             return `      - "${e.title}" (${e.year || 'N/A'}, ${typeLabel})${plot ? `: ${plot}` : ''}`
           })

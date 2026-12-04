@@ -9,6 +9,7 @@ import { query } from '../../lib/db.js'
 import { createChildLogger } from '../../lib/logger.js'
 import { getActiveEmbeddingModelId, getActiveEmbeddingTableName } from '../../lib/ai-provider.js'
 import type { SeriesCandidate, WatchedSeriesData } from './pipeline.js'
+import { seriesEvidenceKind } from '../shared/evidenceKind.js'
 
 const logger = createChildLogger('series-storage')
 
@@ -88,12 +89,9 @@ export async function storeSeriesEvidence(
     const candidateId = candidateMap.get(ev.selected_series_id)
     if (!candidateId) continue
 
-    const watchedItem = watchedMap.get(ev.similar_series_id)
-    const evidenceType = watchedItem?.isFavorite
-      ? 'favorite'
-      : watchedItem?.episodesWatched && watchedItem.episodesWatched > 5
-        ? 'highly_rated'
-        : 'watched'
+    // From how much of the show they watched, never an episode count that
+    // says nothing about pace (evidenceKind.ts).
+    const evidenceType = seriesEvidenceKind(watchedMap.get(ev.similar_series_id))
 
     evidenceToInsert.push({
       candidateId,

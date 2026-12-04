@@ -7,6 +7,7 @@ import { withRunCounts } from './runCountsFallback.js'
 import type { TWIN_SHARED_ORDER_NEAREST } from './twinNearShared.js'
 import { twinLeadsWithOwnTaste, type OwnStanding } from './shared/explanationPrompt.js'
 import type { InterestEvidence } from './shared/interestEvidence.js'
+import { filmEvidenceKind } from './shared/evidenceKind.js'
 
 /**
  * Store recommendation candidates using bulk INSERT
@@ -382,12 +383,8 @@ export async function storeEvidence(
     const candidateId = candidateMap.get(ev.selected_movie_id)
     if (!candidateId) continue
 
-    const watchedItem = watchedMap.get(ev.similar_movie_id)
-    const evidenceType = watchedItem?.isFavorite
-      ? 'favorite'
-      : watchedItem?.playCount && watchedItem.playCount > 1
-        ? 'highly_rated'
-        : 'watched'
+    // "Rewatched" only at the rewatch rule, never at two plays (evidenceKind.ts).
+    const evidenceType = filmEvidenceKind(watchedMap.get(ev.similar_movie_id))
 
     evidenceToInsert.push({
       candidateId,
