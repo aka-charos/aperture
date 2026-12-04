@@ -28,6 +28,6 @@ export {
 export { getCandidates } from './candidates.js'
 export { scoreCandidates } from './scoring.js'
 export { applyDiversityAndSelect } from './selection.js'
-export { getWatchHistory, buildTasteProfile, storeTasteProfile } from './taste.js'
+export { getWatchHistory, buildTasteProfile } from './taste.js'
 export { generateExplanations, storeExplanations, type MovieForExplanation } from './explanations.js'
 

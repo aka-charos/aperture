@@ -26,7 +26,7 @@ import { randomUUID } from 'crypto'
 import { loadConfigForUser } from '../config.js'
 import { getRecommendationConfig } from '../../lib/recommendationConfig.js'
 import { refreshTasteSynopsis } from '../../lib/tasteSynopsisRefresh.js'
-import { getWatchHistory, getEvidencePool, getPlayedFilms, buildTasteProfile as buildLegacyTasteProfile, storeTasteProfile as storeLegacyTasteProfile, getUserMovieRatings, getDislikedMovieIds } from './taste.js'
+import { getWatchHistory, getEvidencePool, getPlayedFilms, buildTasteProfile as buildLegacyTasteProfile, getUserMovieRatings, getDislikedMovieIds } from './taste.js'
 import { getCandidates } from './candidates.js'
 import { withoutExcludedIds } from '../watchedExclusion.js'
 import { loadInterestMatchIndex } from '../interestMatches.js'
@@ -99,9 +99,9 @@ export * from '../types.js'
 
 // Re-export functions for backwards compatibility
 export { loadConfig } from '../config.js'
-export { getWatchHistory, buildTasteProfile as buildLegacyTasteProfile, storeTasteProfile as storeLegacyTasteProfile, getUserMovieRatings, getDislikedMovieIds } from './taste.js'
+export { getWatchHistory, buildTasteProfile as buildLegacyTasteProfile, getUserMovieRatings, getDislikedMovieIds } from './taste.js'
 // Also export as original names for backwards compatibility
-export { buildTasteProfile, storeTasteProfile } from './taste.js'
+export { buildTasteProfile } from './taste.js'
 export { getCandidates } from './candidates.js'
 export { scoreCandidates } from './scoring.js'
 export { applyDiversityAndSelect } from './selection.js'
@@ -350,9 +350,12 @@ export async function generateRecommendationsForUser(
       return { runId, recommendations: [] }
     }
 
-    // Also store in legacy location for backwards compatibility
-    await storeLegacyTasteProfile(user.id, tasteProfile)
-    logger.info({ userId: user.id }, '💾 Stored taste profile (legacy)')
+    // No legacy copy in user_preferences.taste_embedding any more, as the
+    // series mirror stopped writing its own in F-156: nothing has read the
+    // column since F-106, and the write stamped user_preferences.updated_at
+    // just after the run row was created, so the activity gate's preferences
+    // signal (shared by both media types) fired on every viewer's next movie
+    // AND series run. The gate could never skip anyone.
 
     // 2b. Rewrite the Watcher Identity if the profile above moved under it.
     //

@@ -494,8 +494,9 @@ export async function createRecommendationRun(userId: string): Promise<string> {
  * The comment it deleted under -- "clear taste profile" -- has not been true
  * for a long time: the taste profile lives in `user_taste_profiles` and is
  * rebuilt by `getUserTasteProfile`, while `taste_embedding` and
- * `series_taste_embedding` on this row are write-only leftovers with no reader
- * left (F-106 deleted the last one). The delete cleared nothing a regenerate
+ * `series_taste_embedding` on this row are dead leftovers: no reader since
+ * F-106, no writer since F-156 (each run's write stamped the row and defeated
+ * the activity gate). The delete cleared nothing a regenerate
  * needed cleared; its entire effect was collateral.
  *
  * Candidates and evidence go with the runs by `ON DELETE CASCADE` (0013), the

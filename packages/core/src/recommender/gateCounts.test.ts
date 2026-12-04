@@ -147,6 +147,41 @@ test('every run finalize stamps completed_at', () => {
   assert.deepEqual(offenders, [])
 })
 
+test("no SQL in the recommender writes a table behind the gate's preferences signal", () => {
+  // The preferences signal is MAX(updated_at) over these tables, shared by both
+  // media types, and a BEFORE UPDATE trigger restamps updated_at on any write.
+  // A write made during a run lands after the run row was created, so the gate
+  // regenerates that viewer's next movie AND series run, every time: first the
+  // series and then the movie copy of a dead taste vector did exactly that
+  // (F-156). These are the viewer's own settings; a run reads them only.
+  const tables = [
+    'user_preferences',
+    'user_settings',
+    'user_franchise_preferences',
+    'user_genre_weights',
+    'user_custom_interests',
+  ]
+  const write = new RegExp(`\\b(?:INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)\\s+(?:${tables.join('|')})\\b`, 'gi')
+  // The statement the movie pipeline used to run on every generation.
+  assert.match(
+    'INSERT INTO user_preferences (user_id, taste_embedding, taste_embedding_updated_at)',
+    new RegExp(write.source, 'i')
+  )
+
+  const offenders: string[] = []
+  let scanned = 0
+  for (const file of sourceFiles(join(CORE_SRC, 'recommender'))) {
+    if (file.endsWith('.test.ts')) continue
+    scanned++
+    const rel = relative(CORE_SRC, file).split(sep).join('/')
+    for (const match of stripComments(readFileSync(file, 'utf8')).matchAll(write)) {
+      offenders.push(`${rel}: ${match[0]}`)
+    }
+  }
+  assert.ok(scanned > 20, 'the scan found the recommender sources')
+  assert.deepEqual(offenders, [])
+})
+
 test('the writer scan sees a literal-status finalize and ignores comments', () => {
   // The two shapes the first version of this scan missed.
   const literal = runWriters("await query(`UPDATE recommendation_runs SET status = 'completed' WHERE id = $1`)")

@@ -307,16 +307,3 @@ export async function buildTasteProfile(
   return averageEmbeddings(embeddings, normalizedWeights)
 }
 
-export async function storeTasteProfile(userId: string, embedding: number[]): Promise<void> {
-  const vectorStr = `[${embedding.join(',')}]`
-
-  await query(
-    `INSERT INTO user_preferences (user_id, taste_embedding, taste_embedding_updated_at)
-     VALUES ($1, $2::halfvec, NOW())
-     ON CONFLICT (user_id) DO UPDATE SET
-       taste_embedding = EXCLUDED.taste_embedding,
-       taste_embedding_updated_at = NOW()`,
-    [userId, vectorStr]
-  )
-}
-
