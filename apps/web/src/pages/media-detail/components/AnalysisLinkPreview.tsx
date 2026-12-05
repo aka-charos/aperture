@@ -15,6 +15,7 @@ import {
   Tv as TvIcon,
 } from '@mui/icons-material'
 import { getProxiedImageUrl } from '@aperture/ui'
+import { settleRequest } from '../../../lib/personRefresh'
 import { useMediaDetailModal } from '../../../hooks/useMediaDetailModal'
 import { usePersonPortrait } from '../../../hooks/usePersonPortrait'
 import { useGenreLabel } from '../../../lib/genreLabel'
@@ -77,10 +78,27 @@ function usePreviewAnswers(target: LinkTarget): Answer[] {
     let live = true
     const urls = requestKey.split('\n')
     setAnswers(urls.map(() => undefined))
+    const show = (i: number, body: Answer) => {
+      if (live) setAnswers((prev) => prev.map((a, j) => (j === i ? body : a)))
+    }
     urls.forEach((url, i) => {
       cachedJson(cache, url).then(
-        (body) => live && setAnswers((prev) => prev.map((a, j) => (j === i ? body : a))),
-        () => live && setAnswers((prev) => prev.map((a, j) => (j === i ? null : a)))
+        (body) => {
+          show(i, body)
+          // Drawn from the server's cache while TMDb is asked again behind
+          // it: ask once more and draw what the check stored. The panel's
+          // cache keeps the newer answer for the next card on this name.
+          const again = settleRequest(url, body)
+          if (!again) return
+          readJson(again).then(
+            (fresh) => {
+              cache?.set(url, Promise.resolve(fresh))
+              show(i, fresh)
+            },
+            () => undefined // the cached answer stays on screen
+          )
+        },
+        () => show(i, null)
       )
     })
     return () => {

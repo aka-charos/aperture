@@ -151,7 +151,7 @@ The web side (`apps/web/src/components/assistant/`) renders the stream with assi
 
 All background work runs as a named job with live progress, a log, cancellation and run history:
 
-- **Catalog**: `apps/api/src/routes/jobs/definitions.ts` lists the 40 jobs.
+- **Catalog**: `apps/api/src/routes/jobs/definitions.ts` lists the 43 jobs.
 - **Execution**: `apps/api/src/routes/jobs/executor.ts` maps each job to its core function.
 - **Scheduling**: `apps/api/src/lib/scheduler.ts` (node-cron) reads the `job_config` table, seeded from `JOB_SCHEDULE_DEFAULTS` in core. Schedules are daily, weekly on chosen weekdays, biweekly, every N hours or minutes, or manual.
 - **Progress**: in memory and streamed over SSE (core `jobs/progress.ts`); finished runs in `job_runs`.

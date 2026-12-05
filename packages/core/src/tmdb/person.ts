@@ -1,10 +1,22 @@
 /**
  * TMDb person search, profile images, combined credits, and DB-backed name cache.
+ *
+ * Every stored answer is served as it is and TMDb is asked again behind it
+ * (`./personCachePolicy.ts`, the rule and its ages): a viewed person once a
+ * week, without the read waiting; the refresh job past the maximum age,
+ * waiting. Only a person never asked about is waited for on a view.
  */
 
 import { query, queryOne } from '../lib/db.js'
 import { createChildLogger } from '../lib/logger.js'
 import { getImageUrl, tmdbLookup, tmdbRequest, type ApiLogCallback } from './client.js'
+import {
+  PERSON_RECHECK_FAILURE_BACKOFF_MS,
+  answerAgeMs,
+  cachedAnswerUse,
+  type PersonCacheMode,
+  type PersonCacheState,
+} from './personCachePolicy.js'
 import {
   readTmdbPersonDetails,
   type TmdbPersonDetails,
@@ -13,18 +25,77 @@ import {
 
 const logger = createChildLogger('tmdb-person')
 
-/** Combined credits JSON TTL (24h). */
-export const COMBINED_CREDITS_CACHE_TTL_MS = 24 * 60 * 60 * 1000
+/** How a read uses the cache; `view` (the default) never waits on a stored answer. */
+export interface PersonCacheOptions {
+  mode?: PersonCacheMode
+}
 
-/** How long "TMDb knows nobody by this name" is believed before asking again (7 days). */
-export const PERSON_NOT_FOUND_RECHECK_MS = 7 * 24 * 60 * 60 * 1000
+/** One part of a person's record, checked again on its own. */
+type CheckedPart = 'search' | 'credits' | 'details'
 
-/** A stored "nobody by this name" still within its recheck window. */
-function notFoundStillTrusted(row: { not_found: boolean; updated_at: Date } | null): boolean {
-  return (
-    row?.not_found === true &&
-    Date.now() - new Date(row.updated_at).getTime() < PERSON_NOT_FOUND_RECHECK_MS
-  )
+/** Background checks in flight, keyed `<name key>#<part>`. */
+const checksInFlight = new Map<string, Promise<void>>()
+/** When a background check last failed, by the same key (bounded). */
+const recentCheckFailures = new Map<string, number>()
+const MAX_REMEMBERED_FAILURES = 2000
+
+/**
+ * Ask TMDb again about one part of a person's record, behind the answer just
+ * given. One check per person and part at a time; a check that failed waits
+ * {@link PERSON_RECHECK_FAILURE_BACKOFF_MS} before another starts, so a person
+ * TMDb cannot answer for is not asked about on every view. Never throws.
+ */
+function checkBehind(nameKey: string, part: CheckedPart, run: () => Promise<boolean>): void {
+  const key = `${nameKey}#${part}`
+  if (checksInFlight.has(key)) return
+  const failedAt = recentCheckFailures.get(key)
+  if (failedAt != null && Date.now() - failedAt < PERSON_RECHECK_FAILURE_BACKOFF_MS) return
+
+  const check = run()
+    .then((answered) => {
+      if (answered) recentCheckFailures.delete(key)
+      else rememberFailure(key)
+    })
+    .catch((err: unknown) => {
+      rememberFailure(key)
+      logger.warn({ err, nameKey, part }, 'Background TMDb person check failed')
+    })
+    .finally(() => {
+      checksInFlight.delete(key)
+    })
+  checksInFlight.set(key, check)
+}
+
+function rememberFailure(key: string): void {
+  if (recentCheckFailures.size >= MAX_REMEMBERED_FAILURES) recentCheckFailures.clear()
+  recentCheckFailures.set(key, Date.now())
+}
+
+function checksFor(name: string): Promise<void>[] {
+  const prefix = `${normalizePersonNameKey(name)}#`
+  return [...checksInFlight].filter(([key]) => key.startsWith(prefix)).map(([, check]) => check)
+}
+
+/** Whether TMDb is being asked again about this person behind an answer already given. */
+export function isPersonRefreshing(name: string): boolean {
+  return checksFor(name).length > 0
+}
+
+/**
+ * Wait (at most `timeoutMs`) for this person's background checks to finish,
+ * so a read made after it answers from what they stored. Never throws.
+ */
+export async function settlePersonRefresh(name: string, timeoutMs: number): Promise<void> {
+  const checks = checksFor(name)
+  if (checks.length === 0) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([
+    Promise.allSettled(checks),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, timeoutMs)
+    }),
+  ])
+  if (timer) clearTimeout(timer)
 }
 
 export function normalizePersonNameKey(decodedName: string): string {
@@ -191,85 +262,87 @@ export interface ResolveTmdbPersonProfileResult {
  * The person page asks for this three times at once (its profile, its titles
  * and the credits-gap request): concurrent callers for one name share one
  * read, so a first visit makes one TMDb search, not three.
+ *
+ * A found person's id is kept for good (a new search could land on a
+ * namesake); a stored "nobody by this name" is served and asked about again
+ * behind it, by the cache rule.
  */
 export function resolveTmdbPersonProfileImageUrl(
-  decodedName: string
+  decodedName: string,
+  options: PersonCacheOptions = {}
 ): Promise<ResolveTmdbPersonProfileResult> {
   const nameKey = normalizePersonNameKey(decodedName)
-  const pending = profileLookupsInFlight.get(nameKey)
+  const mode = options.mode ?? 'view'
+  const flightKey = `${nameKey}#${mode}`
+  const pending = profileLookupsInFlight.get(flightKey)
   if (pending) return pending
-  const read = readOrSearchPersonProfile(decodedName, nameKey).finally(() => {
-    profileLookupsInFlight.delete(nameKey)
+  const read = readOrSearchPersonProfile(decodedName, nameKey, mode).finally(() => {
+    profileLookupsInFlight.delete(flightKey)
   })
-  profileLookupsInFlight.set(nameKey, read)
+  profileLookupsInFlight.set(flightKey, read)
   return read
 }
 
 const profileLookupsInFlight = new Map<string, Promise<ResolveTmdbPersonProfileResult>>()
 
+const NOBODY: ResolveTmdbPersonProfileResult = { imageUrl: null, tmdbPersonId: null }
+
 async function readOrSearchPersonProfile(
   decodedName: string,
-  nameKey: string
+  nameKey: string,
+  mode: PersonCacheMode
 ): Promise<ResolveTmdbPersonProfileResult> {
   const cached = await getPersonTmdbCacheRow(nameKey)
-
-  if (notFoundStillTrusted(cached)) {
-    return { imageUrl: null, tmdbPersonId: null }
-  }
 
   if (cached?.tmdb_person_id != null && !cached.not_found) {
     const url = getImageUrl(cached.profile_path, 'w185')
     return { imageUrl: url, tmdbPersonId: cached.tmdb_person_id }
   }
 
-  // A failed request is not "nobody by that name": nothing is stored, and the
-  // next visit asks again.
-  const lookup = await lookupPersonByName(decodedName)
-  if (lookup.status === 'failed') {
-    return { imageUrl: null, tmdbPersonId: null }
-  }
-  const found = lookup.person
-  if (!found) {
-    await upsertPersonTmdbCache({
-      nameKey,
-      tmdbPersonId: null,
-      profilePath: null,
-      notFound: true,
-    })
-    return { imageUrl: null, tmdbPersonId: null }
+  if (cached?.not_found) {
+    const decision = cachedAnswerUse(answerAgeMs(cached.updated_at, Date.now()), mode)
+    if (decision.use === 'stored') {
+      if (decision.recheck) {
+        checkBehind(nameKey, 'search', async () => (await searchAndStorePerson(decodedName, nameKey)) !== 'failed')
+      }
+      return NOBODY
+    }
   }
 
+  const searched = await searchAndStorePerson(decodedName, nameKey)
+  return searched === 'failed' ? NOBODY : searched
+}
+
+/**
+ * Search TMDb for the name and store the answer. A failed request is not
+ * "nobody by that name": nothing is stored, and the next read asks again.
+ */
+async function searchAndStorePerson(
+  decodedName: string,
+  nameKey: string
+): Promise<ResolveTmdbPersonProfileResult | 'failed'> {
+  const lookup = await lookupPersonByName(decodedName)
+  if (lookup.status === 'failed') return 'failed'
+  const found = lookup.person
   await upsertPersonTmdbCache({
     nameKey,
-    tmdbPersonId: found.id,
-    profilePath: found.profile_path,
-    notFound: false,
+    tmdbPersonId: found?.id ?? null,
+    profilePath: found?.profile_path ?? null,
+    notFound: !found,
   })
-
-  const imageUrl = getImageUrl(found.profile_path, 'w185')
-  return { imageUrl, tmdbPersonId: found.id }
+  if (!found) return NOBODY
+  return { imageUrl: getImageUrl(found.profile_path, 'w185'), tmdbPersonId: found.id }
 }
 
 /**
  * Ensure we have a TMDb person id (from cache or search) without requiring a separate image resolve pass.
  */
-export async function resolveTmdbPersonId(decodedName: string): Promise<number | null> {
-  const nameKey = normalizePersonNameKey(decodedName)
-  const cached = await getPersonTmdbCacheRow(nameKey)
-
-  if (notFoundStillTrusted(cached)) {
-    return null
-  }
-  if (cached?.tmdb_person_id != null && !cached.not_found) {
-    return cached.tmdb_person_id
-  }
-
-  const r = await resolveTmdbPersonProfileImageUrl(decodedName)
-  return r.tmdbPersonId
+export async function resolveTmdbPersonId(
+  decodedName: string,
+  options: PersonCacheOptions = {}
+): Promise<number | null> {
+  return (await resolveTmdbPersonProfileImageUrl(decodedName, options)).tmdbPersonId
 }
-
-/** How long a TMDb answer about a person's biography and dates is kept (7 days). */
-export const PERSON_DETAILS_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 interface PersonDetailsRow {
   details_tmdb_person_id: number | null
@@ -283,11 +356,13 @@ interface PersonDetailsRow {
 /**
  * TMDb's biography, dates and birthplace for a person, cached per name.
  * Null when TMDb could not be asked and nothing is stored for this person;
- * a person TMDb does not know answers with every field null.
+ * a person TMDb does not know answers with every field null. A stored answer
+ * is served and asked about again behind it, by the cache rule.
  */
 export async function getCachedOrFetchPersonDetails(
   decodedName: string,
-  tmdbPersonId: number
+  tmdbPersonId: number,
+  options: PersonCacheOptions = {}
 ): Promise<TmdbPersonDetails | null> {
   const nameKey = normalizePersonNameKey(decodedName)
   const row = await queryOne<PersonDetailsRow>(
@@ -298,6 +373,7 @@ export async function getCachedOrFetchPersonDetails(
      FROM person_tmdb_profile_cache WHERE name_key = $1`,
     [nameKey]
   )
+  // Details belong to the person they were read for: another id is nothing stored.
   const stored =
     row?.details_cached_at != null && row.details_tmdb_person_id === tmdbPersonId
       ? {
@@ -307,19 +383,29 @@ export async function getCachedOrFetchPersonDetails(
           placeOfBirth: row.place_of_birth,
         }
       : null
-  if (
-    stored &&
-    row?.details_cached_at &&
-    Date.now() - new Date(row.details_cached_at).getTime() < PERSON_DETAILS_CACHE_TTL_MS
-  ) {
+  const decision = cachedAnswerUse(
+    stored ? answerAgeMs(row?.details_cached_at, Date.now()) : null,
+    options.mode ?? 'view'
+  )
+  if (decision.use === 'stored' && stored) {
+    if (decision.recheck) {
+      checkBehind(nameKey, 'details', async () => (await fetchAndStorePersonDetails(nameKey, tmdbPersonId)) != null)
+    }
     return stored
   }
+  return (await fetchAndStorePersonDetails(nameKey, tmdbPersonId)) ?? stored
+}
 
+/** Ask TMDb for the person's details and store the answer; null when TMDb could not be asked. */
+async function fetchAndStorePersonDetails(
+  nameKey: string,
+  tmdbPersonId: number
+): Promise<TmdbPersonDetails | null> {
   const answer = await tmdbLookup<TmdbPersonResponse>(`/person/${tmdbPersonId}`, {
     language: 'en-US',
   })
   if (answer.status === 'failed') {
-    return stored
+    return null
   }
   const details: TmdbPersonDetails =
     answer.status === 'ok'
@@ -356,19 +442,23 @@ export async function getCachedOrFetchPersonDetails(
 }
 
 /**
- * Combined credits with optional 24h DB cache keyed by normalized name.
+ * Combined credits, cached per name. A stored list is served and asked about
+ * again behind it, by the cache rule; null only when nothing is stored and
+ * TMDb could not answer.
  */
 export function getCachedOrFetchCombinedCredits(
   decodedName: string,
-  tmdbPersonId: number
+  tmdbPersonId: number,
+  options: PersonCacheOptions = {}
 ): Promise<TmdbCombinedCreditsResponse | null> {
   // The person page asks for these twice at once (its own request and the
   // credits-gap one): concurrent callers share one read, so a first visit
   // makes one TMDb request, not two.
-  const key = `${normalizePersonNameKey(decodedName)}#${tmdbPersonId}`
+  const mode = options.mode ?? 'view'
+  const key = `${normalizePersonNameKey(decodedName)}#${tmdbPersonId}#${mode}`
   const pending = combinedCreditsInFlight.get(key)
   if (pending) return pending
-  const read = readOrFetchCombinedCredits(decodedName, tmdbPersonId).finally(() => {
+  const read = readOrFetchCombinedCredits(decodedName, tmdbPersonId, mode).finally(() => {
     combinedCreditsInFlight.delete(key)
   })
   combinedCreditsInFlight.set(key, read)
@@ -379,20 +469,31 @@ const combinedCreditsInFlight = new Map<string, Promise<TmdbCombinedCreditsRespo
 
 async function readOrFetchCombinedCredits(
   decodedName: string,
-  tmdbPersonId: number
+  tmdbPersonId: number,
+  mode: PersonCacheMode
 ): Promise<TmdbCombinedCreditsResponse | null> {
   const nameKey = normalizePersonNameKey(decodedName)
   const row = await getPersonTmdbCacheRow(nameKey)
-  const now = Date.now()
+  const stored = row?.combined_credits_json ? (row.combined_credits_json as TmdbCombinedCreditsResponse) : null
 
-  if (
-    row?.combined_credits_json &&
-    row.combined_credits_cached_at &&
-    now - new Date(row.combined_credits_cached_at).getTime() < COMBINED_CREDITS_CACHE_TTL_MS
-  ) {
-    return row.combined_credits_json as TmdbCombinedCreditsResponse
+  const decision = cachedAnswerUse(
+    stored ? answerAgeMs(row?.combined_credits_cached_at, Date.now()) : null,
+    mode
+  )
+  if (decision.use === 'stored' && stored) {
+    if (decision.recheck) {
+      checkBehind(nameKey, 'credits', async () => (await fetchAndStoreCombinedCredits(nameKey, tmdbPersonId)) != null)
+    }
+    return stored
   }
+  return (await fetchAndStoreCombinedCredits(nameKey, tmdbPersonId)) ?? stored
+}
 
+/** Ask TMDb for the person's credits and store them; null when TMDb did not answer. */
+async function fetchAndStoreCombinedCredits(
+  nameKey: string,
+  tmdbPersonId: number
+): Promise<TmdbCombinedCreditsResponse | null> {
   const credits = await getPersonCombinedCredits(tmdbPersonId)
   if (!credits) {
     logger.warn({ tmdbPersonId }, 'TMDb combined_credits returned null')
@@ -406,4 +507,54 @@ async function readOrFetchCombinedCredits(
   }
 
   return credits
+}
+
+/**
+ * What is stored about each name, for the refresh job's due check
+ * (`personDataDue`), keyed by the normalised name. A name with no row reads as
+ * never looked up.
+ */
+export async function loadPersonCacheStates(names: readonly string[]): Promise<Map<string, PersonCacheState>> {
+  const keys = [...new Set(names.map(normalizePersonNameKey))]
+  const states = new Map<string, PersonCacheState>()
+  for (const key of keys) {
+    states.set(key, {
+      stored: false,
+      notFound: false,
+      tmdbPersonId: null,
+      searchedAt: null,
+      creditsCachedAt: null,
+      detailsCachedAt: null,
+    })
+  }
+  if (keys.length === 0) return states
+  const result = await query<{
+    name_key: string
+    not_found: boolean
+    tmdb_person_id: number | null
+    updated_at: Date
+    combined_credits_cached_at: Date | null
+    details_cached_at: Date | null
+  }>(
+    `SELECT name_key, not_found, tmdb_person_id, updated_at,
+            CASE WHEN combined_credits_json IS NULL THEN NULL ELSE combined_credits_cached_at END
+              AS combined_credits_cached_at,
+            -- Details read for another person id are nothing stored.
+            CASE WHEN details_tmdb_person_id IS DISTINCT FROM tmdb_person_id THEN NULL ELSE details_cached_at END
+              AS details_cached_at
+       FROM person_tmdb_profile_cache
+      WHERE name_key = ANY($1::text[])`,
+    [keys]
+  )
+  for (const row of result.rows) {
+    states.set(row.name_key, {
+      stored: true,
+      notFound: row.not_found,
+      tmdbPersonId: row.tmdb_person_id,
+      searchedAt: row.updated_at,
+      creditsCachedAt: row.combined_credits_cached_at,
+      detailsCachedAt: row.details_cached_at,
+    })
+  }
+  return states
 }

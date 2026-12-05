@@ -406,7 +406,7 @@ Upstream had the Watch Stats page — genres, decades, ratings, people, studios 
 ### Admin console — rebuilt
 
 - Generated from **one registry**: 10 groups, 52 sections, with the route table, the nav and the search index all derived from the same data, so a section cannot exist in one and not the others.
-- **⌘⇧K search palette** indexing sections, more than fifty individual settings _and_ all 40 jobs, scored per word so "novelty weight" finds the slider even though neither word is its label.
+- **⌘⇧K search palette** indexing sections, more than fifty individual settings _and_ all 43 jobs, scored per word so "novelty weight" finds the slider even though neither word is its label.
 - **Per-section preconditions** shown as a dimmed row with a reason, rather than an unclickable tab.
 - An error boundary per section, so one broken panel cannot take the console down with it.
 - **A Guide button on every section** opens the matching admin guide pages in a drawer, and the full guide lives at `/admin/help` — the `docs/admin` pages, read inside the app.

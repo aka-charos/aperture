@@ -198,6 +198,9 @@ export const JOB_SCHEDULE_DEFAULTS: Record<
   // reconciling first is what lets a title declined in Seerr come back in the
   // same night's suggestions rather than a day later.
   'reconcile-discovery-requests': { scheduleType: 'daily', hour: 4, minute: 30 },
+  // TMDb data for the people the analyses link. Asks TMDb only about people
+  // never looked up or older than 90 days, so most runs ask nothing.
+  'refresh-analysis-people': { scheduleType: 'daily', hour: 6, minute: 40 },
 
   // === WEEKLY (Sunday) ===
   'refresh-assistant-suggestions': { scheduleType: 'weekly', hour: 0, minute: 0, dayOfWeek: 0 },

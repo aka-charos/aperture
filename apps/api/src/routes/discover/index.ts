@@ -185,16 +185,19 @@ const discoverRoutes: FastifyPluginAsync = async (fastify) => {
    * GET /api/discover/person/:name/profile
    * Who the person is: portrait, biography, dates, birthplace. With
    * `quick=true`, the media server's record alone (no TMDb call), so the page
-   * can show what it holds before TMDb fills the rest (personPage.ts).
+   * can show what it holds before TMDb fills the rest (personPage.ts). With
+   * `settle=true`, waits first for the TMDb check an earlier answer said was
+   * running (`refreshing`), so the answer carries what it found.
    */
-  fastify.get<{ Params: { name: string }; Querystring: { quick?: string } }>(
+  fastify.get<{ Params: { name: string }; Querystring: { quick?: string; settle?: string } }>(
     '/api/discover/person/:name/profile',
     { preHandler: requireAuth, schema: { tags: ['discovery'] } },
     async (request, reply) => {
       // Already decoded once by the router; a second decode breaks names with a %.
       const name = request.params.name
       const quick = request.query.quick === 'true'
-      return reply.send(await loadPersonProfile(await viewerScope(request), name, request.log, { quick }))
+      const settle = request.query.settle === 'true'
+      return reply.send(await loadPersonProfile(await viewerScope(request), name, request.log, { quick, settle }))
     }
   )
 
@@ -202,14 +205,16 @@ const discoverRoutes: FastifyPluginAsync = async (fastify) => {
    * GET /api/discover/person/:name/titles
    * The library's movies and series crediting a person, in any role, with the
    * header counts. Only titles this viewer may open (lib/viewerScope.ts).
+   * `settle=true` as on the profile.
    */
-  fastify.get<{ Params: { name: string } }>(
+  fastify.get<{ Params: { name: string }; Querystring: { settle?: string } }>(
     '/api/discover/person/:name/titles',
     { preHandler: requireAuth, schema: { tags: ['discovery'] } },
     async (request, reply) => {
       // Already decoded once by the router; a second decode breaks names with a %.
       const name = request.params.name
-      return reply.send(await loadPersonTitles(await viewerScope(request), name, request.log))
+      const settle = request.query.settle === 'true'
+      return reply.send(await loadPersonTitles(await viewerScope(request), name, request.log, { settle }))
     }
   )
 

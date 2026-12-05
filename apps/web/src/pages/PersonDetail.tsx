@@ -32,6 +32,7 @@ import { useUserRatings } from '../hooks/useUserRatings'
 import { useWatchStatus } from '../hooks/useWatchStatus'
 import { useWatching } from '../hooks/useWatching'
 import { usePersonPortrait } from '../hooks/usePersonPortrait'
+import { settleRequest } from '../lib/personRefresh'
 import { RotatingBackdrop } from '../components/RotatingBackdrop'
 import { MediaPosterCard } from '../components/MediaPosterCard'
 import { SeasonSelectModal, type SeasonInfo } from './discovery/components/SeasonSelectModal'
@@ -236,6 +237,16 @@ function PersonDetailView({ name }: { name: string }) {
         setProfile(result)
       }
       setFullPending(false)
+      // Drawn from the server's cache while TMDb is asked again behind it:
+      // ask once more and draw what the check stored (lib/personRefresh.ts).
+      const again = settleRequest(`${base}/profile`, result)
+      if (!again) return
+      void fetch(again, { credentials: 'include', signal })
+        .then((r) => (r.ok ? (r.json() as Promise<PersonProfile>) : null))
+        .then((fresh) => {
+          if (fresh && !signal.aborted) setProfile(fresh)
+        })
+        .catch(() => undefined)
     })
 
     void fetch(`${base}/titles`, { credentials: 'include', signal })
@@ -247,7 +258,16 @@ function PersonDetailView({ name }: { name: string }) {
         return r.json() as Promise<PersonTitles>
       })
       .then((result) => {
-        if (!signal.aborted) setTitles(result)
+        if (signal.aborted) return
+        setTitles(result)
+        const again = settleRequest(`${base}/titles`, result)
+        if (!again) return
+        void fetch(again, { credentials: 'include', signal })
+          .then((r) => (r.ok ? (r.json() as Promise<PersonTitles>) : null))
+          .then((fresh) => {
+            if (fresh && !signal.aborted) setTitles(fresh)
+          })
+          .catch(() => undefined)
       })
       .catch((err: unknown) => {
         if (!signal.aborted) setTitlesError(err instanceof Error ? err.message : String(err))

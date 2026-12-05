@@ -201,11 +201,11 @@ Groups in the admin nav (one page per route):
 | Every 3 h | `sync-movies`, `sync-series` (:10), `sync-movie-libraries` (:20), `sync-series-libraries` (:30) |
 | Every 6 h | `enrich-metadata`, `generate-movie-embeddings` (:10), `generate-series-embeddings` (:20), `sync-trakt-ratings` (:30) |
 | Daily 02:00–04:30 | `backup-database` 02:00, `refresh-ratings` 02:30, `sync-lldap-emails` 03:15, `cleanup-auth-state` 03:30, `reconcile-discovery-requests` 04:30 |
-| Daily 05:00–07:00 | `refresh-top-picks` 05:00, `enrich-studio-logos` 05:30, `sync-home-sections` 05:45, `generate-discovery-suggestions` 06:00, `enrich-mdblist` 07:00 |
+| Daily 05:00–07:00 | `refresh-top-picks` 05:00, `enrich-studio-logos` 05:30, `sync-home-sections` 05:45, `generate-discovery-suggestions` 06:00, `refresh-analysis-people` 06:40, `enrich-mdblist` 07:00 |
 | Weekly (Sunday) | `generate-movie-recommendations` and `generate-series-recommendations` 04:00, `auto-request-top-picks`, `refresh-assistant-suggestions` and `refresh-ai-pricing` 00:00 |
 | Manual until given a schedule | `full-reset-movie-recommendations`, `full-reset-series-recommendations`, `refresh-library-gaps`, `refresh-series-gaps`, `rebuild-taste-profiles`, `evaluate-recommender`, `refresh-embedding-centering`, `refresh-recommendation-explanations`, `check-recommendation-explanations`, `remove-legacy-libraries`, `generate-title-analysis`, `link-analysis-mentions`, `translate-title-synopses`, `translate-title-analyses` |
 
-All 40 jobs, seeded — edit per job in **Operations → Jobs** (see [Job scheduling](admin/job-scheduling.md)). The scheduler reads the `job_config` table seeded from these defaults (the definitions file's cron fields are not what it reads). Times follow `TZ` (default `America/New_York`). Missed runs do not catch up.
+All 43 jobs, seeded — edit per job in **Operations → Jobs** (see [Job scheduling](admin/job-scheduling.md)). The scheduler reads the `job_config` table seeded from these defaults (the definitions file's cron fields are not what it reads). Times follow `TZ` (default `America/New_York`). Missed runs do not catch up.
 
 ### Algorithm Defaults
 

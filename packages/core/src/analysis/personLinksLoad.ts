@@ -19,10 +19,12 @@
 import { query } from '../lib/db.js'
 import { createChildLogger } from '../lib/logger.js'
 import { libraryScopeSql, type LibraryScope } from '../lib/libraryScope.js'
-import { personInView, viewIfBuilt } from '../trails/index.js'
+import { personInView, viewFor, viewIfBuilt } from '../trails/index.js'
 import { linkSections, type PersonLinkContext } from './personLinks.js'
 import { attachLinks, type AnalysisLink, type StripItem, type VisibleMention } from './mentionLinks.js'
-import type { AnalysisSegment } from './segments.js'
+import { loadAnalysisMentions } from './mentionsLoad.js'
+import type { ParagraphMap } from './paragraphMap.js'
+import { buildAnalysisSegments, type AnalysisSegment } from './segments.js'
 
 const logger = createChildLogger('analysis-person-links')
 
@@ -135,4 +137,61 @@ export function linkAnalysisSegments(
     logger.warn({ err }, 'Could not link the people an analysis names; showing it without links')
     return { original: unlinked(original), translation: translation ? unlinked(translation) : null }
   }
+}
+
+/**
+ * Every person the stored analyses link, as a reader in `scope` would see them
+ * linked: the same reads and rules as the analysis routes (the title's
+ * credits, the Trails index, the stored mentions), over the original text of
+ * each analysis. For the refresh job that keeps their TMDb data ready
+ * (`refresh-analysis-people`), so a hover card answers from the cache.
+ *
+ * Waits for the scope's Trails view (a reader never does): without it, people
+ * linked through other library titles would be missed. A failed index build
+ * still lists the credits and the mentions. An analysis that cannot be read is
+ * skipped. `shouldCancel` is polled between analyses.
+ */
+export async function analysisLinkedPeople(
+  scope: LibraryScope,
+  options: { shouldCancel?: () => boolean } = {}
+): Promise<{ names: string[]; analyses: number; cancelled: boolean }> {
+  await viewFor(scope).catch((err: unknown) => {
+    logger.warn({ err }, 'Trails index unavailable; listing the people analyses link without it')
+  })
+  const rows = await query<{
+    media_type: 'movie' | 'series'
+    media_id: string
+    analysis: string
+    paragraph_map: ParagraphMap | null
+  }>(
+    `SELECT media_type, media_id, analysis, paragraph_map
+       FROM title_analysis
+      WHERE analysis IS NOT NULL AND btrim(analysis) <> ''
+      ORDER BY media_type, media_id`
+  )
+
+  // Keyed as the person caches key a name, first spelling kept.
+  const names = new Map<string, string>()
+  let analyses = 0
+  for (const row of rows.rows) {
+    if (options.shouldCancel?.()) return { names: [...names.values()], analyses, cancelled: true }
+    try {
+      const title = await loadAnalysisTitlePeople(row.media_type, row.media_id, scope)
+      if (!title) continue
+      const segments = buildAnalysisSegments(row.analysis, row.paragraph_map)
+      const mentions = await loadAnalysisMentions(row.media_type, row.media_id, scope)
+      const linked = linkAnalysisSegments(scope, title, segments, null, mentions)
+      analyses += 1
+      for (const segment of linked.original) {
+        for (const link of segment.links) {
+          if (link.kind !== 'person') continue
+          const key = link.name.trim().toLowerCase()
+          if (key && !names.has(key)) names.set(key, link.name.trim())
+        }
+      }
+    } catch (err) {
+      logger.warn({ err, mediaType: row.media_type, mediaId: row.media_id }, 'Could not list the people an analysis links')
+    }
+  }
+  return { names: [...names.values()], analyses, cancelled: false }
 }

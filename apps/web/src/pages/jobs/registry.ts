@@ -107,7 +107,7 @@ export const GLOBAL_JOB_CATEGORIES: JobCategory[] = [
     titleKey: 'admin.jobsPage.categories.globalAnalysis.title',
     descriptionKey: 'admin.jobsPage.categories.globalAnalysis.description',
     color: '#e91e63',
-    jobs: ['generate-title-analysis', 'link-analysis-mentions'],
+    jobs: ['generate-title-analysis', 'link-analysis-mentions', 'refresh-analysis-people'],
   },
   // Its own category: these write no analysis — they translate text the
   // library already holds (the plot and full synopsis, and the stored film

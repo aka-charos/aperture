@@ -72,6 +72,7 @@ import { releaseJob, runTriggers } from './state.js'
 import { MEDIA_SERVER_JOBS, mediaServerTurns, runInTurn } from './mediaServerTurns.js'
 import { jobDefinitions } from './definitions.js'
 import { resolveRunLimit } from './runLimit.js'
+import { refreshAnalysisPeople } from '../discover/refreshAnalysisPeople.js'
 
 const logger = createChildLogger('jobs-executor')
 
@@ -439,6 +440,27 @@ async function executeJob(name: string, jobId: string, trigger: JobTrigger): Pro
             jobId,
             `Five analyses in a row could not be read; check ${result.role ? mentionsRoleLabel(result.role) : 'the Analysis links role'} in Admin > AI`
           )
+        } else if (!result.cancelled) {
+          completeJob(jobId, { ...result })
+        }
+        break
+      }
+      // TMDb data for every person the analyses link, so a hover card answers
+      // from the cache (routes/discover/refreshAnalysisPeople.ts). Asks TMDb
+      // only about people never looked up or older than 90 days.
+      case 'refresh-analysis-people': {
+        createJobProgress(jobId, name, 2)
+        setJobStep(jobId, 0, 'Listing the people the analyses link')
+        const result = await refreshAnalysisPeople({
+          log: logger,
+          onLog: (level, message) => addLog(jobId, level, message),
+          onListed: (due) => setJobStep(jobId, 1, 'Asking TMDb about people due', due),
+          onProgress: (done, total, current) => updateJobProgress(jobId, done, total, current || undefined),
+          shouldCancel: () => isJobCancelled(jobId),
+        })
+        logger.info({ job: name, jobId, ...result }, `✅ Analysis people refresh complete`)
+        if (result.stopped) {
+          failJob(jobId, 'TMDb answered for none of ten people in a row; check the TMDb key in Admin > Integrations')
         } else if (!result.cancelled) {
           completeJob(jobId, { ...result })
         }

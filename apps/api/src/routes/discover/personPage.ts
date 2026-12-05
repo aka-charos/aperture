@@ -23,6 +23,14 @@
  * The name match reads the stored `credited_name_keys` (`0232`, core
  * discover/personNameMatch.ts), an index lookup. Matching each row's cast JSON
  * read the cast of every title in the library on each visit.
+ *
+ * TMDb's answers are served from the cache, and asked about again behind the
+ * answer once a week (core tmdb/personCachePolicy.ts). An answer given while
+ * that runs says `refreshing: true`; the client asks once more with
+ * `settle=true`, which waits (at most {@link PERSON_SETTLE_WAIT_MS}) for the
+ * check to finish and answers from what it stored. The refresh job
+ * (`refresh-analysis-people`) reads in `due` mode: it waits for TMDb past the
+ * maximum age and never answers `refreshing`.
  */
 
 import type { FastifyBaseLogger } from 'fastify'
@@ -32,13 +40,16 @@ import {
   getCachedOrFetchCombinedCredits,
   getCachedOrFetchPersonDetails,
   getPersonMediaServerDetails,
+  isPersonRefreshing,
   resolveTmdbPersonId,
   resolveTmdbPersonProfileImageUrl,
+  settlePersonRefresh,
   tmdbCreditsByTitle,
   tmdbPersonAgreesWithLibrary,
   tmdbTitleKey,
   type LibraryScope,
   type LibraryTitleRef,
+  type PersonCacheMode,
   type PersonMediaServerDetails,
   type TmdbTitleCredit,
 } from '@aperture/core'
@@ -63,6 +74,8 @@ export interface PersonProfileResponse {
   birthDate: string | null
   deathDate: string | null
   birthPlace: string | null
+  /** TMDb is being asked again behind this answer; ask once more with `settle=true`. */
+  refreshing?: boolean
 }
 
 export interface PersonTitlesResponse {
@@ -70,6 +83,32 @@ export interface PersonTitlesResponse {
   movies: ContentItem[]
   series: ContentItem[]
   stats: PersonCreditStats
+  /** As on the profile. */
+  refreshing?: boolean
+}
+
+/**
+ * How long a `settle=true` read waits for the background check. A TMDb
+ * request is a fraction of a second; past this the stored answer stands.
+ */
+export const PERSON_SETTLE_WAIT_MS = 8_000
+
+/** How a person read uses the TMDb cache. */
+export interface PersonReadOptions {
+  /** `due` = the refresh job. Default `view`. */
+  mode?: PersonCacheMode
+  /** Wait for a background check started by an earlier read first. */
+  settle?: boolean
+}
+
+/** Waits when asked to, before a read. */
+async function settleIfAsked(name: string, options: PersonReadOptions): Promise<void> {
+  if (options.settle) await settlePersonRefresh(name, PERSON_SETTLE_WAIT_MS)
+}
+
+/** Whether to tell the client TMDb is being asked again behind the answer. */
+function refreshingFor(name: string, options: PersonReadOptions): { refreshing?: true } {
+  return (options.mode ?? 'view') === 'view' && isPersonRefreshing(name) ? { refreshing: true } : {}
 }
 
 type Alias = 'm' | 's'
@@ -171,11 +210,12 @@ async function agreedTmdbCredits(
   name: string,
   tmdbPersonId: number | null,
   nameMatchedTitles: Promise<readonly LibraryTitleRef[]> | readonly LibraryTitleRef[],
-  log: FastifyBaseLogger
+  log: FastifyBaseLogger,
+  mode: PersonCacheMode
 ): Promise<Map<string, TmdbTitleCredit> | null> {
   if (tmdbPersonId == null) return null
   const [credits, titles] = await Promise.all([
-    getCachedOrFetchCombinedCredits(name, tmdbPersonId).catch((err: unknown) => {
+    getCachedOrFetchCombinedCredits(name, tmdbPersonId, { mode }).catch((err: unknown) => {
       log.warn({ err, tmdbPersonId }, 'TMDb person credits lookup failed')
       return null
     }),
@@ -219,12 +259,15 @@ async function tmdbOnlyRows(
 export async function loadPersonTitles(
   scope: LibraryScope,
   name: string,
-  log: FastifyBaseLogger
+  log: FastifyBaseLogger,
+  options: PersonReadOptions = {}
 ): Promise<PersonTitlesResponse> {
+  await settleIfAsked(name, options)
+  const mode = options.mode ?? 'view'
   const [movieRows, seriesRows, tmdbPersonId] = await Promise.all([
     nameMatched<PersonCreditRow>(scope, 'm', name, creditColumns('m')),
     nameMatched<PersonCreditRow>(scope, 's', name, creditColumns('s')),
-    resolveTmdbPersonId(name),
+    resolveTmdbPersonId(name, { mode }),
   ])
 
   const agreed = await agreedTmdbCredits(
@@ -234,7 +277,8 @@ export async function loadPersonTitles(
       ...movieRows.map((r) => ({ media: 'movie' as const, tmdbId: r.tmdb_id })),
       ...seriesRows.map((r) => ({ media: 'tv' as const, tmdbId: r.tmdb_id })),
     ],
-    log
+    log,
+    mode
   )
 
   const [extraMovies, extraSeries] = agreed
@@ -249,7 +293,7 @@ export async function loadPersonTitles(
   const movies = sortPersonCredits([...movieRows, ...extraMovies].map(itemFor('movie')))
   const series = sortPersonCredits([...seriesRows, ...extraSeries].map(itemFor('tv')))
 
-  return { name, movies, series, stats: personCreditStats(movies, series) }
+  return { name, movies, series, stats: personCreditStats(movies, series), ...refreshingFor(name, options) }
 }
 
 /**
@@ -286,23 +330,27 @@ export async function loadPersonProfile(
   scope: LibraryScope,
   name: string,
   log: FastifyBaseLogger,
-  options: { quick?: boolean } = {}
+  options: PersonReadOptions & { quick?: boolean } = {}
 ): Promise<PersonProfileResponse> {
   if (options.quick) {
     return profileFrom(name, await getPersonMediaServerDetails(name), null)
   }
 
+  await settleIfAsked(name, options)
+  const mode = options.mode ?? 'view'
   const [personDetails, tmdbProfile] = await Promise.all([
     getPersonMediaServerDetails(name),
-    resolveTmdbPersonProfileImageUrl(name),
+    resolveTmdbPersonProfileImageUrl(name, { mode }),
   ])
   const tmdbPersonId = tmdbProfile.tmdbPersonId
   // Read only for a person TMDb knows: the agreement is all they are for.
   const agreed =
     tmdbPersonId != null
-      ? await agreedTmdbCredits(name, tmdbPersonId, nameMatchedRefs(scope, name), log)
+      ? await agreedTmdbCredits(name, tmdbPersonId, nameMatchedRefs(scope, name), log, mode)
       : null
-  if (!agreed || tmdbPersonId == null) return profileFrom(name, personDetails, null)
+  if (!agreed || tmdbPersonId == null) {
+    return { ...profileFrom(name, personDetails, null), ...refreshingFor(name, options) }
+  }
 
   // TMDb's details only when the media server leaves a field empty.
   const needsTmdbDetails =
@@ -311,11 +359,14 @@ export async function loadPersonProfile(
     !personDetails?.deathDate ||
     !personDetails?.birthPlace?.trim()
   const bio = needsTmdbDetails
-    ? await getCachedOrFetchPersonDetails(name, tmdbPersonId).catch((err: unknown) => {
+    ? await getCachedOrFetchPersonDetails(name, tmdbPersonId, { mode }).catch((err: unknown) => {
         log.warn({ err, tmdbPersonId }, 'TMDb person details lookup failed')
         return null
       })
     : null
 
-  return profileFrom(name, personDetails, { imageUrl: tmdbProfile.imageUrl, bio })
+  return {
+    ...profileFrom(name, personDetails, { imageUrl: tmdbProfile.imageUrl, bio }),
+    ...refreshingFor(name, options),
+  }
 }

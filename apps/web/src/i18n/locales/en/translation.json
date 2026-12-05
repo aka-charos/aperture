@@ -628,7 +628,7 @@
           },
           "titleAnalysis": {
             "name": "Title analysis",
-            "description": "Writes analyses for the next titles, links the films and people they name, then translates them."
+            "description": "Writes analyses for the next titles, links the films and people they name, looks those people up on TMDb, then translates them."
           }
         },
         "manualOnly": "Runs only when you start it",

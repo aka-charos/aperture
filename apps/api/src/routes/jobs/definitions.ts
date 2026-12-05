@@ -138,6 +138,15 @@ export const jobDefinitions: JobDefinition[] = [
       unit: 'analyses',
     },
   },
+  // Keeps the TMDb data of the people the analyses link stored, so the hover
+  // card answers from the cache (routes/discover/refreshAnalysisPeople.ts).
+  // Seeded daily: a run with nobody due asks TMDb nothing.
+  {
+    name: 'refresh-analysis-people',
+    description:
+      'Looks up on TMDb every person the film and series analyses link who has never been looked up, and anyone whose stored TMDb data is older than 90 days, so the card shown on hovering a name opens at once. A run where nobody is due asks TMDb nothing. People someone views are also checked again in the background at most once a week, without waiting.',
+    cron: null,
+  },
   // === Synopsis translation (per title and language, shared by all users) ===
   // Same shape as title analysis: schedulable, seeded manual, an operator cap
   // per run. The unit is a title × language PAIR, up to two calls each (plot

@@ -3,6 +3,7 @@ import type { TFunction } from 'i18next'
 import { formatDurationMs } from '@/lib/formatDuration'
 import MovieIcon from '@mui/icons-material/Movie'
 import TvIcon from '@mui/icons-material/Tv'
+import PeopleIcon from '@mui/icons-material/People'
 import PsychologyIcon from '@mui/icons-material/Psychology'
 import HistoryIcon from '@mui/icons-material/History'
 import RecommendIcon from '@mui/icons-material/Recommend'
@@ -71,6 +72,7 @@ export const JOB_ICONS: Record<string, React.ReactNode> = {
   'check-recommendation-explanations': <FactCheckIcon />,
   'generate-title-analysis': <TheatersIcon />,
   'link-analysis-mentions': <LinkIcon />,
+  'refresh-analysis-people': <PeopleIcon />,
   'translate-title-synopses': <SubtitlesIcon />,
   'translate-title-analyses': <TranslateIcon />,
   'refresh-ratings': <StarHalfIcon />,
@@ -111,6 +113,7 @@ export const JOB_COLORS: Record<string, string> = {
   'check-recommendation-explanations': '#0ea5e9',
   'generate-title-analysis': '#e91e63',
   'link-analysis-mentions': '#c2185b',
+  'refresh-analysis-people': '#ad1457',
   'translate-title-synopses': '#0d9488',
   'translate-title-analyses': '#0d9488',
   'refresh-ratings': '#f97316',

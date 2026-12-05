@@ -32,14 +32,23 @@ export {
   resolveTmdbPersonProfileImageUrl,
   resolveTmdbPersonId,
   getCachedOrFetchCombinedCredits,
-  COMBINED_CREDITS_CACHE_TTL_MS,
   getCachedOrFetchPersonDetails,
-  PERSON_DETAILS_CACHE_TTL_MS,
+  isPersonRefreshing,
+  settlePersonRefresh,
+  loadPersonCacheStates,
+  type PersonCacheOptions,
   type TmdbPersonSearchResult,
   type TmdbCombinedCreditsResponse,
   type TmdbCombinedCreditEntry,
   type ResolveTmdbPersonProfileResult,
 } from './person.js'
+export {
+  PERSON_VIEW_RECHECK_MS,
+  PERSON_DATA_MAX_AGE_MS,
+  personDataDue,
+  type PersonCacheMode,
+  type PersonCacheState,
+} from './personCachePolicy.js'
 export {
   readTmdbPersonDetails,
   tmdbDate,
