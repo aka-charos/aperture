@@ -22,14 +22,19 @@ const asPerson = (p: LinkPreview): PersonPreview => {
 }
 
 test('each kind of link asks the routes the app already has', () => {
-  assert.deepEqual(previewRequests({ kind: 'title', mediaType: 'movie', id: 'm1', label: 'Heat' }, 'el'), [
-    '/api/movies/m1?lang=el',
-  ])
-  assert.deepEqual(previewRequests({ kind: 'title', mediaType: 'series', id: 's1', label: 'X' }, 'en'), [
-    '/api/series/s1?lang=en&preview=true',
-  ])
   assert.deepEqual(
-    previewRequests({ kind: 'external', mediaType: 'series', tmdbId: 42, label: 'X', year: null }, 'en'),
+    previewRequests({ kind: 'title', mediaType: 'movie', id: 'm1', label: 'Heat' }, 'el'),
+    ['/api/movies/m1?lang=el']
+  )
+  assert.deepEqual(
+    previewRequests({ kind: 'title', mediaType: 'series', id: 's1', label: 'X' }, 'en'),
+    ['/api/series/s1?lang=en&preview=true']
+  )
+  assert.deepEqual(
+    previewRequests(
+      { kind: 'external', mediaType: 'series', tmdbId: 42, label: 'X', year: null },
+      'en'
+    ),
     ['/api/discover/tmdb/tv/42']
   )
   // A name with a slash or accent stays one path segment.
@@ -43,13 +48,22 @@ test('each kind of link asks the routes the app already has', () => {
 test('a library title reads the headline rating, never mistaking an unrated title for zero', () => {
   const target = { kind: 'title', mediaType: 'movie', id: 'm1', label: 'Heat' } as const
   const rated = previewFrom(target, [
-    { title: 'Heat', year: 1995, quality_rating: '8.1000', community_rating: 7.5, runtime_minutes: 170, genres: ['Crime'] },
+    {
+      title: 'Heat',
+      year: 1995,
+      quality_rating: '8.1000',
+      community_rating: 7.5,
+      runtime_minutes: 170,
+      genres: ['Crime'],
+    },
   ])
   assert.equal(rated.kind, 'title')
   assert.equal(asTitle(rated).rating, 8.1)
   assert.equal(asTitle(rated).runtimeMinutes, 170)
   // A unified rating of null is "rated by nobody", not "use the media server's".
-  const unrated = previewFrom(target, [{ title: 'Heat', quality_rating: null, community_rating: 7.5 }])
+  const unrated = previewFrom(target, [
+    { title: 'Heat', quality_rating: null, community_rating: 7.5 },
+  ])
   assert.equal(asTitle(unrated).rating, null)
   // An API from before the unified rating keeps the media server's.
   const older = previewFrom(target, [{ title: 'Heat', community_rating: '7.5' }])
@@ -58,9 +72,13 @@ test('a library title reads the headline rating, never mistaking an unrated titl
 
 test('the synopsis is the page language’s when one is stored', () => {
   const p = previewFrom({ kind: 'title', mediaType: 'movie', id: 'm1', label: 'Heat' }, [
-    { title: 'Heat', overview: 'English text.', localized_synopsis: { overview: 'Ελληνικό κείμενο.' } },
+    {
+      title: 'Heat',
+      overview: 'English text.',
+      localized_synopsis: { overview: 'Ελληνικό κείμενο.' },
+    },
   ])
-  assert.equal(asTitle(p).synopsis, 'Ελληνικό κείμενο.')
+  assert.deepEqual(asTitle(p).synopsis, { text: 'Ελληνικό κείμενο.', cut: false })
 })
 
 test('a series that ended spans its years and counts seasons, not minutes', () => {
@@ -73,9 +91,10 @@ test('a series that ended spans its years and counts seasons, not minutes', () =
 })
 
 test('a TMDb title without votes shows no rating, and falls back to the link’s label', () => {
-  const p = previewFrom({ kind: 'external', mediaType: 'movie', tmdbId: 1, label: 'Le Samouraï', year: 1967 }, [
-    { title: '', voteAverage: 0, voteCount: 0, posterPath: '/p.jpg', releaseYear: 1967 },
-  ])
+  const p = previewFrom(
+    { kind: 'external', mediaType: 'movie', tmdbId: 1, label: 'Le Samouraï', year: 1967 },
+    [{ title: '', voteAverage: 0, voteCount: 0, posterPath: '/p.jpg', releaseYear: 1967 }]
+  )
   assert.equal(p.kind, 'external')
   assert.equal(asTitle(p).title, 'Le Samouraï')
   assert.equal(asTitle(p).rating, null)
@@ -100,12 +119,8 @@ test('a person: lifespan for the dead, birth year for the living, counts once ti
   assert.equal(asPerson(living).name, 'Agnès Varda')
 })
 
-test('long text is cut at a word with one ellipsis; short text is left alone', () => {
-  assert.equal(clipText('  A short   line. '), 'A short line.')
-  const long = 'word '.repeat(200)
-  const cut = clipText(long)!
-  assert.ok(cut.length <= PREVIEW_TEXT_CHARS + 1)
-  assert.ok(cut.endsWith('word…'))
+test('short text is left alone and not marked as shortened', () => {
+  assert.deepEqual(clipText('  A short   line. '), { text: 'A short line.', cut: false })
   assert.equal(clipText(null), null)
 })
 
@@ -121,10 +136,15 @@ test('Emby leaves a series without a season count: TMDb’s stands in', () => {
 test('a person’s card starts from the media server and takes the full profile once it answers', () => {
   const target = { kind: 'person', name: 'Agnès Varda' } as const
   const quick = { name: 'Agnès Varda', overview: null, imageUrl: '/img' }
-  const full = { name: 'Agnès Varda', overview: 'Filmmaker.', imageUrl: '/img', tmdbFallbackImageUrl: '/tmdb' }
+  const full = {
+    name: 'Agnès Varda',
+    overview: 'Filmmaker.',
+    imageUrl: '/img',
+    tmdbFallbackImageUrl: '/tmdb',
+  }
   assert.equal(asPerson(previewFrom(target, [quick, undefined, undefined])).biography, null)
   const filled = asPerson(previewFrom(target, [quick, undefined, full]))
-  assert.equal(filled.biography, 'Filmmaker.')
+  assert.equal(filled.biography?.text, 'Filmmaker.')
   assert.equal(filled.tmdbImageUrl, '/tmdb')
   // A failed full profile leaves the media server's record.
   assert.equal(asPerson(previewFrom(target, [quick, null, null])).imageUrl, '/img')
@@ -139,15 +159,41 @@ test('a key press opens the card like a plain click; a modified or middle click 
   assert.equal(plainClick({ ...keys, metaKey: true }), false)
 })
 
-test('a long text ends after its last whole sentence when one is close enough, with no ellipsis', () => {
-  const sentence = 'He wrote plays about war and exile. '
-  const text = sentence.repeat(40)
-  const cut = clipText(text, 200)!
-  assert.ok(cut.endsWith('exile.'))
-  assert.ok(cut.length <= 200)
-  assert.ok(cut.length > 100)
+test('a long text keeps whole sentences and says it was shortened', () => {
+  const text = 'He wrote plays about war, exile and the family. '.repeat(40)
+  const clipped = clipText(text, 200)!
+  assert.equal(clipped.cut, true)
+  assert.ok(clipped.text.endsWith('family.'))
+  assert.ok(clipped.text.length <= 200 && clipped.text.length > 100)
   // A closing quote stays with its sentence.
-  assert.equal(clipText(`${'a'.repeat(60)} said "go." ${'b'.repeat(60)}`, 90), `${'a'.repeat(60)} said "go."`)
-  // One long sentence falls back to a word, with an ellipsis.
-  assert.ok(clipText('word '.repeat(100), 120)!.endsWith('word…'))
+  assert.equal(
+    clipText(`${'a'.repeat(60)} said "Go." B${'b'.repeat(60)}`, 90)?.text,
+    `${'a'.repeat(60)} said "Go."`
+  )
+})
+
+test('an abbreviation never ends the shortened text', () => {
+  const opening = 'Peter Sellers plays three roles in the film, among them the president and'
+  const text =
+    `${opening} Dr. Strangelove, a wheelchair-bound adviser whose past keeps surfacing in his speech. `.repeat(
+      5
+    )
+  const clipped = clipText(text, 140)!
+  assert.ok(!clipped.text.endsWith('Dr.'), clipped.text)
+  assert.equal(clipped.cut, true)
+})
+
+test('with no sentence end in reach it cuts at a word, with an ellipsis', () => {
+  const clipped = clipText('word '.repeat(200))!
+  assert.equal(clipped.cut, true)
+  assert.ok(clipped.text.endsWith('word…'))
+  assert.ok(clipped.text.length <= PREVIEW_TEXT_CHARS + 1)
+})
+
+test('Chinese is shortened at its own full stops', () => {
+  const sentence =
+    '导演用克制的镜头语言呈现了人物内心的挣扎与和解，使整部作品充满了沉静而深远的力量。'
+  const clipped = clipText(sentence.repeat(20), 200)!
+  assert.ok(clipped.text.endsWith('。'))
+  assert.equal(clipped.text.length % sentence.length, 0)
 })

@@ -11,6 +11,7 @@
  */
 import type { LinkTarget } from './analysisLinks'
 import { headlineRating } from './qualityRating'
+import { joinSentences, splitSentences } from './sentences'
 
 /** A pointer resting on a link this long opens its card; leaving link and card this long closes it. */
 export const PREVIEW_OPEN_DELAY_MS = 350
@@ -34,7 +35,7 @@ export interface TitlePreview {
   /** Minutes for a film; seasons for a series. */
   runtimeMinutes: number | null
   seasons: number | null
-  synopsis: string | null
+  synopsis: ClippedText | null
   posterUrl: string | null
   /** Media-server poster addresses go through the image proxy; TMDb's load directly. */
   posterIsProxied: boolean
@@ -50,7 +51,7 @@ export interface PersonPreview {
   /** The birth year of someone living, for "Born 1962". */
   born: number | null
   birthPlace: string | null
-  biography: string | null
+  biography: ClippedText | null
   movies: number | null
   series: number | null
   directed: number | null
@@ -110,23 +111,34 @@ const yearOfDate = (value: unknown): number | null => {
   return s && /^\d{4}/.test(s) ? Number(s.slice(0, 4)) : null
 }
 
+/** A synopsis or biography as the card shows it, and whether it was shortened (the card then says so). */
+export interface ClippedText {
+  text: string
+  cut: boolean
+}
+
 /**
- * Cut near `max`: after the last whole sentence when one ends past half of it
- * (no ellipsis, the text reads as finished), else at a word with an ellipsis.
- * Text that fits is left as it is.
+ * Cut near `max`: as many whole sentences as fit (`splitSentences`, which
+ * never ends one at an abbreviation) when they come past half of it, else at
+ * a word with an ellipsis. Text that fits is left as it is.
  */
-export function clipText(value: string | null, max = PREVIEW_TEXT_CHARS): string | null {
+export function clipText(value: string | null, max = PREVIEW_TEXT_CHARS): ClippedText | null {
   if (!value) return null
   const flat = value.replace(/\s+/g, ' ').trim()
-  if (flat.length <= max) return flat
-  const cut = flat.slice(0, max + 1)
-  // A sentence end: . ! ? (with any closing quote or bracket) before a space.
-  let sentenceEnd = -1
-  for (const m of cut.matchAll(/[.!?…]["'”’»)\]]*(?=\s)/g)) sentenceEnd = m.index + m[0].length
-  if (sentenceEnd > max * 0.5) return flat.slice(0, sentenceEnd)
+  if (flat.length <= max) return { text: flat, cut: false }
+  let kept = ''
+  for (const sentence of splitSentences(flat)) {
+    const next = kept ? joinSentences(kept, sentence) : sentence
+    if (next.length > max) break
+    kept = next
+  }
+  if (kept.length > max * 0.5) return { text: kept, cut: true }
   const words = flat.slice(0, max)
   const space = words.lastIndexOf(' ')
-  return `${(space > max * 0.6 ? words.slice(0, space) : words).replace(/[\s,;:.–—-]+$/, '')}…`
+  return {
+    text: `${(space > max * 0.6 ? words.slice(0, space) : words).replace(/[\s,;:.–—-]+$/, '')}…`,
+    cut: true,
+  }
 }
 
 const genreNames = (value: unknown): string[] =>

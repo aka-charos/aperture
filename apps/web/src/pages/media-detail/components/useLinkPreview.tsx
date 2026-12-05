@@ -8,7 +8,10 @@
  *
  * The popper is drawn in the host's layer (inside the title dialog's focus
  * trap, never inside a paragraph) and positioned `fixed` so the panel's
- * scrolling box cannot clip it.
+ * scrolling box cannot clip it. It is placed again whenever the card changes
+ * size (it opens as a placeholder and grows when its answer lands; Popper
+ * itself only re-places on scroll and resize), and may slide along the
+ * link's axis to stay inside the window when neither side has room.
  */
 import {
   useCallback,
@@ -19,7 +22,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
 } from 'react'
-import { ClickAwayListener, Popper, useMediaQuery } from '@mui/material'
+import { ClickAwayListener, Popper, useMediaQuery, type PopperProps } from '@mui/material'
 import type { LinkTarget } from '../analysisLinks'
 import { PREVIEW_CLOSE_DELAY_MS, PREVIEW_OPEN_DELAY_MS, plainClick } from '../linkPreview'
 import { LinkPreviewCard } from './AnalysisLinkPreview'
@@ -34,6 +37,19 @@ export function useLinkPreview(target: LinkTarget) {
   const openTimer = useRef<number>()
   const closeTimer = useRef<number>()
   const buttonRef = useRef<HTMLButtonElement>(null)
+  const popperRef: PopperProps['popperRef'] = useRef(null)
+  const [cardEl, setCardEl] = useState<HTMLDivElement | null>(null)
+
+  // Place the card again whenever it changes size.
+  useEffect(() => {
+    if (!cardEl || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      const instance = popperRef && 'current' in popperRef ? popperRef.current : null
+      void instance?.update()
+    })
+    observer.observe(cardEl)
+    return () => observer.disconnect()
+  }, [cardEl, popperRef])
 
   const clearTimers = () => {
     window.clearTimeout(openTimer.current)
@@ -124,10 +140,12 @@ export function useLinkPreview(target: LinkTarget) {
       placement="bottom-start"
       container={layer ?? undefined}
       popperOptions={{ strategy: 'fixed' }}
+      popperRef={popperRef}
       modifiers={[
         { name: 'offset', options: { offset: [0, 6] } },
         { name: 'flip', options: { fallbackPlacements: ['top-start', 'bottom-end', 'top-end'] } },
-        { name: 'preventOverflow', options: { padding: 16 } },
+        // altAxis: with no room on either side, slide along the link rather than run off the window.
+        { name: 'preventOverflow', options: { padding: 16, altAxis: true, tether: false } },
       ]}
       sx={{ zIndex: (theme) => theme.zIndex.modal + 1 }}
     >
@@ -138,7 +156,7 @@ export function useLinkPreview(target: LinkTarget) {
           close()
         }}
       >
-        <div>
+        <div ref={setCardEl}>
           <LinkPreviewCard
             target={target}
             onClose={close}

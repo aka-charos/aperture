@@ -72,6 +72,7 @@ import type { TFunction } from 'i18next'
 import { useAuth } from '../../../hooks/useAuth'
 import { pollOutcome } from '../analysisPoll'
 import { linkedParagraphs, stripTargets, type AnalysisLink, type StripItem } from '../analysisLinks'
+import { splitSentences } from '../sentences'
 import { AnalysisExternalHost, AnalysisStrip, AnalysisTargetLink } from './AnalysisLinks'
 import { describeProvenance, type AnalysisProvenance } from '../analysisProvenance'
 import { readMinutes, sectionHeading } from '../analysisText'
@@ -1036,12 +1037,6 @@ function splitOnBlankLines(text: string): string[] {
 const SENTENCES_PER_PARAGRAPH = 4
 
 /**
- * A shorter run than this is not a sentence — it is an abbreviation the split
- * below cut at ("The U.S.", "Directed by J. R. R."), so it joins what follows.
- */
-const MIN_SENTENCE_CHARS = 40
-
-/**
  * The analysis, broken into paragraphs.
  *
  * The prompt asks for paragraphs of three or four sentences separated by blank
@@ -1099,27 +1094,6 @@ function toParagraphs(text: string): string[] {
   }
   if (current.length > 0) paragraphs.push(current.join(' '))
   return paragraphs
-}
-
-/**
- * Sentences, for the case where they are the only break available.
- *
- * Splits after terminal punctuation followed by a capital, then rejoins any
- * piece too short to be a sentence — which is what keeps "U.S. Marines" and
- * "Mr. Bergman" whole without carrying a list of abbreviations around.
- */
-function splitSentences(text: string): string[] {
-  const pieces = text.split(/(?<=[.!?])\s+(?=["'“([]?[A-Z0-9])/)
-  const merged: string[] = []
-  for (const piece of pieces) {
-    const previous = merged[merged.length - 1]
-    if (previous !== undefined && previous.length < MIN_SENTENCE_CHARS) {
-      merged[merged.length - 1] = `${previous} ${piece}`
-    } else {
-      merged.push(piece)
-    }
-  }
-  return merged.filter(Boolean)
 }
 
 /**

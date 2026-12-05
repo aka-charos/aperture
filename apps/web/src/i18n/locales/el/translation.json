@@ -3716,7 +3716,8 @@
         "films_other": "{{count}} ταινίες",
         "series_one": "{{count}} σειρά",
         "series_other": "{{count}} σειρές",
-        "inLibrary": "Στη βιβλιοθήκη σας: {{counts}}"
+        "inLibrary": "Στη βιβλιοθήκη σας: {{counts}}",
+        "continues": "Συντομευμένο: το υπόλοιπο είναι στη σελίδα"
       },
       "viewSources": "Προβολή",
       "hideSources": "Απόκρυψη",

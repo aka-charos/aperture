@@ -26,8 +26,22 @@ import { AnalysisExternalContext, AnalysisPreviewCacheContext } from './analysis
 
 const CARD_WIDTH = 420
 
-/** The synopsis or biography scrolls past this, so a short screen still shows the button. */
-const TEXT_SX = { mt: 0.75, maxHeight: 'min(40vh, 340px)', overflowY: 'auto' } as const
+/**
+ * The synopsis or biography: the one part of the card that gives way. The card
+ * is a column no taller than the window, so on a short screen this scrolls
+ * (without passing the wheel on to the page) and the header and button stay.
+ */
+const TEXT_SX = {
+  mt: 0.75,
+  flex: '0 1 auto',
+  minHeight: '4.5em',
+  maxHeight: 340,
+  overflowY: 'auto',
+  overscrollBehavior: 'contain',
+} as const
+
+/** The header row and the footer never shrink. */
+const FIXED_SX = { flexShrink: 0 } as const
 
 async function readJson(url: string): Promise<Record<string, unknown>> {
   const res = await fetch(url, { credentials: 'include' })
@@ -97,21 +111,27 @@ function useOpenTarget(target: LinkTarget, loaded: Answer, onDone: () => void) {
 
 function LoadingBody({ round }: { round: boolean }) {
   return (
-    <Stack direction="row" spacing={1.5}>
-      <Skeleton
-        variant={round ? 'circular' : 'rounded'}
-        width={round ? 64 : 72}
-        height={round ? 64 : 108}
-        sx={{ flexShrink: 0 }}
-      />
-      <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Skeleton width="80%" />
-        <Skeleton width="50%" />
+    <>
+      <Stack direction="row" spacing={1.5} sx={FIXED_SX}>
+        <Skeleton
+          variant={round ? 'circular' : 'rounded'}
+          width={round ? 64 : 72}
+          height={round ? 64 : 108}
+          sx={{ flexShrink: 0 }}
+        />
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Skeleton width="80%" />
+          <Skeleton width="50%" />
+          <Skeleton width="65%" />
+        </Box>
+      </Stack>
+      <Box sx={{ mt: 0.75 }}>
+        <Skeleton />
         <Skeleton />
         <Skeleton />
         <Skeleton width="60%" />
       </Box>
-    </Stack>
+    </>
   )
 }
 
@@ -140,7 +160,7 @@ function TitleBody({ preview }: { preview: TitlePreview }) {
 
   return (
     <>
-      <Stack direction="row" spacing={1.5}>
+      <Stack direction="row" spacing={1.5} sx={FIXED_SX}>
         {poster && !posterFailed ? (
           <Box
             component="img"
@@ -212,7 +232,7 @@ function TitleBody({ preview }: { preview: TitlePreview }) {
       </Stack>
       {preview.synopsis && (
         <Typography variant="body2" sx={TEXT_SX}>
-          {preview.synopsis}
+          {preview.synopsis.text}
         </Typography>
       )}
     </>
@@ -255,7 +275,7 @@ function PersonBody({
 
   return (
     <>
-      <Stack direction="row" spacing={1.5}>
+      <Stack direction="row" spacing={1.5} sx={FIXED_SX}>
         <Avatar
           src={displaySrc}
           alt=""
@@ -284,7 +304,7 @@ function PersonBody({
       </Stack>
       {preview.biography && (
         <Typography variant="body2" sx={TEXT_SX}>
-          {preview.biography}
+          {preview.biography.text}
         </Typography>
       )}
     </>
@@ -313,6 +333,8 @@ export function LinkPreviewCard({
   const main = answers[0]
   const open = useOpenTarget(target, main, onClose)
   const preview = main ? previewFrom(target, answers) : null
+  const shortened =
+    preview?.kind === 'person' ? preview.biography?.cut === true : preview?.synopsis?.cut === true
   const label =
     target.kind === 'person'
       ? target.name
@@ -326,7 +348,13 @@ export function LinkPreviewCard({
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       onKeyDown={onKeyDown}
-      sx={{ width: `min(${CARD_WIDTH}px, calc(100vw - 32px))`, p: 1.5 }}
+      sx={{
+        width: `min(${CARD_WIDTH}px, calc(100vw - 32px))`,
+        maxHeight: 'calc(100dvh - 32px)',
+        p: 1.5,
+        display: 'flex',
+        flexDirection: 'column',
+      }}
     >
       {main === undefined && <LoadingBody round={target.kind === 'person'} />}
       {main === null && (
@@ -338,8 +366,13 @@ export function LinkPreviewCard({
         <PersonBody preview={preview} titlesPending={answers[1] === undefined} />
       )}
       {preview && preview.kind !== 'person' && <TitleBody preview={preview} />}
-      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 1 }}>
-        <Button size="small" onClick={open} ref={buttonRef}>
+      <Box sx={{ ...FIXED_SX, display: 'flex', alignItems: 'center', gap: 1, mt: 1 }}>
+        {shortened && (
+          <Typography variant="caption" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+            {t('mediaDetail.analysis.preview.continues')}
+          </Typography>
+        )}
+        <Button size="small" onClick={open} ref={buttonRef} sx={{ ml: 'auto' }}>
           {t(
             target.kind === 'person'
               ? 'mediaDetail.analysis.preview.openPerson'

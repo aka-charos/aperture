@@ -1795,7 +1795,8 @@
         "films_other": "{{count}} films",
         "series_one": "{{count}} series",
         "series_other": "{{count}} series",
-        "inLibrary": "In your library: {{counts}}"
+        "inLibrary": "In your library: {{counts}}",
+        "continues": "Shortened: the rest is on the page"
       },
       "viewSources": "View",
       "hideSources": "Hide",
