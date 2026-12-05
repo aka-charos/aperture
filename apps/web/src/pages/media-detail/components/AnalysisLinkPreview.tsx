@@ -1,0 +1,321 @@
+/**
+ * The card over a name in a title analysis: the basics of a person or a title
+ * without leaving the analysis, and a button to open it in full. What it shows
+ * is decided by `../linkPreview.ts`; when it opens and closes, by
+ * `./useLinkPreview.tsx`.
+ */
+import { useContext, useEffect, useMemo, useState, type Ref } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useNavigate } from 'react-router-dom'
+import { Avatar, Box, Button, Paper, Skeleton, Stack, Typography } from '@mui/material'
+import {
+  Movie as MovieIcon,
+  Person as PersonIcon,
+  Star as StarIcon,
+  Tv as TvIcon,
+} from '@mui/icons-material'
+import { getProxiedImageUrl } from '@aperture/ui'
+import { useMediaDetailModal } from '../../../hooks/useMediaDetailModal'
+import { usePersonPortrait } from '../../../hooks/usePersonPortrait'
+import { useGenreLabel } from '../../../lib/genreLabel'
+import { formatRuntime } from '../hooks/useMediaDetail'
+import { personPath } from '../helpers'
+import type { LinkTarget } from '../analysisLinks'
+import {
+  previewFrom,
+  previewRequests,
+  type PersonPreview,
+  type TitlePreview,
+} from '../linkPreview'
+import { AnalysisExternalContext, AnalysisPreviewCacheContext } from './analysis-external-context'
+
+const CARD_WIDTH = 340
+
+async function readJson(url: string): Promise<Record<string, unknown>> {
+  const res = await fetch(url, { credentials: 'include' })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return (await res.json()) as Record<string, unknown>
+}
+
+/** One request through the panel's cache; a failure leaves the cache so the next card asks again. */
+function cachedJson(cache: Map<string, Promise<Record<string, unknown>>> | null, url: string) {
+  const held = cache?.get(url)
+  if (held) return held
+  const asked = readJson(url)
+  cache?.set(url, asked)
+  asked.catch(() => cache?.delete(url))
+  return asked
+}
+
+type Answer = Record<string, unknown> | null | undefined
+
+/** The card's answers as they arrive: undefined = still coming, null = failed. */
+function usePreviewAnswers(target: LinkTarget): Answer[] {
+  const { i18n } = useTranslation()
+  const cache = useContext(AnalysisPreviewCacheContext)
+  const lang = i18n.resolvedLanguage ?? i18n.language
+  const urls = useMemo(() => previewRequests(target, lang), [target, lang])
+  const [answers, setAnswers] = useState<Answer[]>(() => urls.map(() => undefined))
+
+  useEffect(() => {
+    let live = true
+    setAnswers(urls.map(() => undefined))
+    urls.forEach((url, i) => {
+      cachedJson(cache, url).then(
+        (body) => live && setAnswers((prev) => prev.map((a, j) => (j === i ? body : a))),
+        () => live && setAnswers((prev) => prev.map((a, j) => (j === i ? null : a)))
+      )
+    })
+    return () => {
+      live = false
+    }
+  }, [cache, urls])
+
+  return answers
+}
+
+/** The button that opens the whole thing: the title's detail, the person's page, or TMDb's dialog. */
+function useOpenTarget(target: LinkTarget, onDone: () => void) {
+  const navigate = useNavigate()
+  const openInDialog = useMediaDetailModal()
+  const openExternal = useContext(AnalysisExternalContext)
+  return () => {
+    onDone()
+    if (target.kind === 'person') navigate(personPath(target.name))
+    else if (target.kind === 'title') {
+      if (openInDialog) openInDialog(target.mediaType, target.id)
+      else navigate(`/${target.mediaType === 'movie' ? 'movies' : 'series'}/${target.id}`)
+    } else openExternal?.(target)
+  }
+}
+
+function LoadingBody({ round }: { round: boolean }) {
+  return (
+    <Stack direction="row" spacing={1.5}>
+      <Skeleton
+        variant={round ? 'circular' : 'rounded'}
+        width={round ? 64 : 72}
+        height={round ? 64 : 108}
+        sx={{ flexShrink: 0 }}
+      />
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Skeleton width="80%" />
+        <Skeleton width="50%" />
+        <Skeleton />
+        <Skeleton />
+        <Skeleton width="60%" />
+      </Box>
+    </Stack>
+  )
+}
+
+const clamp = (lines: number) => ({
+  display: '-webkit-box',
+  WebkitLineClamp: lines,
+  WebkitBoxOrient: 'vertical' as const,
+  overflow: 'hidden',
+})
+
+function TitleBody({ preview }: { preview: TitlePreview }) {
+  const { t } = useTranslation()
+  const genreLabel = useGenreLabel()
+  const [posterFailed, setPosterFailed] = useState(false)
+  const poster = preview.posterUrl
+    ? preview.posterIsProxied
+      ? getProxiedImageUrl(preview.posterUrl)
+      : preview.posterUrl
+    : null
+  const facts = [
+    preview.years,
+    preview.runtimeMinutes ? formatRuntime(preview.runtimeMinutes) : null,
+    preview.seasons ? t('mediaDetail.analysis.preview.seasons', { count: preview.seasons }) : null,
+  ].filter(Boolean)
+  const Icon = preview.mediaType === 'movie' ? MovieIcon : TvIcon
+
+  return (
+    <Stack direction="row" spacing={1.5}>
+      {poster && !posterFailed ? (
+        <Box
+          component="img"
+          src={poster}
+          alt=""
+          loading="lazy"
+          onError={() => setPosterFailed(true)}
+          sx={{ width: 72, height: 108, objectFit: 'cover', borderRadius: 1, flexShrink: 0 }}
+        />
+      ) : (
+        <Box
+          sx={{
+            width: 72,
+            height: 108,
+            borderRadius: 1,
+            flexShrink: 0,
+            bgcolor: 'action.hover',
+            display: 'grid',
+            placeItems: 'center',
+            color: 'text.disabled',
+          }}
+        >
+          <Icon />
+        </Box>
+      )}
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.3, ...clamp(2) }}>
+          {preview.title}
+        </Typography>
+        {(facts.length > 0 || preview.rating != null) && (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            component="div"
+            sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.75 }}
+          >
+            {facts.join(' · ')}
+            {preview.rating != null && (
+              <Box
+                component="span"
+                sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25 }}
+                aria-label={t('mediaDetail.analysis.preview.rating', { rating: preview.rating.toFixed(1) })}
+              >
+                {facts.length > 0 && <span aria-hidden>·</span>}
+                <StarIcon sx={{ fontSize: '0.9rem', color: 'warning.main' }} aria-hidden />
+                <span aria-hidden>{preview.rating.toFixed(1)}</span>
+              </Box>
+            )}
+          </Typography>
+        )}
+        {preview.genres.length > 0 && (
+          <Typography variant="caption" color="text.secondary" component="div" sx={clamp(1)}>
+            {preview.genres.slice(0, 3).map(genreLabel).join(', ')}
+          </Typography>
+        )}
+        {preview.kind === 'external' && (
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ fontStyle: 'italic' }}>
+            {t('mediaDetail.analysis.notInLibrary')}
+          </Typography>
+        )}
+        {preview.synopsis && (
+          <Typography variant="body2" sx={{ mt: 0.75, ...clamp(4) }}>
+            {preview.synopsis}
+          </Typography>
+        )}
+      </Box>
+    </Stack>
+  )
+}
+
+function PersonBody({ preview, titlesPending }: { preview: PersonPreview; titlesPending: boolean }) {
+  const { t } = useTranslation()
+  const { displaySrc, onImageError } = usePersonPortrait({
+    personName: preview.name,
+    mediaImageUrl: preview.imageUrl,
+    tmdbImageUrl: preview.tmdbImageUrl,
+  })
+  const life = [
+    preview.lifespan ?? (preview.born != null ? t('mediaDetail.analysis.preview.born', { year: preview.born }) : null),
+    preview.birthPlace,
+  ].filter(Boolean)
+  const counts =
+    preview.movies != null && preview.series != null && preview.movies + preview.series > 0
+      ? [
+          preview.movies > 0 ? t('mediaDetail.analysis.preview.films', { count: preview.movies }) : null,
+          preview.series > 0 ? t('mediaDetail.analysis.preview.series', { count: preview.series }) : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : null
+
+  return (
+    <Stack direction="row" spacing={1.5}>
+      <Avatar
+        src={displaySrc}
+        alt=""
+        slotProps={{ img: { onError: onImageError, loading: 'lazy' } }}
+        sx={{ width: 64, height: 64, flexShrink: 0 }}
+      >
+        <PersonIcon />
+      </Avatar>
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.3 }}>
+          {preview.name}
+        </Typography>
+        {life.length > 0 && (
+          <Typography variant="caption" color="text.secondary" component="div" sx={clamp(2)}>
+            {life.join(' · ')}
+          </Typography>
+        )}
+        {counts ? (
+          <Typography variant="caption" color="text.secondary" component="div">
+            {t('mediaDetail.analysis.preview.inLibrary', { counts })}
+          </Typography>
+        ) : (
+          titlesPending && <Skeleton width="70%" sx={{ fontSize: '0.75rem' }} />
+        )}
+        {preview.biography && (
+          <Typography variant="body2" sx={{ mt: 0.75, ...clamp(5) }}>
+            {preview.biography}
+          </Typography>
+        )}
+      </Box>
+    </Stack>
+  )
+}
+
+/** The card itself, drawn in the popper `useLinkPreview` places. */
+export function LinkPreviewCard({
+  target,
+  onClose,
+  buttonRef,
+  onMouseEnter,
+  onMouseLeave,
+}: {
+  target: LinkTarget
+  onClose: () => void
+  /** Focused when the card was opened from the keyboard. */
+  buttonRef?: Ref<HTMLButtonElement>
+  onMouseEnter?: () => void
+  onMouseLeave?: () => void
+}) {
+  const { t } = useTranslation()
+  const answers = usePreviewAnswers(target)
+  const open = useOpenTarget(target, onClose)
+  const main = answers[0]
+  const preview = main ? previewFrom(target, answers) : null
+  const label =
+    target.kind === 'person'
+      ? target.name
+      : (preview && preview.kind !== 'person' && preview.title) || target.label
+
+  return (
+    <Paper
+      role="dialog"
+      aria-label={label}
+      elevation={8}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      sx={{ width: `min(${CARD_WIDTH}px, calc(100vw - 32px))`, p: 1.5 }}
+    >
+      {main === undefined && <LoadingBody round={target.kind === 'person'} />}
+      {main === null && (
+        <Typography variant="body2" color="text.secondary">
+          {t('mediaDetail.analysis.preview.failed')}
+        </Typography>
+      )}
+      {preview?.kind === 'person' && (
+        <PersonBody preview={preview} titlesPending={answers[1] === undefined} />
+      )}
+      {preview && preview.kind !== 'person' && <TitleBody preview={preview} />}
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 1 }}>
+        <Button size="small" onClick={open} ref={buttonRef}>
+          {t(
+            target.kind === 'person'
+              ? 'mediaDetail.analysis.preview.openPerson'
+              : target.kind === 'title'
+                ? 'mediaDetail.analysis.preview.openTitle'
+                : 'mediaDetail.analysis.preview.openExternal'
+          )}
+        </Button>
+      </Box>
+    </Paper>
+  )
+}

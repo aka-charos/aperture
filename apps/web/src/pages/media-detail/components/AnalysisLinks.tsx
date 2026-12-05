@@ -1,42 +1,36 @@
 /**
- * How the Film Analysis panel draws what an analysis names (F-212, F-213): a
- * person opens their page, a library title opens in the detail dialog (or its
- * page where there is no dialog host), and a title the library lacks opens
- * TMDb's detail dialog, drawn with a dotted underline so it reads as "not
- * yours" before it is clicked. Where things link is decided by the server
- * (`../analysisLinks.ts` says how); this only draws it.
+ * How the Film Analysis panel draws what an analysis names (F-212, F-213). A
+ * name opens a preview card (`./useLinkPreview.tsx`): hovering it with a mouse
+ * or clicking or tapping it shows the person's or title's basics without
+ * leaving the analysis, and the card's button opens the person's page, the
+ * library title's detail, or TMDb's dialog for a title the library lacks. A
+ * library link keeps its address, so a click with a modifier still opens it in
+ * a new tab. A title the library lacks is drawn with a dotted underline so it
+ * reads as "not yours" before it is opened. Where things link is decided by
+ * the server (`../analysisLinks.ts` says how); this only draws it.
  */
-import { useCallback, useContext, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useContext, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Chip, Link, Tooltip, Typography } from '@mui/material'
+import { Box, Chip, Link, Typography } from '@mui/material'
 import { Movie as MovieIcon, Tv as TvIcon } from '@mui/icons-material'
 import { Link as RouterLink } from 'react-router-dom'
 import {
   TmdbExternalDetailModal,
   type TmdbExternalDetailPayload,
 } from '../../../components/TmdbExternalDetailModal'
-import { useMediaDetailModal } from '../../../hooks/useMediaDetailModal'
 import { withServerMessageDetail } from '../../../lib/withServerMessageDetail'
 import { personPath } from '../helpers'
 import { targetKey, type LinkTarget } from '../analysisLinks'
-import { AnalysisExternalContext, type ExternalTitle } from './analysis-external-context'
+import {
+  AnalysisExternalContext,
+  AnalysisPreviewCacheContext,
+  AnalysisPreviewLayerContext,
+  type ExternalTitle,
+} from './analysis-external-context'
+import { useLinkPreview } from './useLinkPreview'
 
 const titlePath = (mediaType: 'movie' | 'series', id: string) =>
   `/${mediaType === 'movie' ? 'movies' : 'series'}/${id}`
-
-/** A plain left click: anything else (new tab, new window) keeps the link's own behaviour. */
-const plainClick = (event: MouseEvent) =>
-  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
-
-/** A library title's link opens the detail dialog where one is hosted; a real link otherwise. */
-function useTitleClick(target: LinkTarget) {
-  const openInDialog = useMediaDetailModal()
-  return (event: MouseEvent) => {
-    if (target.kind !== 'title' || !openInDialog || !plainClick(event)) return
-    event.preventDefault()
-    openInDialog(target.mediaType, target.id)
-  }
-}
 
 /** One linked run of the analysis prose. */
 export function AnalysisTargetLink({
@@ -46,36 +40,16 @@ export function AnalysisTargetLink({
   target: LinkTarget
   children: ReactNode
 }) {
-  const { t } = useTranslation()
   const openExternal = useContext(AnalysisExternalContext)
-  const onTitleClick = useTitleClick(target)
+  const { triggerProps, card } = useLinkPreview(target)
 
-  if (target.kind === 'person') {
-    return (
-      <Link component={RouterLink} to={personPath(target.name)} underline="hover">
-        {children}
-      </Link>
-    )
-  }
-  if (target.kind === 'title') {
-    return (
-      <Link
-        component={RouterLink}
-        to={titlePath(target.mediaType, target.id)}
-        onClick={onTitleClick}
-        underline="hover"
-      >
-        {children}
-      </Link>
-    )
-  }
-  if (!openExternal) return <>{children}</>
-  return (
-    <Tooltip title={t('mediaDetail.analysis.notInLibrary')} describeChild>
+  if (target.kind === 'external' && !openExternal) return <>{children}</>
+  const link =
+    target.kind === 'external' ? (
       <Link
         component="button"
         type="button"
-        onClick={() => openExternal(target)}
+        {...triggerProps}
         underline="always"
         sx={{
           font: 'inherit',
@@ -87,56 +61,66 @@ export function AnalysisTargetLink({
       >
         {children}
       </Link>
-    </Tooltip>
+    ) : (
+      <Link
+        component={RouterLink}
+        to={target.kind === 'person' ? personPath(target.name) : titlePath(target.mediaType, target.id)}
+        {...triggerProps}
+        underline="hover"
+      >
+        {children}
+      </Link>
+    )
+  return (
+    <>
+      {link}
+      {card}
+    </>
   )
 }
 
 function StripChip({ target }: { target: LinkTarget }) {
-  const { t } = useTranslation()
   const openExternal = useContext(AnalysisExternalContext)
-  const onTitleClick = useTitleClick(target)
+  const { triggerProps, card } = useLinkPreview(target)
 
-  if (target.kind === 'person') {
-    return (
-      <Chip
-        label={target.name}
-        size="small"
-        variant="outlined"
-        component={RouterLink}
-        to={personPath(target.name)}
-        clickable
-      />
-    )
+  const icon = target.kind === 'person' ? undefined : target.mediaType === 'movie' ? <MovieIcon /> : <TvIcon />
+  const label =
+    target.kind === 'person'
+      ? target.name
+      : target.kind === 'external' && target.year != null
+        ? `${target.label} (${target.year})`
+        : target.label
+  if (target.kind === 'external' && !openExternal) {
+    return <Chip label={label} icon={icon} size="small" variant="outlined" />
   }
-  const icon = target.mediaType === 'movie' ? <MovieIcon /> : <TvIcon />
-  if (target.kind === 'title') {
-    return (
-      <Chip
-        label={target.label}
-        icon={icon}
-        size="small"
-        variant="outlined"
-        component={RouterLink}
-        to={titlePath(target.mediaType, target.id)}
-        onClick={onTitleClick}
-        clickable
-      />
-    )
-  }
-  const label = target.year != null ? `${target.label} (${target.year})` : target.label
-  if (!openExternal) return <Chip label={label} icon={icon} size="small" variant="outlined" />
-  return (
-    <Tooltip title={t('mediaDetail.analysis.notInLibrary')} describeChild>
+  const chip =
+    target.kind === 'external' ? (
       <Chip
         label={label}
         icon={icon}
         size="small"
         variant="outlined"
-        onClick={() => openExternal(target)}
+        {...triggerProps}
         clickable
         sx={{ borderStyle: 'dashed' }}
       />
-    </Tooltip>
+    ) : (
+      <Chip
+        label={label}
+        icon={icon}
+        size="small"
+        variant="outlined"
+        component={RouterLink}
+        to={target.kind === 'person' ? personPath(target.name) : titlePath(target.mediaType, target.id)}
+        {...triggerProps}
+        clickable
+      />
+    )
+  return (
+    <>
+      {chip}
+      {card}
+    </>
   )
 }
 
@@ -167,9 +151,15 @@ export function AnalysisStrip({
   )
 }
 
-/** Holds TMDb's detail dialog for the titles an analysis names that the library lacks. */
+/**
+ * Holds what the panel's links share: TMDb's detail dialog for the titles an
+ * analysis names that the library lacks, the preview cards' answers, and the
+ * layer the cards are drawn in.
+ */
 export function AnalysisExternalHost({ children }: { children: ReactNode }) {
   const { t } = useTranslation()
+  const [previewCache] = useState(() => new Map<string, Promise<Record<string, unknown>>>())
+  const [layer, setLayer] = useState<HTMLElement | null>(null)
   const [title, setTitle] = useState<ExternalTitle | null>(null)
   const [data, setData] = useState<TmdbExternalDetailPayload | null>(null)
   const [loading, setLoading] = useState(false)
@@ -220,7 +210,10 @@ export function AnalysisExternalHost({ children }: { children: ReactNode }) {
 
   return (
     <AnalysisExternalContext.Provider value={open}>
-      {children}
+      <AnalysisPreviewCacheContext.Provider value={previewCache}>
+        <AnalysisPreviewLayerContext.Provider value={layer}>{children}</AnalysisPreviewLayerContext.Provider>
+      </AnalysisPreviewCacheContext.Provider>
+      <div ref={setLayer} />
       <TmdbExternalDetailModal
         open={title != null}
         onClose={close}

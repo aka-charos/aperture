@@ -1,0 +1,198 @@
+/**
+ * What the preview card over an analysis link shows, from answers the app
+ * already gives: a library title's detail route, the person page's two halves,
+ * TMDb's detail for a title the library lacks. Pure; pinned by
+ * `linkPreview.test.ts`. The card (`components/AnalysisLinkPreview.tsx`) only
+ * draws it.
+ *
+ * The answers are typed loosely on purpose: the card reads a few fields of
+ * routes whose full shapes live elsewhere, and a field it cannot read is left
+ * out rather than drawn wrong.
+ */
+import type { LinkTarget } from './analysisLinks'
+
+/** A pointer resting on a link this long opens its card; leaving link and card this long closes it. */
+export const PREVIEW_OPEN_DELAY_MS = 350
+export const PREVIEW_CLOSE_DELAY_MS = 250
+/** The synopsis or biography is cut near this many characters, at a word. */
+export const PREVIEW_TEXT_CHARS = 280
+
+export interface TitlePreview {
+  kind: 'title' | 'external'
+  mediaType: 'movie' | 'series'
+  title: string
+  /** "1999", or "2008–2013" for a series that ended. */
+  years: string | null
+  genres: string[]
+  /** The headline rating, out of 10. */
+  rating: number | null
+  /** Minutes for a film; seasons for a series. */
+  runtimeMinutes: number | null
+  seasons: number | null
+  synopsis: string | null
+  posterUrl: string | null
+  /** Media-server poster addresses go through the image proxy; TMDb's load directly. */
+  posterIsProxied: boolean
+}
+
+export interface PersonPreview {
+  kind: 'person'
+  name: string
+  imageUrl: string | null
+  tmdbImageUrl: string | null
+  /** "1946–2019" for someone who has died; null otherwise. */
+  lifespan: string | null
+  /** The birth year of someone living, for "Born 1962". */
+  born: number | null
+  birthPlace: string | null
+  biography: string | null
+  movies: number | null
+  series: number | null
+  directed: number | null
+  actedIn: number | null
+}
+
+export type LinkPreview = TitlePreview | PersonPreview
+
+/** The requests a target's card needs, in the order `previewFrom` reads them. */
+export function previewRequests(target: LinkTarget, lang: string): string[] {
+  if (target.kind === 'title') {
+    const base = target.mediaType === 'movie' ? 'movies' : 'series'
+    return [`/api/${base}/${encodeURIComponent(target.id)}?lang=${encodeURIComponent(lang)}`]
+  }
+  if (target.kind === 'external') {
+    return [`/api/discover/tmdb/${target.mediaType === 'movie' ? 'movie' : 'tv'}/${target.tmdbId}`]
+  }
+  const name = encodeURIComponent(target.name)
+  return [`/api/discover/person/${name}/profile`, `/api/discover/person/${name}/titles`]
+}
+
+const text = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() ? value.trim() : null
+
+/** A number, or null: NUMERIC columns arrive as strings, and NULL must not read as 0. */
+const num = (value: unknown): number | null => {
+  if (value == null || value === '') return null
+  const n = Number(value)
+  return Number.isFinite(n) ? n : null
+}
+
+const positive = (value: unknown): number | null => {
+  const n = num(value)
+  return n != null && n > 0 ? n : null
+}
+
+const year = (value: unknown): number | null => {
+  const n = num(value)
+  return n != null && Number.isInteger(n) && n > 0 ? n : null
+}
+
+const yearOfDate = (value: unknown): number | null => {
+  const s = text(value)
+  return s && /^\d{4}/.test(s) ? Number(s.slice(0, 4)) : null
+}
+
+/** Cut at a word near `max`, with an ellipsis only when something was cut. */
+export function clipText(value: string | null, max = PREVIEW_TEXT_CHARS): string | null {
+  if (!value) return null
+  const flat = value.replace(/\s+/g, ' ').trim()
+  if (flat.length <= max) return flat
+  const cut = flat.slice(0, max)
+  const space = cut.lastIndexOf(' ')
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,;:.–—-]+$/, '')}…`
+}
+
+const genreNames = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value
+        .map((g) => (typeof g === 'string' ? g : g && typeof g === 'object' ? (g as { name?: unknown }).name : null))
+        .filter((g): g is string => typeof g === 'string' && g.trim() !== '')
+    : []
+
+/**
+ * The rating a title's own page headlines: the unified rating when the API
+ * sends one (a null there is "rated by nobody", not "fall back"), the media
+ * server's otherwise, as `qualityRating.ts` reads it.
+ */
+function libraryRating(row: Record<string, unknown>): number | null {
+  if ('quality_rating' in row && row.quality_rating !== undefined) return num(row.quality_rating)
+  return num(row.community_rating)
+}
+
+/** A library title's card, from its detail route. The synopsis in the page's language when one is stored. */
+export function titlePreviewFrom(mediaType: 'movie' | 'series', row: Record<string, unknown>): TitlePreview {
+  const localized = row.localized_synopsis as { overview?: unknown } | null | undefined
+  const start = year(row.year)
+  const end = mediaType === 'series' ? year(row.end_year) : null
+  return {
+    kind: 'title',
+    mediaType,
+    title: text(row.title) ?? '',
+    years: start == null ? null : end != null && end !== start ? `${start}–${end}` : String(start),
+    genres: genreNames(row.genres),
+    rating: libraryRating(row),
+    runtimeMinutes: mediaType === 'movie' ? positive(row.runtime_minutes) : null,
+    seasons: mediaType === 'series' ? positive(row.total_seasons) : null,
+    synopsis: clipText(text(localized?.overview) ?? text(row.overview)),
+    posterUrl: text(row.poster_url),
+    posterIsProxied: true,
+  }
+}
+
+const TMDB_POSTER_BASE = 'https://image.tmdb.org/t/p/w185'
+
+/** A card for a title the library lacks, from TMDb's detail. */
+export function externalPreviewFrom(mediaType: 'movie' | 'series', row: Record<string, unknown>): TitlePreview {
+  const poster = text(row.posterPath)
+  return {
+    kind: 'external',
+    mediaType,
+    title: text(row.title) ?? '',
+    years: year(row.releaseYear) != null ? String(year(row.releaseYear)) : null,
+    genres: genreNames(row.genres),
+    rating: num(row.voteCount) ? num(row.voteAverage) : null,
+    runtimeMinutes: mediaType === 'movie' ? positive(row.runtimeMinutes) : null,
+    seasons: mediaType === 'series' ? positive(row.numberOfSeasons) : null,
+    synopsis: clipText(text(row.overview)),
+    posterUrl: poster ? `${TMDB_POSTER_BASE}${poster}` : null,
+    posterIsProxied: false,
+  }
+}
+
+/** A person's card, from the person page's profile and (when it answered) titles halves. */
+export function personPreviewFrom(
+  name: string,
+  profile: Record<string, unknown>,
+  titles: Record<string, unknown> | null
+): PersonPreview {
+  const born = yearOfDate(profile.birthDate)
+  const died = yearOfDate(profile.deathDate)
+  const stats = (titles?.stats ?? null) as Record<string, unknown> | null
+  return {
+    kind: 'person',
+    name: text(profile.name) ?? name,
+    imageUrl: text(profile.imageUrl),
+    tmdbImageUrl: text(profile.tmdbFallbackImageUrl),
+    lifespan: born != null && died != null ? `${born}–${died}` : null,
+    born: died == null ? born : null,
+    birthPlace: text(profile.birthPlace),
+    biography: clipText(text(profile.overview)),
+    movies: stats ? num(stats.totalMovies) : null,
+    series: stats ? num(stats.totalSeries) : null,
+    directed: stats ? num(stats.asDirector) : null,
+    actedIn: stats ? num(stats.asActor) : null,
+  }
+}
+
+/** The card for a target from the answers of `previewRequests`, in order (the person's titles may be null). */
+export function previewFrom(
+  target: LinkTarget,
+  answers: readonly (Record<string, unknown> | null | undefined)[]
+): LinkPreview {
+  if (target.kind === 'title') return titlePreviewFrom(target.mediaType, answers[0] ?? {})
+  if (target.kind === 'external') {
+    const preview = externalPreviewFrom(target.mediaType, answers[0] ?? {})
+    return preview.title ? preview : { ...preview, title: target.label }
+  }
+  return personPreviewFrom(target.name, answers[0] ?? {}, answers[1] ?? null)
+}
