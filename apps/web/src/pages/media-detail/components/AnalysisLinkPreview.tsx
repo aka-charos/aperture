@@ -21,15 +21,13 @@ import { useGenreLabel } from '../../../lib/genreLabel'
 import { formatRuntime } from '../hooks/useMediaDetail'
 import { personPath } from '../helpers'
 import type { LinkTarget } from '../analysisLinks'
-import {
-  previewFrom,
-  previewRequests,
-  type PersonPreview,
-  type TitlePreview,
-} from '../linkPreview'
+import { previewFrom, previewRequests, type PersonPreview, type TitlePreview } from '../linkPreview'
 import { AnalysisExternalContext, AnalysisPreviewCacheContext } from './analysis-external-context'
 
-const CARD_WIDTH = 340
+const CARD_WIDTH = 420
+
+/** The synopsis or biography scrolls past this, so a short screen still shows the button. */
+const TEXT_SX = { mt: 0.75, maxHeight: 'min(40vh, 340px)', overflowY: 'auto' } as const
 
 async function readJson(url: string): Promise<Record<string, unknown>> {
   const res = await fetch(url, { credentials: 'include' })
@@ -57,7 +55,9 @@ function usePreviewAnswers(target: LinkTarget): Answer[] {
   // Keyed by the addresses, not the target object: the panel builds a new
   // object for the same name on every render, which must not restart the card.
   const requestKey = previewRequests(target, lang).join('\n')
-  const [answers, setAnswers] = useState<Answer[]>(() => requestKey.split('\n').map(() => undefined))
+  const [answers, setAnswers] = useState<Answer[]>(() =>
+    requestKey.split('\n').map(() => undefined)
+  )
 
   useEffect(() => {
     let live = true
@@ -139,78 +139,93 @@ function TitleBody({ preview }: { preview: TitlePreview }) {
   const Icon = preview.mediaType === 'movie' ? MovieIcon : TvIcon
 
   return (
-    <Stack direction="row" spacing={1.5}>
-      {poster && !posterFailed ? (
-        <Box
-          component="img"
-          src={poster}
-          alt=""
-          loading="lazy"
-          onError={() => setPosterFailed(true)}
-          sx={{ width: 72, height: 108, objectFit: 'cover', borderRadius: 1, flexShrink: 0 }}
-        />
-      ) : (
-        <Box
-          sx={{
-            width: 72,
-            height: 108,
-            borderRadius: 1,
-            flexShrink: 0,
-            bgcolor: 'action.hover',
-            display: 'grid',
-            placeItems: 'center',
-            color: 'text.disabled',
-          }}
-        >
-          <Icon />
-        </Box>
-      )}
-      <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.3, ...clamp(2) }}>
-          {preview.title}
-        </Typography>
-        {(facts.length > 0 || preview.rating != null) && (
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            component="div"
-            sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.75 }}
+    <>
+      <Stack direction="row" spacing={1.5}>
+        {poster && !posterFailed ? (
+          <Box
+            component="img"
+            src={poster}
+            alt=""
+            loading="lazy"
+            onError={() => setPosterFailed(true)}
+            sx={{ width: 72, height: 108, objectFit: 'cover', borderRadius: 1, flexShrink: 0 }}
+          />
+        ) : (
+          <Box
+            sx={{
+              width: 72,
+              height: 108,
+              borderRadius: 1,
+              flexShrink: 0,
+              bgcolor: 'action.hover',
+              display: 'grid',
+              placeItems: 'center',
+              color: 'text.disabled',
+            }}
           >
-            {facts.join(' · ')}
-            {preview.rating != null && (
-              <Box
-                component="span"
-                sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25 }}
-                aria-label={t('mediaDetail.analysis.preview.rating', { rating: preview.rating.toFixed(1) })}
-              >
-                {facts.length > 0 && <span aria-hidden>·</span>}
-                <StarIcon sx={{ fontSize: '0.9rem', color: 'warning.main' }} aria-hidden />
-                <span aria-hidden>{preview.rating.toFixed(1)}</span>
-              </Box>
-            )}
-          </Typography>
+            <Icon />
+          </Box>
         )}
-        {preview.genres.length > 0 && (
-          <Typography variant="caption" color="text.secondary" component="div" sx={clamp(1)}>
-            {preview.genres.slice(0, 3).map(genreLabel).join(', ')}
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.3, ...clamp(2) }}>
+            {preview.title}
           </Typography>
-        )}
-        {preview.kind === 'external' && (
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ fontStyle: 'italic' }}>
-            {t('mediaDetail.analysis.notInLibrary')}
-          </Typography>
-        )}
-        {preview.synopsis && (
-          <Typography variant="body2" sx={{ mt: 0.75, ...clamp(4) }}>
-            {preview.synopsis}
-          </Typography>
-        )}
-      </Box>
-    </Stack>
+          {(facts.length > 0 || preview.rating != null) && (
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              component="div"
+              sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', columnGap: 0.75 }}
+            >
+              {facts.join(' · ')}
+              {preview.rating != null && (
+                <Box
+                  component="span"
+                  sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.25 }}
+                  aria-label={t('mediaDetail.analysis.preview.rating', {
+                    rating: preview.rating.toFixed(1),
+                  })}
+                >
+                  {facts.length > 0 && <span aria-hidden>·</span>}
+                  <StarIcon sx={{ fontSize: '0.9rem', color: 'warning.main' }} aria-hidden />
+                  <span aria-hidden>{preview.rating.toFixed(1)}</span>
+                </Box>
+              )}
+            </Typography>
+          )}
+          {preview.genres.length > 0 && (
+            <Typography variant="caption" color="text.secondary" component="div" sx={clamp(1)}>
+              {preview.genres.slice(0, 3).map(genreLabel).join(', ')}
+            </Typography>
+          )}
+          {preview.kind === 'external' && (
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              component="div"
+              sx={{ fontStyle: 'italic' }}
+            >
+              {t('mediaDetail.analysis.notInLibrary')}
+            </Typography>
+          )}
+        </Box>
+      </Stack>
+      {preview.synopsis && (
+        <Typography variant="body2" sx={TEXT_SX}>
+          {preview.synopsis}
+        </Typography>
+      )}
+    </>
   )
 }
 
-function PersonBody({ preview, titlesPending }: { preview: PersonPreview; titlesPending: boolean }) {
+function PersonBody({
+  preview,
+  titlesPending,
+}: {
+  preview: PersonPreview
+  titlesPending: boolean
+}) {
   const { t } = useTranslation()
   const { displaySrc, onImageError } = usePersonPortrait({
     personName: preview.name,
@@ -218,52 +233,61 @@ function PersonBody({ preview, titlesPending }: { preview: PersonPreview; titles
     tmdbImageUrl: preview.tmdbImageUrl,
   })
   const life = [
-    preview.lifespan ?? (preview.born != null ? t('mediaDetail.analysis.preview.born', { year: preview.born }) : null),
+    preview.lifespan ??
+      (preview.born != null
+        ? t('mediaDetail.analysis.preview.born', { year: preview.born })
+        : null),
     preview.birthPlace,
   ].filter(Boolean)
   const counts =
     preview.movies != null && preview.series != null && preview.movies + preview.series > 0
       ? [
-          preview.movies > 0 ? t('mediaDetail.analysis.preview.films', { count: preview.movies }) : null,
-          preview.series > 0 ? t('mediaDetail.analysis.preview.series', { count: preview.series }) : null,
+          preview.movies > 0
+            ? t('mediaDetail.analysis.preview.films', { count: preview.movies })
+            : null,
+          preview.series > 0
+            ? t('mediaDetail.analysis.preview.series', { count: preview.series })
+            : null,
         ]
           .filter(Boolean)
           .join(' · ')
       : null
 
   return (
-    <Stack direction="row" spacing={1.5}>
-      <Avatar
-        src={displaySrc}
-        alt=""
-        slotProps={{ img: { onError: onImageError, loading: 'lazy' } }}
-        sx={{ width: 64, height: 64, flexShrink: 0 }}
-      >
-        <PersonIcon />
-      </Avatar>
-      <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.3 }}>
-          {preview.name}
+    <>
+      <Stack direction="row" spacing={1.5}>
+        <Avatar
+          src={displaySrc}
+          alt=""
+          slotProps={{ img: { onError: onImageError, loading: 'lazy' } }}
+          sx={{ width: 64, height: 64, flexShrink: 0 }}
+        >
+          <PersonIcon />
+        </Avatar>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700, lineHeight: 1.3 }}>
+            {preview.name}
+          </Typography>
+          {life.length > 0 && (
+            <Typography variant="caption" color="text.secondary" component="div" sx={clamp(2)}>
+              {life.join(' · ')}
+            </Typography>
+          )}
+          {counts ? (
+            <Typography variant="caption" color="text.secondary" component="div">
+              {t('mediaDetail.analysis.preview.inLibrary', { counts })}
+            </Typography>
+          ) : (
+            titlesPending && <Skeleton width="70%" sx={{ fontSize: '0.75rem' }} />
+          )}
+        </Box>
+      </Stack>
+      {preview.biography && (
+        <Typography variant="body2" sx={TEXT_SX}>
+          {preview.biography}
         </Typography>
-        {life.length > 0 && (
-          <Typography variant="caption" color="text.secondary" component="div" sx={clamp(2)}>
-            {life.join(' · ')}
-          </Typography>
-        )}
-        {counts ? (
-          <Typography variant="caption" color="text.secondary" component="div">
-            {t('mediaDetail.analysis.preview.inLibrary', { counts })}
-          </Typography>
-        ) : (
-          titlesPending && <Skeleton width="70%" sx={{ fontSize: '0.75rem' }} />
-        )}
-        {preview.biography && (
-          <Typography variant="body2" sx={{ mt: 0.75, ...clamp(5) }}>
-            {preview.biography}
-          </Typography>
-        )}
-      </Box>
-    </Stack>
+      )}
+    </>
   )
 }
 

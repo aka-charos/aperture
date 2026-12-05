@@ -15,8 +15,12 @@ import { headlineRating } from './qualityRating'
 /** A pointer resting on a link this long opens its card; leaving link and card this long closes it. */
 export const PREVIEW_OPEN_DELAY_MS = 350
 export const PREVIEW_CLOSE_DELAY_MS = 250
-/** The synopsis or biography is cut near this many characters, at a word. */
-export const PREVIEW_TEXT_CHARS = 280
+/**
+ * The synopsis or biography is cut near this many characters: enough for a
+ * few sentences of context, not a teaser. The card scrolls past its height
+ * on a short screen.
+ */
+export const PREVIEW_TEXT_CHARS = 750
 
 export interface TitlePreview {
   kind: 'title' | 'external'
@@ -106,14 +110,23 @@ const yearOfDate = (value: unknown): number | null => {
   return s && /^\d{4}/.test(s) ? Number(s.slice(0, 4)) : null
 }
 
-/** Cut at a word near `max`, with an ellipsis only when something was cut. */
+/**
+ * Cut near `max`: after the last whole sentence when one ends past half of it
+ * (no ellipsis, the text reads as finished), else at a word with an ellipsis.
+ * Text that fits is left as it is.
+ */
 export function clipText(value: string | null, max = PREVIEW_TEXT_CHARS): string | null {
   if (!value) return null
   const flat = value.replace(/\s+/g, ' ').trim()
   if (flat.length <= max) return flat
-  const cut = flat.slice(0, max)
-  const space = cut.lastIndexOf(' ')
-  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,;:.–—-]+$/, '')}…`
+  const cut = flat.slice(0, max + 1)
+  // A sentence end: . ! ? (with any closing quote or bracket) before a space.
+  let sentenceEnd = -1
+  for (const m of cut.matchAll(/[.!?…]["'”’»)\]]*(?=\s)/g)) sentenceEnd = m.index + m[0].length
+  if (sentenceEnd > max * 0.5) return flat.slice(0, sentenceEnd)
+  const words = flat.slice(0, max)
+  const space = words.lastIndexOf(' ')
+  return `${(space > max * 0.6 ? words.slice(0, space) : words).replace(/[\s,;:.–—-]+$/, '')}…`
 }
 
 const genreNames = (value: unknown): string[] =>

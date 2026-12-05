@@ -138,3 +138,16 @@ test('a key press opens the card like a plain click; a modified or middle click 
   assert.equal(plainClick({ ...keys, button: 0, ctrlKey: true }), false)
   assert.equal(plainClick({ ...keys, metaKey: true }), false)
 })
+
+test('a long text ends after its last whole sentence when one is close enough, with no ellipsis', () => {
+  const sentence = 'He wrote plays about war and exile. '
+  const text = sentence.repeat(40)
+  const cut = clipText(text, 200)!
+  assert.ok(cut.endsWith('exile.'))
+  assert.ok(cut.length <= 200)
+  assert.ok(cut.length > 100)
+  // A closing quote stays with its sentence.
+  assert.equal(clipText(`${'a'.repeat(60)} said "go." ${'b'.repeat(60)}`, 90), `${'a'.repeat(60)} said "go."`)
+  // One long sentence falls back to a word, with an ellipsis.
+  assert.ok(clipText('word '.repeat(100), 120)!.endsWith('word…'))
+})
