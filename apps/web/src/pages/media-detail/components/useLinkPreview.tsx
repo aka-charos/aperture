@@ -10,16 +10,20 @@
  * trap, never inside a paragraph) and positioned `fixed` so the panel's
  * scrolling box cannot clip it.
  */
-import { useCallback, useContext, useEffect, useRef, useState, type MouseEvent } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent,
+} from 'react'
 import { ClickAwayListener, Popper, useMediaQuery } from '@mui/material'
 import type { LinkTarget } from '../analysisLinks'
-import { PREVIEW_CLOSE_DELAY_MS, PREVIEW_OPEN_DELAY_MS } from '../linkPreview'
+import { PREVIEW_CLOSE_DELAY_MS, PREVIEW_OPEN_DELAY_MS, plainClick } from '../linkPreview'
 import { LinkPreviewCard } from './AnalysisLinkPreview'
 import { AnalysisPreviewLayerContext } from './analysis-external-context'
-
-/** A plain left click: anything else (new tab, new window) keeps the link's own behaviour. */
-export const plainClick = (event: MouseEvent) =>
-  event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 
 export function useLinkPreview(target: LinkTarget) {
   const canHover = useMediaQuery('(hover: hover) and (pointer: fine)')
@@ -64,7 +68,7 @@ export function useLinkPreview(target: LinkTarget) {
     if (!pinned) scheduleClose()
   }
 
-  const onClick = (event: MouseEvent<HTMLElement>) => {
+  const onClick = (event: MouseEvent<HTMLElement> | ReactKeyboardEvent<HTMLElement>) => {
     if (!plainClick(event)) return
     event.preventDefault()
     if (pinned) {
@@ -74,29 +78,44 @@ export function useLinkPreview(target: LinkTarget) {
     clearTimers()
     setAnchor(event.currentTarget)
     setPinned(true)
-    // A keyboard press of a link or button arrives as a click with no pointer detail.
-    setFromKeyboard(event.detail === 0)
+    // A key press arrives as a KeyboardEvent, or as a click with no pointer detail.
+    setFromKeyboard(!('button' in event) || event.detail === 0)
   }
 
   const open = anchor != null
 
-  // Escape closes it and hands focus back to the link.
+  /** Close and put focus back on the link, without scrolling to it. */
+  const closeToLink = useCallback(() => {
+    const el = anchor
+    close()
+    el?.focus({ preventScroll: true })
+  }, [anchor, close])
+
+  // Escape closes a card the reader opened. A card a resting pointer opened
+  // leaves Escape alone, so it still closes the title dialog behind it.
   useEffect(() => {
-    if (!open) return
+    if (!open || !pinned) return
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.stopPropagation()
-      const el = anchor
-      close()
-      el?.focus()
+      closeToLink()
     }
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)
-  }, [open, anchor, close])
+  }, [open, pinned, closeToLink])
 
   useEffect(() => {
-    if (open && fromKeyboard) buttonRef.current?.focus()
+    if (open && fromKeyboard) buttonRef.current?.focus({ preventScroll: true })
   }, [open, fromKeyboard])
+
+  // The card is drawn apart from the prose, so Tab out of it would leave the
+  // analysis: it goes back to the link instead, and the next Tab carries on
+  // through the text.
+  const onCardKeyDown = (event: ReactKeyboardEvent) => {
+    if (event.key !== 'Tab') return
+    event.preventDefault()
+    closeToLink()
+  }
 
   const card = open ? (
     <Popper
@@ -124,6 +143,7 @@ export function useLinkPreview(target: LinkTarget) {
             target={target}
             onClose={close}
             buttonRef={buttonRef}
+            onKeyDown={onCardKeyDown}
             onMouseEnter={keepOpen}
             onMouseLeave={pinned ? undefined : scheduleClose}
           />

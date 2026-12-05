@@ -10,6 +10,7 @@
  * out rather than drawn wrong.
  */
 import type { LinkTarget } from './analysisLinks'
+import { headlineRating } from './qualityRating'
 
 /** A pointer resting on a link this long opens its card; leaving link and card this long closes it. */
 export const PREVIEW_OPEN_DELAY_MS = 350
@@ -54,17 +55,30 @@ export interface PersonPreview {
 
 export type LinkPreview = TitlePreview | PersonPreview
 
-/** The requests a target's card needs, in the order `previewFrom` reads them. */
+/**
+ * The requests a target's card needs, in the order `previewFrom` reads them.
+ * The first is the one the card waits for; the rest fill it in as they come.
+ * A series asks as a preview, so a glance never makes the route refresh TMDb's
+ * season totals. A person's card is drawn from the media server's record
+ * (`quick`), then the titles (the counts) and the full profile (what TMDb adds
+ * where the media server has nothing) fill in behind it, as the person page
+ * does.
+ */
 export function previewRequests(target: LinkTarget, lang: string): string[] {
   if (target.kind === 'title') {
-    const base = target.mediaType === 'movie' ? 'movies' : 'series'
-    return [`/api/${base}/${encodeURIComponent(target.id)}?lang=${encodeURIComponent(lang)}`]
+    const id = encodeURIComponent(target.id)
+    const query = `lang=${encodeURIComponent(lang)}`
+    return [target.mediaType === 'movie' ? `/api/movies/${id}?${query}` : `/api/series/${id}?${query}&preview=true`]
   }
   if (target.kind === 'external') {
     return [`/api/discover/tmdb/${target.mediaType === 'movie' ? 'movie' : 'tv'}/${target.tmdbId}`]
   }
   const name = encodeURIComponent(target.name)
-  return [`/api/discover/person/${name}/profile`, `/api/discover/person/${name}/titles`]
+  return [
+    `/api/discover/person/${name}/profile?quick=true`,
+    `/api/discover/person/${name}/titles`,
+    `/api/discover/person/${name}/profile`,
+  ]
 }
 
 const text = (value: unknown): string | null =>
@@ -109,15 +123,9 @@ const genreNames = (value: unknown): string[] =>
         .filter((g): g is string => typeof g === 'string' && g.trim() !== '')
     : []
 
-/**
- * The rating a title's own page headlines: the unified rating when the API
- * sends one (a null there is "rated by nobody", not "fall back"), the media
- * server's otherwise, as `qualityRating.ts` reads it.
- */
-function libraryRating(row: Record<string, unknown>): number | null {
-  if ('quality_rating' in row && row.quality_rating !== undefined) return num(row.quality_rating)
-  return num(row.community_rating)
-}
+/** The rating a title's own page headlines, by that page's own rule (`qualityRating.ts`). */
+const libraryRating = (row: Record<string, unknown>): number | null =>
+  headlineRating(row as Parameters<typeof headlineRating>[0])?.value ?? null
 
 /** A library title's card, from its detail route. The synopsis in the page's language when one is stored. */
 export function titlePreviewFrom(mediaType: 'movie' | 'series', row: Record<string, unknown>): TitlePreview {
@@ -132,7 +140,8 @@ export function titlePreviewFrom(mediaType: 'movie' | 'series', row: Record<stri
     genres: genreNames(row.genres),
     rating: libraryRating(row),
     runtimeMinutes: mediaType === 'movie' ? positive(row.runtime_minutes) : null,
-    seasons: mediaType === 'series' ? positive(row.total_seasons) : null,
+    // Emby leaves `total_seasons` empty; TMDb's count is what the show has.
+    seasons: mediaType === 'series' ? (positive(row.total_seasons) ?? positive(row.tmdb_total_seasons)) : null,
     synopsis: clipText(text(localized?.overview) ?? text(row.overview)),
     posterUrl: text(row.poster_url),
     posterIsProxied: true,
@@ -184,7 +193,11 @@ export function personPreviewFrom(
   }
 }
 
-/** The card for a target from the answers of `previewRequests`, in order (the person's titles may be null). */
+/**
+ * The card for a target from the answers of `previewRequests`, in order. A
+ * person's later answers may be missing (still coming, or failed): the full
+ * profile then stands in for nothing, and the counts stay unknown.
+ */
 export function previewFrom(
   target: LinkTarget,
   answers: readonly (Record<string, unknown> | null | undefined)[]
@@ -194,5 +207,26 @@ export function previewFrom(
     const preview = externalPreviewFrom(target.mediaType, answers[0] ?? {})
     return preview.title ? preview : { ...preview, title: target.label }
   }
-  return personPreviewFrom(target.name, answers[0] ?? {}, answers[1] ?? null)
+  return personPreviewFrom(target.name, answers[2] ?? answers[0] ?? {}, answers[1] ?? null)
 }
+
+/** What `plainClick` reads off a click or key press. */
+interface ClickLike {
+  button?: number
+  metaKey: boolean
+  ctrlKey: boolean
+  shiftKey: boolean
+  altKey: boolean
+}
+
+/**
+ * A plain left click, or a key press: anything else (new tab, new window)
+ * keeps the link's own behaviour. MUI hands a non-native button's onClick the
+ * KeyboardEvent itself for Enter and Space, which has no `button` at all.
+ */
+export const plainClick = (event: ClickLike) =>
+  (!('button' in event) || event.button === 0) &&
+  !event.metaKey &&
+  !event.ctrlKey &&
+  !event.shiftKey &&
+  !event.altKey

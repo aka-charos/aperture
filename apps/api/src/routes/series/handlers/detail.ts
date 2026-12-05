@@ -14,7 +14,7 @@ import { getSeriesSchema } from '../schemas.js'
 import type { SeriesDetailRow } from '../types.js'
 
 export function registerDetailHandler(fastify: FastifyInstance) {
-  fastify.get<{ Params: { id: string }; Querystring: { lang?: string }; Reply: SeriesDetailRow }>(
+  fastify.get<{ Params: { id: string }; Querystring: { lang?: string; preview?: boolean }; Reply: SeriesDetailRow }>(
     '/api/series/:id',
     {
       preHandler: requireAuth,
@@ -31,11 +31,14 @@ export function registerDetailHandler(fastify: FastifyInstance) {
 
       // Ensure TMDB season data is cached for this series so the page can
       // show aired-but-missing seasons. At most one TMDB call; a no-op when
-      // the cache is fresh, and never fatal.
-      try {
-        await refreshStaleTmdbTotals([id], { maxFetches: 1 })
-      } catch (err) {
-        request.log.warn({ err, seriesId: id }, 'TMDB totals refresh failed')
+      // the cache is fresh, and never fatal. A preview card (a name hovered in
+      // a title analysis) reads what is stored: a glance spends no TMDb call.
+      if (request.query.preview !== true) {
+        try {
+          await refreshStaleTmdbTotals([id], { maxFetches: 1 })
+        } catch (err) {
+          request.log.warn({ err, seriesId: id }, 'TMDB totals refresh failed')
+        }
       }
 
       const series = await queryOne<SeriesDetailRow>(

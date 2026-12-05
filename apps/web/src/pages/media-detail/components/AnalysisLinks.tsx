@@ -168,11 +168,17 @@ export function AnalysisExternalHost({ children }: { children: ReactNode }) {
   const asked = useRef(0)
 
   const open = useCallback(
-    (next: ExternalTitle) => {
+    (next: ExternalTitle, loaded?: Record<string, unknown>) => {
       const request = ++asked.current
       setTitle(next)
-      setData(null)
       setError(null)
+      // Its preview card already holds the detail: shown as it is, asked again never.
+      if (loaded) {
+        setData(loaded as unknown as TmdbExternalDetailPayload)
+        setLoading(false)
+        return
+      }
+      setData(null)
       setLoading(true)
       const path = next.mediaType === 'movie' ? 'movie' : 'tv'
       const failed = t('mediaDetail.analysis.externalFailed')

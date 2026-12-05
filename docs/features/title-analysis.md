@@ -32,7 +32,7 @@ The people, films and series an analysis names are **links**, the way an encyclo
 - **A person**: portrait, born (or lifespan) and birthplace, how many of their films and series your library holds, and the start of their biography. **Open page** goes to their person page.
 - **A title**: poster, year, running time or seasons, rating, genres and the start of the synopsis (in your language when a translation is stored). **Open title** opens it.
 
-The card closes when the mouse leaves it, when you click elsewhere, or with Esc. To skip the card, Ctrl-click (Cmd-click on a Mac) or middle-click a name: it opens in a new tab.
+The card closes when the mouse leaves it, when you click elsewhere, or with Esc. To skip the card, Ctrl-click (Cmd-click on a Mac) or middle-click a person or a title in your library: it opens in a new tab. Titles you don't have open only through their card. From the keyboard, Enter opens the card and moves to its button; Tab or Esc goes back to the name.
 
 What links, and where to:
 

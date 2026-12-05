@@ -4,7 +4,7 @@
  * is decided by `../linkPreview.ts`; when it opens and closes, by
  * `./useLinkPreview.tsx`.
  */
-import { useContext, useEffect, useMemo, useState, type Ref } from 'react'
+import { useContext, useEffect, useState, type KeyboardEvent, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { Avatar, Box, Button, Paper, Skeleton, Stack, Typography } from '@mui/material'
@@ -54,11 +54,14 @@ function usePreviewAnswers(target: LinkTarget): Answer[] {
   const { i18n } = useTranslation()
   const cache = useContext(AnalysisPreviewCacheContext)
   const lang = i18n.resolvedLanguage ?? i18n.language
-  const urls = useMemo(() => previewRequests(target, lang), [target, lang])
-  const [answers, setAnswers] = useState<Answer[]>(() => urls.map(() => undefined))
+  // Keyed by the addresses, not the target object: the panel builds a new
+  // object for the same name on every render, which must not restart the card.
+  const requestKey = previewRequests(target, lang).join('\n')
+  const [answers, setAnswers] = useState<Answer[]>(() => requestKey.split('\n').map(() => undefined))
 
   useEffect(() => {
     let live = true
+    const urls = requestKey.split('\n')
     setAnswers(urls.map(() => undefined))
     urls.forEach((url, i) => {
       cachedJson(cache, url).then(
@@ -69,13 +72,16 @@ function usePreviewAnswers(target: LinkTarget): Answer[] {
     return () => {
       live = false
     }
-  }, [cache, urls])
+  }, [cache, requestKey])
 
   return answers
 }
 
-/** The button that opens the whole thing: the title's detail, the person's page, or TMDb's dialog. */
-function useOpenTarget(target: LinkTarget, onDone: () => void) {
+/**
+ * The button that opens the whole thing: the title's detail, the person's
+ * page, or TMDb's dialog, handed the detail the card already loaded.
+ */
+function useOpenTarget(target: LinkTarget, loaded: Answer, onDone: () => void) {
   const navigate = useNavigate()
   const openInDialog = useMediaDetailModal()
   const openExternal = useContext(AnalysisExternalContext)
@@ -85,7 +91,7 @@ function useOpenTarget(target: LinkTarget, onDone: () => void) {
     else if (target.kind === 'title') {
       if (openInDialog) openInDialog(target.mediaType, target.id)
       else navigate(`/${target.mediaType === 'movie' ? 'movies' : 'series'}/${target.id}`)
-    } else openExternal?.(target)
+    } else openExternal?.(target, loaded ?? undefined)
   }
 }
 
@@ -268,18 +274,20 @@ export function LinkPreviewCard({
   buttonRef,
   onMouseEnter,
   onMouseLeave,
+  onKeyDown,
 }: {
   target: LinkTarget
   onClose: () => void
   /** Focused when the card was opened from the keyboard. */
   buttonRef?: Ref<HTMLButtonElement>
   onMouseEnter?: () => void
+  onKeyDown?: (event: KeyboardEvent) => void
   onMouseLeave?: () => void
 }) {
   const { t } = useTranslation()
   const answers = usePreviewAnswers(target)
-  const open = useOpenTarget(target, onClose)
   const main = answers[0]
+  const open = useOpenTarget(target, main, onClose)
   const preview = main ? previewFrom(target, answers) : null
   const label =
     target.kind === 'person'
@@ -293,6 +301,7 @@ export function LinkPreviewCard({
       elevation={8}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
+      onKeyDown={onKeyDown}
       sx={{ width: `min(${CARD_WIDTH}px, calc(100vw - 32px))`, p: 1.5 }}
     >
       {main === undefined && <LoadingBody round={target.kind === 'person'} />}

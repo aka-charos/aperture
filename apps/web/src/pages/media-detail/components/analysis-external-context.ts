@@ -4,8 +4,14 @@ import type { LinkTarget } from '../analysisLinks'
 /** A title the analysis names that the library lacks: shown in TMDb's detail dialog. */
 export type ExternalTitle = Extract<LinkTarget, { kind: 'external' }>
 
-/** Opens TMDb's detail dialog for a title; null outside `AnalysisExternalHost` (the link then draws as text). */
-export const AnalysisExternalContext = createContext<((title: ExternalTitle) => void) | null>(null)
+/**
+ * Opens TMDb's detail dialog for a title, with the detail when a preview card
+ * already loaded it (the dialog then asks nothing); null outside
+ * `AnalysisExternalHost` (the link then draws as text).
+ */
+export const AnalysisExternalContext = createContext<
+  ((title: ExternalTitle, loaded?: Record<string, unknown>) => void) | null
+>(null)
 
 /**
  * The preview cards' answers, by request address, for as long as the panel is

@@ -6,6 +6,7 @@ import {
   previewFrom,
   previewRequests,
   PREVIEW_TEXT_CHARS,
+  plainClick,
   type LinkPreview,
   type PersonPreview,
   type TitlePreview,
@@ -25,7 +26,7 @@ test('each kind of link asks the routes the app already has', () => {
     '/api/movies/m1?lang=el',
   ])
   assert.deepEqual(previewRequests({ kind: 'title', mediaType: 'series', id: 's1', label: 'X' }, 'en'), [
-    '/api/series/s1?lang=en',
+    '/api/series/s1?lang=en&preview=true',
   ])
   assert.deepEqual(
     previewRequests({ kind: 'external', mediaType: 'series', tmdbId: 42, label: 'X', year: null }, 'en'),
@@ -33,8 +34,9 @@ test('each kind of link asks the routes the app already has', () => {
   )
   // A name with a slash or accent stays one path segment.
   assert.deepEqual(previewRequests({ kind: 'person', name: 'Agnès Varda/x' }, 'en'), [
-    '/api/discover/person/Agn%C3%A8s%20Varda%2Fx/profile',
+    '/api/discover/person/Agn%C3%A8s%20Varda%2Fx/profile?quick=true',
     '/api/discover/person/Agn%C3%A8s%20Varda%2Fx/titles',
+    '/api/discover/person/Agn%C3%A8s%20Varda%2Fx/profile',
   ])
 })
 
@@ -105,4 +107,34 @@ test('long text is cut at a word with one ellipsis; short text is left alone', (
   assert.ok(cut.length <= PREVIEW_TEXT_CHARS + 1)
   assert.ok(cut.endsWith('word…'))
   assert.equal(clipText(null), null)
+})
+
+test('Emby leaves a series without a season count: TMDb’s stands in', () => {
+  const p = asTitle(
+    previewFrom({ kind: 'title', mediaType: 'series', id: 's1', label: 'X' }, [
+      { title: 'X', total_seasons: null, tmdb_total_seasons: 4 },
+    ])
+  )
+  assert.equal(p.seasons, 4)
+})
+
+test('a person’s card starts from the media server and takes the full profile once it answers', () => {
+  const target = { kind: 'person', name: 'Agnès Varda' } as const
+  const quick = { name: 'Agnès Varda', overview: null, imageUrl: '/img' }
+  const full = { name: 'Agnès Varda', overview: 'Filmmaker.', imageUrl: '/img', tmdbFallbackImageUrl: '/tmdb' }
+  assert.equal(asPerson(previewFrom(target, [quick, undefined, undefined])).biography, null)
+  const filled = asPerson(previewFrom(target, [quick, undefined, full]))
+  assert.equal(filled.biography, 'Filmmaker.')
+  assert.equal(filled.tmdbImageUrl, '/tmdb')
+  // A failed full profile leaves the media server's record.
+  assert.equal(asPerson(previewFrom(target, [quick, null, null])).imageUrl, '/img')
+})
+
+test('a key press opens the card like a plain click; a modified or middle click does not', () => {
+  const keys = { metaKey: false, ctrlKey: false, shiftKey: false, altKey: false }
+  assert.equal(plainClick({ ...keys }), true) // KeyboardEvent: no `button`
+  assert.equal(plainClick({ ...keys, button: 0 }), true)
+  assert.equal(plainClick({ ...keys, button: 1 }), false)
+  assert.equal(plainClick({ ...keys, button: 0, ctrlKey: true }), false)
+  assert.equal(plainClick({ ...keys, metaKey: true }), false)
 })

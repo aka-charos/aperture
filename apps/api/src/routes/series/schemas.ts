@@ -94,6 +94,11 @@ export const getSeriesSchema = {
         description:
           'The language the page is displayed in. When a machine translation of the synopsis into it exists, it is returned as localized_synopsis. An unrecognised value falls back to the viewer\'s interface language.',
       },
+      preview: {
+        type: 'boolean' as const,
+        description:
+          'true for a preview card (a name in a title analysis): skips refreshing the TMDb season totals first, so a glance never spends a TMDb request. The answer is otherwise the same.',
+      },
     },
   },
 }
