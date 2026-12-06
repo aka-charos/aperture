@@ -325,6 +325,11 @@ function PersonBody({
           {preview.biography.text}
         </Typography>
       )}
+      {preview.biography && preview.biographyOutdated && (
+        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+          {t('mediaDetail.analysis.preview.bioOutdated')}
+        </Typography>
+      )}
     </>
   )
 }

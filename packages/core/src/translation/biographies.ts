@@ -81,23 +81,27 @@ async function toSources(
 }
 
 /**
- * Forget what can no longer be shown: rows of people the analyses no longer
- * link, and translations (and failures) of a biography since replaced, which a
- * reader never matches. People listed without a biography keep theirs. An
- * empty listing removes nothing: no analysis links anyone, or something went
- * wrong, and the translations cost requests to rebuild.
+ * Forget the people the analyses no longer link. A translation of a biography
+ * since replaced is KEPT: readers are shown it, marked outdated, until this
+ * run's translation of the new text overwrites it (a failure leaves it up).
+ * Failures recorded for a replaced text say nothing about the new one and go.
+ * An empty listing removes nothing: no analysis links anyone, or something
+ * went wrong, and the translations cost requests to rebuild.
  */
 async function pruneStaleBiographies(
   listedKeys: readonly string[],
   sources: readonly BiographySource[]
 ): Promise<number> {
   if (listedKeys.length === 0) return 0
-  const params = [listedKeys, sources.map((s) => s.nameKey), sources.map((s) => s.hash)]
-  const stale = `(name_key <> ALL($1::text[])
-       OR EXISTS (SELECT 1 FROM unnest($2::text[], $3::text[]) AS cur(name_key, hash)
-                   WHERE cur.name_key = t.name_key AND cur.hash <> t.source_hash))`
-  await query(`DELETE FROM person_translation_failures t WHERE ${stale}`, params)
-  const removed = await query(`DELETE FROM person_translations t WHERE ${stale}`, params)
+  const unlisted = `name_key <> ALL($1::text[])`
+  await query(
+    `DELETE FROM person_translation_failures t
+      WHERE ${unlisted}
+         OR EXISTS (SELECT 1 FROM unnest($2::text[], $3::text[]) AS cur(name_key, hash)
+                     WHERE cur.name_key = t.name_key AND cur.hash <> t.source_hash)`,
+    [listedKeys, sources.map((s) => s.nameKey), sources.map((s) => s.hash)]
+  )
+  const removed = await query(`DELETE FROM person_translations WHERE ${unlisted}`, [listedKeys])
   return removed.rowCount ?? 0
 }
 
@@ -214,7 +218,7 @@ export async function generateBiographyTranslations(options: BiographyJobOptions
   options.onLog?.(
     'info',
     `${listed.names.length} people linked from the analyses; ${sources.length} have a biography to translate` +
-      (pruned > 0 ? `; removed ${pruned} translation(s) no reader can be shown` : '')
+      (pruned > 0 ? `; removed ${pruned} translation(s) of people no analysis links any more` : '')
   )
 
   const toPair = (pair: PendingBiography): PendingPair => ({
@@ -264,6 +268,12 @@ export interface LocalizedBiography {
   /** What it was translated from. */
   sourceLanguage: AppLocaleCode
   text: string
+  /**
+   * The translation is of an earlier biography: the one shown has changed
+   * since, and the next `translate-person-biographies` run translates it.
+   * Absent = a translation of exactly the biography shown.
+   */
+  outdated?: true
 }
 
 /**
@@ -271,7 +281,10 @@ export interface LocalizedBiography {
  * the reader's language, or null. `requested` is the language the page is
  * displayed in, sent by the client; anything else falls back to the viewer's
  * effective UI language (`userId` null: no fallback, nothing read without
- * `requested`). Only a translation of exactly this text is read.
+ * `requested`). A translation of an earlier biography is still returned,
+ * marked `outdated`, so the reader keeps their language until the job
+ * translates the new text and can open the updated original; except when the
+ * new biography is itself written in the reader's language.
  *
  * NEVER THROWS: a profile must not fail over an optional translation.
  */
@@ -290,18 +303,26 @@ export async function resolveLocalizedBiography(
         ? await resolveEffectiveUiLanguage(userId)
         : null
     if (!language) return null
+    // The stored translation whatever text it was made from: one of an earlier
+    // biography is still served, marked, until the job translates the new one.
     const row = (
-      await query<{ translated_text: string; source_language: string }>(
-        `SELECT translated_text, source_language FROM person_translations
-          WHERE name_key = $1 AND language = $2 AND source_hash = $3`,
-        [lookup.nameKey, language, lookup.hash]
+      await query<{ translated_text: string; source_language: string; current: boolean; written_in: string }>(
+        `SELECT translated_text, source_language, source_hash = $3 AS current,
+                ${textLanguageSql('$4::text', "'en'")} AS written_in
+           FROM person_translations
+          WHERE name_key = $1 AND language = $2`,
+        [lookup.nameKey, language, lookup.hash, biography]
       )
     ).rows[0]
     if (!row?.translated_text) return null
+    // A biography now written in the reader's own language needs no
+    // translation, least of all one of the text it replaced.
+    if (!row.current && row.written_in === language) return null
     return {
       language,
       sourceLanguage: isValidAppLocale(row.source_language) ? row.source_language : language,
       text: row.translated_text,
+      ...(row.current ? {} : { outdated: true as const }),
     }
   } catch (err) {
     logger.warn({ err, name }, 'Could not read the biography translation; showing the original')

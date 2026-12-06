@@ -52,6 +52,8 @@ export interface PersonPreview {
   born: number | null
   birthPlace: string | null
   biography: ClippedText | null
+  /** `biography` translates an earlier version of the biography; the original has changed since. */
+  biographyOutdated: boolean
   movies: number | null
   series: number | null
   directed: number | null
@@ -207,6 +209,10 @@ export function personPreviewFrom(
   const born = yearOfDate(profile.birthDate)
   const died = yearOfDate(profile.deathDate)
   const stats = (titles?.stats ?? null) as Record<string, unknown> | null
+  // The page language's translation when one is stored, even of an earlier
+  // biography (then marked: the card says the original has been updated).
+  const translation = profile.overviewTranslation as { text?: unknown; outdated?: unknown } | null | undefined
+  const translatedBio = text(translation?.text)
   return {
     kind: 'person',
     name: text(profile.name) ?? name,
@@ -215,9 +221,8 @@ export function personPreviewFrom(
     lifespan: born != null && died != null ? `${born}–${died}` : null,
     born: died == null ? born : null,
     birthPlace: text(profile.birthPlace),
-    biography: clipText(
-      text((profile.overviewTranslation as { text?: unknown } | null | undefined)?.text) ?? text(profile.overview)
-    ),
+    biography: clipText(translatedBio ?? text(profile.overview)),
+    biographyOutdated: translatedBio != null && translation?.outdated === true,
     movies: stats ? num(stats.totalMovies) : null,
     series: stats ? num(stats.totalSeries) : null,
     directed: stats ? num(stats.asDirector) : null,

@@ -1796,7 +1796,8 @@
         "series_one": "{{count}} series",
         "series_other": "{{count}} series",
         "inLibrary": "In your library: {{counts}}",
-        "continues": "Shortened: the rest is on the page"
+        "continues": "Shortened: the rest is on the page",
+        "bioOutdated": "Translated from an earlier version; the original has been updated"
       },
       "viewSources": "View",
       "hideSources": "Hide",
@@ -2467,7 +2468,9 @@
     "diedAge": "Died: {{date}} (aged {{age}})",
     "biography": "Biography",
     "bioMore": "More",
-    "bioLess": "Less"
+    "bioLess": "Less",
+    "bioOutdated": "This translation is of an earlier version of the biography. The original has been updated since, and will be translated again on the next run.",
+    "bioShowUpdated": "Show updated original"
   },
   "search": {
     "title": "Search",

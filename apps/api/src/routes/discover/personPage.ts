@@ -85,7 +85,13 @@ export interface PersonProfileResponse {
    * `overview` in the reader's language (`translate-person-biographies`), when
    * a translation of exactly that text is stored. Absent otherwise.
    */
-  overviewTranslation?: { language: string; sourceLanguage: string; text: string }
+  overviewTranslation?: {
+    language: string
+    sourceLanguage: string
+    text: string
+    /** Of an earlier biography: `overview` changed since; translated again on the next run. */
+    outdated?: true
+  }
   /** TMDb is being asked again behind this answer; ask once more with `settle=true`. */
   refreshing?: boolean
 }

@@ -5,9 +5,9 @@
  *
  * A biography is the one a profile SHOWS (`shownBiography`): the media
  * server's, else TMDb's. The job translates that text, and a reader hashes the
- * text it is about to show and takes a translation only of exactly that text
- * ({@link biographyHash}), so a biography that changed is never shown beside a
- * translation of the old one.
+ * text it is about to show ({@link biographyHash}): a stored translation of
+ * another text is of an earlier biography, shown marked outdated until the job
+ * translates the new one.
  */
 import { createHash } from 'node:crypto'
 import type { AppLocaleCode } from '../lib/locales.js'

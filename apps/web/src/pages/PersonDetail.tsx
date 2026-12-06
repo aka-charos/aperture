@@ -67,7 +67,13 @@ interface PersonProfile {
   tmdbFallbackImageUrl?: string | null
   overview?: string | null
   /** `overview` in the page's language, when a translation of it is stored. */
-  overviewTranslation?: { language: string; sourceLanguage: string; text: string }
+  overviewTranslation?: {
+    language: string
+    sourceLanguage: string
+    text: string
+    /** Of an earlier version of `overview`: kept until the job translates the new one. */
+    outdated?: boolean
+  }
   birthDate?: string | null
   deathDate?: string | null
   birthPlace?: string | null
@@ -778,7 +784,28 @@ function PersonDetailView({ name }: { name: string }) {
                 {bioExpanded ? t('personDetail.bioLess') : t('personDetail.bioMore')}
               </Button>
             )}
-            {bioTranslation && (
+            {bioTranslation?.outdated === true ? (
+              // A translation of an earlier biography: kept in the reader's
+              // language until the job translates the new one, said so, with
+              // the updated original a click away.
+              <Alert
+                severity="info"
+                icon={<TranslateIcon fontSize="inherit" />}
+                sx={{ mt: 1 }}
+                action={
+                  <Button
+                    color="inherit"
+                    size="small"
+                    onClick={() => setBioShowOriginal((shown) => !shown)}
+                    sx={{ textTransform: 'none', whiteSpace: 'nowrap' }}
+                  >
+                    {bioShowOriginal ? t('mediaDetail.hero.showTranslation') : t('personDetail.bioShowUpdated')}
+                  </Button>
+                }
+              >
+                {t('personDetail.bioOutdated')}
+              </Alert>
+            ) : bioTranslation && (
               <Box display="flex" alignItems="center" gap={1} flexWrap="wrap" sx={{ mt: 0.5 }}>
                 {!bioShowOriginal && (
                   <Typography variant="caption" color="text.secondary">

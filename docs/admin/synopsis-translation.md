@@ -8,7 +8,7 @@ Admin console → **AI models** → **Synopsis translation** (`/admin/ai/synopsi
 
 ## What Viewers See
 
-A detail page asks for the language it is displayed in. When a current translation exists, the plot and full synopsis appear translated, with **Show original** beside them; the film analysis panel does the same. A person's page and the card shown on hovering a name in an analysis show the biography translated, the page with **Show original** too. With no translation for that language, the original is shown as before. A translation is used only while the text it was made from is unchanged: when the media server or an enrichment rewrites a synopsis, an analysis is rewritten, or a person's biography changes, the old translation is hidden at once and the next run translates the new text.
+A detail page asks for the language it is displayed in. When a current translation exists, the plot and full synopsis appear translated, with **Show original** beside them; the film analysis panel does the same. A person's page and the card shown on hovering a name in an analysis show the biography translated, the page with **Show original** too. With no translation for that language, the original is shown as before. A translation is used only while the text it was made from is unchanged: when the media server or an enrichment rewrites a synopsis or an analysis is rewritten, the old translation is hidden at once and the next run translates the new text. A person's biography is the exception: when it changes, the old translation stays, with a note that the original has been updated and **Show updated original** on the person's page, until the next run translates the new text.
 
 Only readers see translations. The assistant and recommendation explanations keep reading the original text.
 
@@ -39,7 +39,7 @@ The whole analysis is sent as one request, so names and pronouns stay consistent
 
 The **People's biographies** part of the card translates the biography of every person the film and series analyses link, with its own switch (**Translate people's biographies**, off by default) and its own job (`translate-person-biographies`). It uses the synopsis **Translation instructions** (a biography names people, films and places, as a plot does), and the endpoint, model, languages, timeout and pause above.
 
-The biography translated is the one the person's page shows: the media server's, else TMDb's. Those are fetched by `refresh-analysis-people`, so run this job after it; the **Title analysis** chain template runs them in that order. TMDb's biography counts only when TMDb's person is the library's (one of the titles they are credited on carries a TMDb id TMDb credits them on), as on the page. Biographies of people who are not linked from any analysis are not translated, and each run removes translations of people no longer linked and of biographies that have changed since.
+The biography translated is the one the person's page shows: the media server's, else TMDb's. Those are fetched by `refresh-analysis-people`, so run this job after it; the **Title analysis** chain template runs them in that order. TMDb's biography counts only when TMDb's person is the library's (one of the titles they are credited on carries a TMDb id TMDb credits them on), as on the page. Biographies of people who are not linked from any analysis are not translated, and each run removes translations of people no longer linked.
 
 ## Testing
 

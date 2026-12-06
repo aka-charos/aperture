@@ -160,6 +160,22 @@ test('a person’s biography is shown in the page’s language when a translatio
   assert.equal(asPerson(previewFrom(target, [full, undefined, undefined])).biography?.text, 'Σκηνοθέτρια.')
   const untranslated = { name: 'Agnès Varda', overview: 'Filmmaker.' }
   assert.equal(asPerson(previewFrom(target, [untranslated, undefined, undefined])).biography?.text, 'Filmmaker.')
+  assert.equal(asPerson(previewFrom(target, [full, undefined, undefined])).biographyOutdated, false)
+})
+
+test('a translation of an earlier biography is still shown, marked as outdated', () => {
+  const target = { kind: 'person', name: 'Agnès Varda' } as const
+  const profile = {
+    name: 'Agnès Varda',
+    overview: 'Filmmaker and photographer.',
+    overviewTranslation: { language: 'el', sourceLanguage: 'en', text: 'Σκηνοθέτρια.', outdated: true },
+  }
+  const card = asPerson(previewFrom(target, [profile, undefined, undefined]))
+  assert.equal(card.biography?.text, 'Σκηνοθέτρια.')
+  assert.equal(card.biographyOutdated, true)
+  // No translation: the original, never marked.
+  const plain = asPerson(previewFrom(target, [{ name: 'Agnès Varda', overview: 'Filmmaker.' }, undefined, undefined]))
+  assert.equal(plain.biographyOutdated, false)
 })
 
 test('a key press opens the card like a plain click; a modified or middle click does not', () => {
