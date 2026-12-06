@@ -8,7 +8,6 @@ import {
   displayRatingSql,
   listPeopleForBrowse,
   resolveTmdbPersonProfileImageUrl,
-  getPersonCreditsGap,
   findPersonMediaServerItemIdForName,
   pushImageToMediaServer,
   resolveStudioLogo,
@@ -23,7 +22,7 @@ import { scopeClause, viewerScope } from '../../lib/viewerScope.js'
 import { discoverSchemas, getPeopleListSchema } from './schemas.js'
 import { registerTmdbExternalDetailRoutes } from './tmdbExternalDetail.js'
 import { type ContentItem } from './personCredits.js'
-import { loadPersonProfile, loadPersonTitles } from './personPage.js'
+import { loadPersonCreditsGap, loadPersonProfile, loadPersonTitles } from './personPage.js'
 
 interface StudioResponse {
   name: string
@@ -115,10 +114,11 @@ const discoverRoutes: FastifyPluginAsync = async (fastify) => {
   /**
    * GET /api/discover/person/:name/credits-gap
    * TMDb combined credits vs visible library (missing titles).
+   * `settle=true` as on the profile.
    */
   fastify.get<{
     Params: { name: string }
-    Querystring: { showAll?: string; maxMissing?: string }
+    Querystring: { showAll?: string; maxMissing?: string; settle?: string }
   }>(
     '/api/discover/person/:name/credits-gap',
     { preHandler: requireAuth, schema: { tags: ['discovery'] } },
@@ -129,10 +129,10 @@ const discoverRoutes: FastifyPluginAsync = async (fastify) => {
       const maxMissing = request.query.maxMissing
         ? parseInt(request.query.maxMissing, 10)
         : undefined
-      const gap = await getPersonCreditsGap(decodedName, {
-        scope: await viewerScope(request),
+      const gap = await loadPersonCreditsGap(await viewerScope(request), decodedName, {
         showAll,
         maxMissing: Number.isFinite(maxMissing) ? maxMissing : undefined,
+        settle: request.query.settle === 'true',
       })
       return reply.send(gap)
     }

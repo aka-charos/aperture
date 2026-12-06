@@ -284,44 +284,57 @@ function PersonDetailView({ name }: { name: string }) {
     const controller = new AbortController()
     const { signal } = controller
     setCreditsGapLoading(true)
-    void fetch(`/api/discover/person/${encodeURIComponent(name)}/credits-gap`, {
-      credentials: 'include',
-      signal,
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((g: CreditsGapResponse | null) => {
-        if (signal.aborted) return
-        setCreditsGap(g)
-        const flatMissing = g?.missing.flatMap((gr) => gr.rows) ?? []
-        if (g?.tmdbPersonId != null && flatMissing.length > 0) {
-          const items = flatMissing.map((m) => ({
-            tmdbId: m.tmdbId,
-            mediaType: (m.mediaType === 'movie' ? 'movie' : 'series') as 'movie' | 'series',
-          }))
-          void fetch('/api/seerr/status/batch', {
-            method: 'POST',
-            credentials: 'include',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ items }),
-            signal,
+    const gapUrl = `/api/discover/person/${encodeURIComponent(name)}/credits-gap`
+    const readGap = (url: string) =>
+      fetch(url, { credentials: 'include', signal }).then((r) =>
+        r.ok ? (r.json() as Promise<CreditsGapResponse>) : null
+      )
+    const showGap = (g: CreditsGapResponse | null) => {
+      if (signal.aborted) return
+      setCreditsGap(g)
+      const flatMissing = g?.missing.flatMap((gr) => gr.rows) ?? []
+      if (g?.tmdbPersonId != null && flatMissing.length > 0) {
+        const items = flatMissing.map((m) => ({
+          tmdbId: m.tmdbId,
+          mediaType: (m.mediaType === 'movie' ? 'movie' : 'series') as 'movie' | 'series',
+        }))
+        void fetch('/api/seerr/status/batch', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items }),
+          signal,
+        })
+          .then((r) => r.json())
+          .then((d: { statuses?: Record<number, SeerrBatchStatus> }) => {
+            if (d?.statuses && !signal.aborted) setSeerrStatuses(d.statuses)
           })
-            .then((r) => r.json())
-            .then((d: { statuses?: Record<number, SeerrBatchStatus> }) => {
-              if (d?.statuses && !signal.aborted) setSeerrStatuses(d.statuses)
-            })
-            .catch(() => {})
+          .catch(() => {})
 
-          const probe = flatMissing[0]
-          const mt = probe.mediaType === 'movie' ? 'movie' : 'tv'
-          void fetch(`/api/seerr/status/${mt}/${probe.tmdbId}`, { credentials: 'include', signal })
-            .then((r) => r.json())
-            .then((d: { canRequest?: boolean }) => {
-              if (!signal.aborted) setCanRequestSeerr(d.canRequest === true)
-            })
-            .catch(() => {
-              if (!signal.aborted) setCanRequestSeerr(false)
-            })
-        }
+        const probe = flatMissing[0]
+        const mt = probe.mediaType === 'movie' ? 'movie' : 'tv'
+        void fetch(`/api/seerr/status/${mt}/${probe.tmdbId}`, { credentials: 'include', signal })
+          .then((r) => r.json())
+          .then((d: { canRequest?: boolean }) => {
+            if (!signal.aborted) setCanRequestSeerr(d.canRequest === true)
+          })
+          .catch(() => {
+            if (!signal.aborted) setCanRequestSeerr(false)
+          })
+      }
+    }
+    void readGap(gapUrl)
+      .then((g) => {
+        showGap(g)
+        // Drawn from the server's cache while TMDb is asked again behind it:
+        // ask once more and draw what the check stored (lib/personRefresh.ts).
+        const again = signal.aborted ? null : settleRequest(gapUrl, g)
+        if (!again) return
+        void readGap(again)
+          .then((fresh) => {
+            if (fresh) showGap(fresh)
+          })
+          .catch(() => undefined)
       })
       .catch(() => {})
       .finally(() => {

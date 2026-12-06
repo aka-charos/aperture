@@ -39,6 +39,7 @@ import {
   displayRatingSql,
   getCachedOrFetchCombinedCredits,
   getCachedOrFetchPersonDetails,
+  getPersonCreditsGap,
   getPersonMediaServerDetails,
   isPersonRefreshing,
   resolveTmdbPersonId,
@@ -50,6 +51,7 @@ import {
   type LibraryScope,
   type LibraryTitleRef,
   type PersonCacheMode,
+  type PersonCreditsGapResult,
   type PersonMediaServerDetails,
   type TmdbTitleCredit,
 } from '@aperture/core'
@@ -253,6 +255,26 @@ async function tmdbOnlyRows(
     params
   )
   return result.rows
+}
+
+/**
+ * TMDb's credits against the viewer's library (`/credits-gap`), read through
+ * the same cache: `settle` and `refreshing` as on the profile and titles, so
+ * the page's "not in your library" list redraws with the credits a check
+ * stored too.
+ */
+export async function loadPersonCreditsGap(
+  scope: LibraryScope,
+  name: string,
+  options: PersonReadOptions & { showAll?: boolean; maxMissing?: number } = {}
+): Promise<PersonCreditsGapResult & { refreshing?: true }> {
+  await settleIfAsked(name, options)
+  const gap = await getPersonCreditsGap(name, {
+    scope,
+    showAll: options.showAll,
+    maxMissing: options.maxMissing,
+  })
+  return { ...gap, ...refreshingFor(name, options) }
 }
 
 /** The titles half: what the library holds of theirs, and how they are credited. */

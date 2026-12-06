@@ -72,7 +72,7 @@ import { releaseJob, runTriggers } from './state.js'
 import { MEDIA_SERVER_JOBS, mediaServerTurns, runInTurn } from './mediaServerTurns.js'
 import { jobDefinitions } from './definitions.js'
 import { resolveRunLimit } from './runLimit.js'
-import { refreshAnalysisPeople } from '../discover/refreshAnalysisPeople.js'
+import { UNANSWERED_IN_A_ROW_LIMIT, refreshAnalysisPeople } from '../discover/refreshAnalysisPeople.js'
 
 const logger = createChildLogger('jobs-executor')
 
@@ -460,7 +460,10 @@ async function executeJob(name: string, jobId: string, trigger: JobTrigger): Pro
         })
         logger.info({ job: name, jobId, ...result }, `✅ Analysis people refresh complete`)
         if (result.stopped) {
-          failJob(jobId, 'TMDb answered for none of ten people in a row; check the TMDb key in Admin > Integrations')
+          failJob(
+            jobId,
+            `TMDb answered for none of ${UNANSWERED_IN_A_ROW_LIMIT} people in a row; check the TMDb key in Admin > Integrations`
+          )
         } else if (!result.cancelled) {
           completeJob(jobId, { ...result })
         }

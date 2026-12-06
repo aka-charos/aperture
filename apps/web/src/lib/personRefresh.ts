@@ -16,3 +16,14 @@ export function settleRequest(url: string, body: unknown): string | null {
   if (/[?&]settle=true(?:&|$)/.test(url)) return null
   return `${url}${url.includes('?') ? '&' : '?'}settle=true`
 }
+
+/**
+ * The answer as a cache should keep it once it has been settled (or the
+ * settling failed): without `refreshing`, so a reader that takes it from the
+ * cache draws it as it is instead of asking again.
+ */
+export function settledAnswer<T extends Record<string, unknown>>(body: T): T {
+  if (!('refreshing' in body)) return body
+  const { refreshing: _refreshing, ...rest } = body
+  return rest as T
+}

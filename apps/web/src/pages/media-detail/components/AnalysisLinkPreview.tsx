@@ -15,7 +15,7 @@ import {
   Tv as TvIcon,
 } from '@mui/icons-material'
 import { getProxiedImageUrl } from '@aperture/ui'
-import { settleRequest } from '../../../lib/personRefresh'
+import { settledAnswer, settleRequest } from '../../../lib/personRefresh'
 import { useMediaDetailModal } from '../../../hooks/useMediaDetailModal'
 import { usePersonPortrait } from '../../../hooks/usePersonPortrait'
 import { useGenreLabel } from '../../../lib/genreLabel'
@@ -87,16 +87,16 @@ function usePreviewAnswers(target: LinkTarget): Answer[] {
           show(i, body)
           // Drawn from the server's cache while TMDb is asked again behind
           // it: ask once more and draw what the check stored. The panel's
-          // cache keeps the newer answer for the next card on this name.
+          // cache then keeps a settled answer (the newer one, else the one on
+          // screen), so the next card on this name never asks again.
           const again = settleRequest(url, body)
           if (!again) return
-          readJson(again).then(
-            (fresh) => {
-              cache?.set(url, Promise.resolve(fresh))
-              show(i, fresh)
-            },
-            () => undefined // the cached answer stays on screen
-          )
+          void readJson(again)
+            .catch(() => null)
+            .then((fresh) => {
+              cache?.set(url, Promise.resolve(settledAnswer(fresh ?? body)))
+              if (fresh) show(i, fresh)
+            })
         },
         () => show(i, null)
       )

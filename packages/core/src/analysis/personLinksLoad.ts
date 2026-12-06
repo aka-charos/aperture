@@ -19,6 +19,8 @@
 import { query } from '../lib/db.js'
 import { createChildLogger } from '../lib/logger.js'
 import { libraryScopeSql, type LibraryScope } from '../lib/libraryScope.js'
+import { concurrencyLimit } from '../lib/asyncCache.js'
+import { normalizePersonNameKey } from '../tmdb/person.js'
 import { personInView, viewFor, viewIfBuilt } from '../trails/index.js'
 import { linkSections, type PersonLinkContext } from './personLinks.js'
 import { attachLinks, type AnalysisLink, type StripItem, type VisibleMention } from './mentionLinks.js'
@@ -149,7 +151,7 @@ export function linkAnalysisSegments(
  * Waits for the scope's Trails view (a reader never does): without it, people
  * linked through other library titles would be missed. A failed index build
  * still lists the credits and the mentions. An analysis that cannot be read is
- * skipped. `shouldCancel` is polled between analyses.
+ * skipped. `shouldCancel` is polled before each analysis is read.
  */
 export async function analysisLinkedPeople(
   scope: LibraryScope,
@@ -170,28 +172,52 @@ export async function analysisLinkedPeople(
       ORDER BY media_type, media_id`
   )
 
+  // A few analyses read at once (each is two reads and no TMDb call), their
+  // people merged in the analyses' order so the list is the same every run.
+  const limit = concurrencyLimit(LISTING_CONCURRENCY)
+  let cancelled = false
+  const perAnalysis = await Promise.all(
+    rows.rows.map((row) =>
+      limit(async (): Promise<string[] | null> => {
+        if (cancelled || options.shouldCancel?.()) {
+          cancelled = true
+          return null
+        }
+        try {
+          const [title, mentions] = await Promise.all([
+            loadAnalysisTitlePeople(row.media_type, row.media_id, scope),
+            loadAnalysisMentions(row.media_type, row.media_id, scope),
+          ])
+          if (!title) return null
+          const segments = buildAnalysisSegments(row.analysis, row.paragraph_map)
+          const linked = linkAnalysisSegments(scope, title, segments, null, mentions)
+          return linked.original.flatMap((segment) =>
+            segment.links.filter((link) => link.kind === 'person').map((link) => link.name.trim())
+          )
+        } catch (err) {
+          logger.warn(
+            { err, mediaType: row.media_type, mediaId: row.media_id },
+            'Could not list the people an analysis links'
+          )
+          return null
+        }
+      })
+    )
+  )
+
   // Keyed as the person caches key a name, first spelling kept.
   const names = new Map<string, string>()
   let analyses = 0
-  for (const row of rows.rows) {
-    if (options.shouldCancel?.()) return { names: [...names.values()], analyses, cancelled: true }
-    try {
-      const title = await loadAnalysisTitlePeople(row.media_type, row.media_id, scope)
-      if (!title) continue
-      const segments = buildAnalysisSegments(row.analysis, row.paragraph_map)
-      const mentions = await loadAnalysisMentions(row.media_type, row.media_id, scope)
-      const linked = linkAnalysisSegments(scope, title, segments, null, mentions)
-      analyses += 1
-      for (const segment of linked.original) {
-        for (const link of segment.links) {
-          if (link.kind !== 'person') continue
-          const key = link.name.trim().toLowerCase()
-          if (key && !names.has(key)) names.set(key, link.name.trim())
-        }
-      }
-    } catch (err) {
-      logger.warn({ err, mediaType: row.media_type, mediaId: row.media_id }, 'Could not list the people an analysis links')
+  for (const linked of perAnalysis) {
+    if (!linked) continue
+    analyses += 1
+    for (const name of linked) {
+      const key = normalizePersonNameKey(name)
+      if (key && !names.has(key)) names.set(key, name)
     }
   }
-  return { names: [...names.values()], analyses, cancelled: false }
+  return { names: [...names.values()], analyses, cancelled }
 }
+
+/** Analyses read at once while listing their people. */
+const LISTING_CONCURRENCY = 4

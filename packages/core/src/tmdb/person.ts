@@ -10,6 +10,7 @@
 import { query, queryOne } from '../lib/db.js'
 import { createChildLogger } from '../lib/logger.js'
 import { getImageUrl, tmdbLookup, tmdbRequest, type ApiLogCallback } from './client.js'
+import { createBackgroundChecks } from './backgroundChecks.js'
 import {
   PERSON_RECHECK_FAILURE_BACKOFF_MS,
   answerAgeMs,
@@ -33,69 +34,68 @@ export interface PersonCacheOptions {
 /** One part of a person's record, checked again on its own. */
 type CheckedPart = 'search' | 'credits' | 'details'
 
-/** Background checks in flight, keyed `<name key>#<part>`. */
-const checksInFlight = new Map<string, Promise<void>>()
-/** When a background check last failed, by the same key (bounded). */
-const recentCheckFailures = new Map<string, number>()
-const MAX_REMEMBERED_FAILURES = 2000
-
 /**
- * Ask TMDb again about one part of a person's record, behind the answer just
- * given. One check per person and part at a time; a check that failed waits
- * {@link PERSON_RECHECK_FAILURE_BACKOFF_MS} before another starts, so a person
- * TMDb cannot answer for is not asked about on every view. Never throws.
+ * TMDb asked again behind an answer already given (`./backgroundChecks.ts`):
+ * one check per person and part, a failed one backing off
+ * {@link PERSON_RECHECK_FAILURE_BACKOFF_MS} so a person TMDb cannot answer
+ * for is not asked about on every view. Keyed by the normalised name.
  */
+const backgroundChecks = createBackgroundChecks({
+  backoffMs: PERSON_RECHECK_FAILURE_BACKOFF_MS,
+  maxRemembered: 2000,
+  onError: (err, nameKey, part) => logger.warn({ err, nameKey, part }, 'Background TMDb person check failed'),
+})
+
 function checkBehind(nameKey: string, part: CheckedPart, run: () => Promise<boolean>): void {
-  const key = `${nameKey}#${part}`
-  if (checksInFlight.has(key)) return
-  const failedAt = recentCheckFailures.get(key)
-  if (failedAt != null && Date.now() - failedAt < PERSON_RECHECK_FAILURE_BACKOFF_MS) return
-
-  const check = run()
-    .then((answered) => {
-      if (answered) recentCheckFailures.delete(key)
-      else rememberFailure(key)
-    })
-    .catch((err: unknown) => {
-      rememberFailure(key)
-      logger.warn({ err, nameKey, part }, 'Background TMDb person check failed')
-    })
-    .finally(() => {
-      checksInFlight.delete(key)
-    })
-  checksInFlight.set(key, check)
-}
-
-function rememberFailure(key: string): void {
-  if (recentCheckFailures.size >= MAX_REMEMBERED_FAILURES) recentCheckFailures.clear()
-  recentCheckFailures.set(key, Date.now())
-}
-
-function checksFor(name: string): Promise<void>[] {
-  const prefix = `${normalizePersonNameKey(name)}#`
-  return [...checksInFlight].filter(([key]) => key.startsWith(prefix)).map(([, check]) => check)
+  backgroundChecks.start(nameKey, part, run)
 }
 
 /** Whether TMDb is being asked again about this person behind an answer already given. */
 export function isPersonRefreshing(name: string): boolean {
-  return checksFor(name).length > 0
+  return backgroundChecks.running(normalizePersonNameKey(name))
 }
 
 /**
  * Wait (at most `timeoutMs`) for this person's background checks to finish,
  * so a read made after it answers from what they stored. Never throws.
  */
-export async function settlePersonRefresh(name: string, timeoutMs: number): Promise<void> {
-  const checks = checksFor(name)
-  if (checks.length === 0) return
-  let timer: ReturnType<typeof setTimeout> | undefined
-  await Promise.race([
-    Promise.allSettled(checks),
-    new Promise<void>((resolve) => {
-      timer = setTimeout(resolve, timeoutMs)
-    }),
-  ])
-  if (timer) clearTimeout(timer)
+export function settlePersonRefresh(name: string, timeoutMs: number): Promise<void> {
+  return backgroundChecks.settle(normalizePersonNameKey(name), timeoutMs)
+}
+
+/**
+ * One read per name at a time, shared across modes. A view joins a refresh
+ * job's read already running (it waits for TMDb, so its answer is at least
+ * as fresh); the job waits for a view's read to end and then reads itself,
+ * finding whatever that read stored, so the two never ask TMDb twice.
+ */
+function sharedRead<T>(
+  flights: Map<string, Promise<T>>,
+  key: string,
+  mode: PersonCacheMode,
+  read: () => Promise<T>
+): Promise<T> {
+  const due = flights.get(`${key}#due`)
+  if (mode === 'due') {
+    if (due) return due
+    const view = flights.get(`${key}#view`)
+    const ownKey = `${key}#due`
+    const own = (view ? view.then(() => undefined, () => undefined) : Promise.resolve())
+      .then(read)
+      .finally(() => {
+        if (flights.get(ownKey) === own) flights.delete(ownKey)
+      })
+    flights.set(ownKey, own)
+    return own
+  }
+  const pending = due ?? flights.get(`${key}#view`)
+  if (pending) return pending
+  const ownKey = `${key}#view`
+  const own = read().finally(() => {
+    if (flights.get(ownKey) === own) flights.delete(ownKey)
+  })
+  flights.set(ownKey, own)
+  return own
 }
 
 export function normalizePersonNameKey(decodedName: string): string {
@@ -273,14 +273,9 @@ export function resolveTmdbPersonProfileImageUrl(
 ): Promise<ResolveTmdbPersonProfileResult> {
   const nameKey = normalizePersonNameKey(decodedName)
   const mode = options.mode ?? 'view'
-  const flightKey = `${nameKey}#${mode}`
-  const pending = profileLookupsInFlight.get(flightKey)
-  if (pending) return pending
-  const read = readOrSearchPersonProfile(decodedName, nameKey, mode).finally(() => {
-    profileLookupsInFlight.delete(flightKey)
-  })
-  profileLookupsInFlight.set(flightKey, read)
-  return read
+  return sharedRead(profileLookupsInFlight, nameKey, mode, () =>
+    readOrSearchPersonProfile(decodedName, nameKey, mode)
+  )
 }
 
 const profileLookupsInFlight = new Map<string, Promise<ResolveTmdbPersonProfileResult>>()
@@ -455,14 +450,9 @@ export function getCachedOrFetchCombinedCredits(
   // credits-gap one): concurrent callers share one read, so a first visit
   // makes one TMDb request, not two.
   const mode = options.mode ?? 'view'
-  const key = `${normalizePersonNameKey(decodedName)}#${tmdbPersonId}#${mode}`
-  const pending = combinedCreditsInFlight.get(key)
-  if (pending) return pending
-  const read = readOrFetchCombinedCredits(decodedName, tmdbPersonId, mode).finally(() => {
-    combinedCreditsInFlight.delete(key)
-  })
-  combinedCreditsInFlight.set(key, read)
-  return read
+  return sharedRead(combinedCreditsInFlight, `${normalizePersonNameKey(decodedName)}#${tmdbPersonId}`, mode, () =>
+    readOrFetchCombinedCredits(decodedName, tmdbPersonId, mode)
+  )
 }
 
 const combinedCreditsInFlight = new Map<string, Promise<TmdbCombinedCreditsResponse | null>>()
@@ -489,16 +479,23 @@ async function readOrFetchCombinedCredits(
   return (await fetchAndStoreCombinedCredits(nameKey, tmdbPersonId)) ?? stored
 }
 
-/** Ask TMDb for the person's credits and store them; null when TMDb did not answer. */
+/**
+ * Ask TMDb for the person's credits and store them; null when TMDb could not
+ * be asked. TMDb not knowing the id (a person removed or merged there) is an
+ * answer, stored as no credits: otherwise the person would stay due for the
+ * refresh job for ever and count as unanswered on every run.
+ */
 async function fetchAndStoreCombinedCredits(
   nameKey: string,
   tmdbPersonId: number
 ): Promise<TmdbCombinedCreditsResponse | null> {
-  const credits = await getPersonCombinedCredits(tmdbPersonId)
-  if (!credits) {
-    logger.warn({ tmdbPersonId }, 'TMDb combined_credits returned null')
+  const answer = await tmdbLookup<TmdbCombinedCreditsResponse>(`/person/${tmdbPersonId}/combined_credits`)
+  if (answer.status === 'failed') {
+    logger.warn({ tmdbPersonId }, 'TMDb combined_credits could not be read')
     return null
   }
+  const credits: TmdbCombinedCreditsResponse =
+    answer.status === 'ok' ? answer.data : { id: tmdbPersonId, cast: [], crew: [] }
 
   try {
     await upsertPersonCombinedCreditsCache(nameKey, tmdbPersonId, credits)
