@@ -199,9 +199,13 @@ function PersonDetailView({ name }: { name: string }) {
   const [canRequestSeerr, setCanRequestSeerr] = useState(false)
   const [avatarImgVisible, setAvatarImgVisible] = useState(false)
   const [bioExpanded, setBioExpanded] = useState(false)
-  const [bioShowOriginal, setBioShowOriginal] = useState(false)
   // The language the page is displayed in: the biography's translation is asked for in it.
   const lang = i18n.resolvedLanguage ?? i18n.language
+  // "Show original" is a choice about one language's translation: it is kept
+  // per language, so switching language shows the new language's translation.
+  const [bioOriginalLang, setBioOriginalLang] = useState<string | null>(null)
+  const bioShowOriginal = bioOriginalLang === lang
+  const toggleBioOriginal = () => setBioOriginalLang(bioShowOriginal ? null : lang)
   const [optionsDialogOpen, setOptionsDialogOpen] = useState(false)
   const [optionsTargetRow, setOptionsTargetRow] = useState<CreditsGapRow | null>(null)
   const [pendingSeerrOpts, setPendingSeerrOpts] = useState<SeerrRequestOptions | null>(null)
@@ -797,7 +801,7 @@ function PersonDetailView({ name }: { name: string }) {
                   <Button
                     color="inherit"
                     size="small"
-                    onClick={() => setBioShowOriginal((shown) => !shown)}
+                    onClick={toggleBioOriginal}
                     sx={{ textTransform: 'none', whiteSpace: 'nowrap' }}
                   >
                     {t('personDetail.bioShowUpdated')}
@@ -816,7 +820,7 @@ function PersonDetailView({ name }: { name: string }) {
                 <Button
                   size="small"
                   startIcon={<TranslateIcon />}
-                  onClick={() => setBioShowOriginal((shown) => !shown)}
+                  onClick={toggleBioOriginal}
                   sx={{ textTransform: 'none' }}
                 >
                   {bioShowOriginal ? t('mediaDetail.hero.showTranslation') : t('mediaDetail.hero.showOriginal')}

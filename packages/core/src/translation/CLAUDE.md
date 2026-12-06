@@ -18,5 +18,5 @@ Loaded when working in `packages/core/src/translation/`. The integration's share
   - `withheld`: the new text's alphabet proves it is in the reader's language. Latin script proves nothing, so the translation is kept.
   - Language detection runs only for an outdated row.
   - The quick profile asks with the page's `lang` only, with no settings read.
-- **Pruning, each run.** The job deletes translations of people no longer listed, and of people `storedShownBiographies` reports as `withoutBiography`. It never deletes a replaced text's translation, which the next translation overwrites. It drops failures of replaced texts. An empty listing prunes nothing.
+- **Pruning, each run, only on a complete listing** (`analysisLinkedPeople().complete`: a skipped analysis or a missing Trails index leaves people out). The job deletes translations of people no longer listed, and of people `storedShownBiographies` reports as `withoutBiography`. It never deletes a replaced text's translation, which the next translation overwrites. It drops failures of replaced texts. An empty listing prunes nothing.
 - **Pending pairs** are worked out in JS each run (`pendingBiographies`). `runTranslationPass` is generic over partitions, and each work item carries its own `store` and `recordFailure`. The settings card shows no pending count, because only the job lists the people.

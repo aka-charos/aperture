@@ -165,6 +165,7 @@ export { findPersonMediaServerItemIdForName } from './personPortraitPush.js'
 // Media server person metadata (bio, birth/death, birthplace) with DB cache
 export {
   getPersonMediaServerDetails,
+  personMediaServerDetailsDue,
   type PersonMediaServerDetails,
 } from './personMediaServerDetails.js'
 

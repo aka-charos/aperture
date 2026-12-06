@@ -18,7 +18,7 @@
 
 import { query } from '../lib/db.js'
 import { createChildLogger } from '../lib/logger.js'
-import { libraryScopeSql, type LibraryScope } from '../lib/libraryScope.js'
+import { libraryScopeKey, libraryScopeSql, type LibraryScope } from '../lib/libraryScope.js'
 import { concurrencyLimit } from '../lib/asyncCache.js'
 import { normalizePersonNameKey } from '../tmdb/person.js'
 import { personInView, viewFor, viewIfBuilt } from '../trails/index.js'
@@ -141,23 +141,85 @@ export function linkAnalysisSegments(
   }
 }
 
+/** What {@link analysisLinkedPeople} found. */
+export interface AnalysisLinkedPeople {
+  names: string[]
+  /** Analyses whose people were listed. */
+  analyses: number
+  /**
+   * Every analysis in scope was read AND the Trails index was there to read
+   * them with. Anything that DELETES by this list (people missing from it)
+   * must act only on a complete one: a partial list leaves people out.
+   */
+  complete: boolean
+  cancelled: boolean
+}
+
 /**
  * Every person the stored analyses link, as a reader in `scope` would see them
  * linked: the same reads and rules as the analysis routes (the title's
  * credits, the Trails index, the stored mentions), over the original text of
- * each analysis. For the refresh job that keeps their TMDb data ready
- * (`refresh-analysis-people`), so a hover card answers from the cache.
+ * each analysis. For the jobs that keep their TMDb data ready
+ * (`refresh-analysis-people`) and translate their biographies
+ * (`translate-person-biographies`).
  *
  * Waits for the scope's Trails view (a reader never does): without it, people
  * linked through other library titles would be missed. A failed index build
- * still lists the credits and the mentions. An analysis that cannot be read is
- * skipped. `shouldCancel` is polled before each analysis is read.
+ * still lists the credits and the mentions, and an analysis that cannot be
+ * read is skipped; either makes the list incomplete (`complete: false`). An
+ * analysis of a title outside the scope is not a failure: no reader there sees
+ * it. `shouldCancel` is polled before each analysis is read.
+ *
+ * A complete listing is kept for {@link LISTING_REUSE_MS} for the same scope
+ * and the same stored analyses and mentions, so the two jobs run back to back
+ * in a chain list once.
  */
 export async function analysisLinkedPeople(
   scope: LibraryScope,
   options: { shouldCancel?: () => boolean } = {}
-): Promise<{ names: string[]; analyses: number; cancelled: boolean }> {
+): Promise<AnalysisLinkedPeople> {
+  const key = `${libraryScopeKey(scope)}|${await analysesFingerprint()}`
+  if (lastListing && lastListing.key === key && Date.now() - lastListing.at < LISTING_REUSE_MS) {
+    return { ...lastListing.result, names: [...lastListing.result.names] }
+  }
+  const result = await listAnalysisLinkedPeople(scope, options)
+  if (result.complete && !result.cancelled) {
+    lastListing = { key, at: Date.now(), result: { ...result, names: [...result.names] } }
+  }
+  return result
+}
+
+/** How long a complete listing is reused: long enough for a chain's next step. */
+const LISTING_REUSE_MS = 15 * 60 * 1000
+
+let lastListing: { key: string; at: number; result: AnalysisLinkedPeople } | null = null
+
+/**
+ * What the listing reads that changes between runs: the stored analyses and
+ * their mentions. Credits and the Trails index move too, but only with a
+ * library sync, which {@link LISTING_REUSE_MS} bounds.
+ */
+async function analysesFingerprint(): Promise<string> {
+  const row = (
+    await query<{ fingerprint: string }>(
+      `SELECT concat_ws('|',
+                (SELECT count(*) FROM title_analysis),
+                (SELECT max(analyzed_at) FROM title_analysis),
+                (SELECT count(*) FROM title_analysis_mentions),
+                (SELECT max(GREATEST(extracted_at, checked_at)) FROM title_analysis_mentions)
+              ) AS fingerprint`
+    )
+  ).rows[0]
+  return row?.fingerprint ?? ''
+}
+
+async function listAnalysisLinkedPeople(
+  scope: LibraryScope,
+  options: { shouldCancel?: () => boolean }
+): Promise<AnalysisLinkedPeople> {
+  let indexBuilt = true
   await viewFor(scope).catch((err: unknown) => {
+    indexBuilt = false
     logger.warn({ err }, 'Trails index unavailable; listing the people analyses link without it')
   })
   const rows = await query<{
@@ -176,6 +238,7 @@ export async function analysisLinkedPeople(
   // people merged in the analyses' order so the list is the same every run.
   const limit = concurrencyLimit(LISTING_CONCURRENCY)
   let cancelled = false
+  let failed = 0
   const perAnalysis = await Promise.all(
     rows.rows.map((row) =>
       limit(async (): Promise<string[] | null> => {
@@ -195,6 +258,7 @@ export async function analysisLinkedPeople(
             segment.links.filter((link) => link.kind === 'person').map((link) => link.name.trim())
           )
         } catch (err) {
+          failed += 1
           logger.warn(
             { err, mediaType: row.media_type, mediaId: row.media_id },
             'Could not list the people an analysis links'
@@ -216,7 +280,7 @@ export async function analysisLinkedPeople(
       if (key && !names.has(key)) names.set(key, name)
     }
   }
-  return { names: [...names.values()], analyses, cancelled }
+  return { names: [...names.values()], analyses, complete: indexBuilt && failed === 0 && !cancelled, cancelled }
 }
 
 /** Analyses read at once while listing their people. */

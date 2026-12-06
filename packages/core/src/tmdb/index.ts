@@ -33,6 +33,7 @@ export {
   resolveTmdbPersonId,
   getCachedOrFetchCombinedCredits,
   getCachedOrFetchPersonDetails,
+  forgetPersonDetails,
   isPersonRefreshing,
   settlePersonRefresh,
   loadPersonCacheStates,

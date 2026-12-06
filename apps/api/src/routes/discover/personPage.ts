@@ -119,6 +119,15 @@ export interface PersonReadOptions {
   settle?: boolean
 }
 
+/** What a profile read decided, for the refresh job. */
+export interface ProfileReadFacts {
+  /**
+   * TMDb's details (biography, dates, birthplace) were wanted: its person
+   * agrees with the library and the media server leaves a field empty.
+   */
+  tmdbDetailsWanted: boolean
+}
+
 /** Waits when asked to, before a read. */
 async function settleIfAsked(name: string, options: PersonReadOptions): Promise<void> {
   if (options.settle) await settlePersonRefresh(name, PERSON_SETTLE_WAIT_MS)
@@ -511,7 +520,7 @@ export async function loadPersonProfile(
   scope: LibraryScope,
   name: string,
   log: FastifyBaseLogger,
-  options: PersonReadOptions & { quick?: boolean } = {}
+  options: PersonReadOptions & { quick?: boolean; onFacts?: (facts: ProfileReadFacts) => void } = {}
 ): Promise<PersonProfileResponse> {
   if (options.quick) {
     return profileFrom(name, await getPersonMediaServerDetails(name), null)
@@ -530,6 +539,7 @@ export async function loadPersonProfile(
       ? await agreedTmdbCredits(name, tmdbPersonId, nameMatchedRefs(scope, name), log, mode)
       : null
   if (!agreed || tmdbPersonId == null) {
+    options.onFacts?.({ tmdbDetailsWanted: false })
     return { ...profileFrom(name, personDetails, null), ...refreshingFor(name, options) }
   }
 
@@ -539,6 +549,7 @@ export async function loadPersonProfile(
     !personDetails?.birthDate ||
     !personDetails?.deathDate ||
     !personDetails?.birthPlace?.trim()
+  options.onFacts?.({ tmdbDetailsWanted: needsTmdbDetails })
   const bio = needsTmdbDetails
     ? await getCachedOrFetchPersonDetails(name, tmdbPersonId, { mode }).catch((err: unknown) => {
         log.warn({ err, tmdbPersonId }, 'TMDb person details lookup failed')

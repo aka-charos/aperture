@@ -11,6 +11,7 @@
  */
 import { createHash } from 'node:crypto'
 import type { AppLocaleCode } from '../lib/locales.js'
+import { normalizePersonNameKey } from '../tmdb/personCachePolicy.js'
 
 /**
  * The biography a person's profile shows: the media server's own record when
@@ -42,7 +43,7 @@ export function biographyLookup(
   biography: string | null | undefined
 ): { nameKey: string; hash: string } | null {
   const text = biography?.trim()
-  const nameKey = name.trim().toLowerCase()
+  const nameKey = normalizePersonNameKey(name)
   if (!text || !nameKey) return null
   return { nameKey, hash: biographyHash(text) }
 }

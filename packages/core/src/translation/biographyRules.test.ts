@@ -11,6 +11,7 @@ import {
   type BiographySource,
   type StoredBiographyState,
 } from './biographyRules.js'
+import { normalizePersonNameKey } from '../tmdb/personCachePolicy.js'
 import { buildBiographySystemPrompt, buildChatCompletionBody, DEFAULT_TRANSLATION_CONFIG, sanitizeTranslationConfig } from './rules.js'
 
 const source = (nameKey: string, text: string, sourceLanguage: BiographySource['sourceLanguage'] = 'en'): BiographySource => ({
@@ -48,6 +49,10 @@ describe('biographyHash', () => {
 })
 
 describe('biographyLookup', () => {
+  it('keys a name exactly as the person caches do', () => {
+    assert.equal(biographyLookup(' Ann LEE ', 'Text.')?.nameKey, normalizePersonNameKey(' Ann LEE '))
+  })
+
   it('finds a translation by the shown text, trimmed, under the cache key', () => {
     assert.deepEqual(biographyLookup('  Agnès Varda ', ' Born in Brussels. '), {
       nameKey: 'agnès varda',

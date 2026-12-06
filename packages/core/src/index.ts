@@ -1047,6 +1047,7 @@ export {
   resolveTmdbPersonId,
   getCachedOrFetchCombinedCredits,
   getCachedOrFetchPersonDetails,
+  forgetPersonDetails,
   isPersonRefreshing,
   settlePersonRefresh,
   loadPersonCacheStates,
@@ -1520,6 +1521,7 @@ export {
   CREDITED_NAME_COLUMNS,
   // Media server person metadata (bio, birth/death, birthplace)
   getPersonMediaServerDetails,
+  personMediaServerDetailsDue,
   type PersonMediaServerDetails,
 } from './discover/index.js'
 
@@ -2068,6 +2070,7 @@ export {
   linkAnalysisSegments,
   loadAnalysisTitlePeople,
   analysisLinkedPeople,
+  type AnalysisLinkedPeople,
   type AnalysisTitlePeople,
   type LinkedAnalysis,
   type LinkedAnalysisSegment,

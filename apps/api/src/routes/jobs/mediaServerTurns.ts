@@ -33,6 +33,8 @@ export const MEDIA_SERVER_JOBS: ReadonlySet<string> = new Set([
   'sync-series-libraries',
   'refresh-top-picks',
   'remove-legacy-libraries',
+  // Reads each analysis-linked person's media-server record.
+  'refresh-analysis-people',
 ])
 
 /** How often a waiting job checks whether it, or the holder, should give way. */

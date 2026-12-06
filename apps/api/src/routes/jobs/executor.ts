@@ -541,9 +541,11 @@ async function executeJob(name: string, jobId: string, trigger: JobTrigger): Pro
             const scope = await householdScope()
             const shouldCancel = () => isJobCancelled(jobId)
             const listed = await analysisLinkedPeople(scope, { shouldCancel })
-            if (listed.cancelled) return { names: listed.names, biographies: [], withoutBiography: [], cancelled: true }
+            if (listed.cancelled) {
+              return { names: listed.names, biographies: [], withoutBiography: [], complete: false, cancelled: true }
+            }
             const shown = await storedShownBiographies(scope, listed.names, shouldCancel)
-            return { names: listed.names, ...shown }
+            return { names: listed.names, complete: listed.complete, ...shown }
           },
           onListed: () => setJobStep(jobId, 1, 'Translating biographies'),
           onLog: (level, message) => addLog(jobId, level, message),

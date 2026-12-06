@@ -12,6 +12,7 @@ import { createChildLogger } from '../lib/logger.js'
 import { getImageUrl, tmdbLookup, tmdbRequest, type ApiLogCallback } from './client.js'
 import { createBackgroundChecks } from './backgroundChecks.js'
 import {
+  normalizePersonNameKey,
   PERSON_RECHECK_FAILURE_BACKOFF_MS,
   answerAgeMs,
   cachedAnswerUse,
@@ -98,9 +99,7 @@ function sharedRead<T>(
   return own
 }
 
-export function normalizePersonNameKey(decodedName: string): string {
-  return decodedName.trim().toLowerCase()
-}
+export { normalizePersonNameKey }
 
 export interface TmdbPersonSearchResult {
   id: number
@@ -389,6 +388,22 @@ export async function getCachedOrFetchPersonDetails(
     return stored
   }
   return (await fetchAndStorePersonDetails(nameKey, tmdbPersonId)) ?? stored
+}
+
+/**
+ * Forget a person's stored TMDb details (biography, dates, birthplace): for
+ * the refresh job, when no read wants them any more (the media server fills
+ * every field, or TMDb's person no longer agrees with the library). A read
+ * that wants them again asks TMDb, as for someone never looked up.
+ */
+export async function forgetPersonDetails(decodedName: string): Promise<void> {
+  await query(
+    `UPDATE person_tmdb_profile_cache
+        SET details_tmdb_person_id = NULL, biography = NULL, birthday = NULL, deathday = NULL,
+            place_of_birth = NULL, details_cached_at = NULL, updated_at = NOW()
+      WHERE name_key = $1`,
+    [normalizePersonNameKey(decodedName)]
+  )
 }
 
 /** Ask TMDb for the person's details and store the answer; null when TMDb could not be asked. */

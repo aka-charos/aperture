@@ -23,6 +23,15 @@
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
+/**
+ * The key every person cache, and the biography translations, store a name
+ * under. Pure, so the translation rules (`translation/biographyRules.ts`) can
+ * share it without the database.
+ */
+export function normalizePersonNameKey(decodedName: string): string {
+  return decodedName.trim().toLowerCase()
+}
+
 /** How often a person someone views is checked again, behind the answer. */
 export const PERSON_VIEW_RECHECK_MS = 7 * DAY_MS
 

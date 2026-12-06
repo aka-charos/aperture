@@ -89,6 +89,24 @@ async function upsertCacheRow(
 }
 
 /**
+ * Of these names, the ones whose stored media-server record is missing or past
+ * {@link PERSON_MEDIA_SERVER_CACHE_TTL_MS}: a read would ask the media server.
+ * For the refresh job, which keeps the analyses' people current for readers
+ * and for the biography translation job, which translates what is stored.
+ */
+export async function personMediaServerDetailsDue(names: readonly string[]): Promise<string[]> {
+  const keys = [...new Set(names.map((name) => normalizePersonNameKey(name)).filter(Boolean))]
+  if (keys.length === 0) return []
+  const fresh = await query<{ name_key: string }>(
+    `SELECT name_key FROM person_media_server_cache
+      WHERE name_key = ANY($1::text[]) AND updated_at > NOW() - make_interval(secs => $2::double precision / 1000)`,
+    [keys, PERSON_MEDIA_SERVER_CACHE_TTL_MS]
+  )
+  const current = new Set(fresh.rows.map((row) => row.name_key))
+  return names.filter((name) => !current.has(normalizePersonNameKey(name)))
+}
+
+/**
  * Resolve person metadata from cache or the media server; upserts the cache row.
  * Returns null when the person has no Person item on the server (also cached).
  *

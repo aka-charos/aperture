@@ -87,9 +87,10 @@ async function toSources(
  * biography (`withoutKeys`). A translation of a biography since replaced is
  * KEPT: readers are shown it, marked outdated, until this run's translation of
  * the new text overwrites it (a failure leaves it up). Failures recorded for a
- * replaced text say nothing about the new one and go. An empty listing removes
- * nothing: no analysis links anyone, or something went wrong, and the
- * translations cost requests to rebuild.
+ * replaced text say nothing about the new one and go. Called only for a
+ * complete listing; an empty one removes nothing too (no analysis links
+ * anyone, or something went wrong), since translations cost requests to
+ * rebuild.
  */
 async function pruneStaleBiographies(
   listedKeys: readonly string[],
@@ -197,6 +198,11 @@ export interface BiographyJobOptions extends TranslationJobOptions {
     biographies: ShownBiography[]
     /** Listed people whose stored answers settle that their profile shows no biography. */
     withoutBiography: string[]
+    /**
+     * The listing left nobody out (every analysis read, the Trails index
+     * there). Translations are pruned only by a complete listing.
+     */
+    complete: boolean
     cancelled: boolean
   }>
   /** Told once the people are listed, before the first request. */
@@ -223,7 +229,10 @@ export async function generateBiographyTranslations(options: BiographyJobOptions
   const sources = await toSources(listed.biographies, config.sourceLanguage)
   const listedKeys = [...new Set(listed.names.map(normalizePersonNameKey).filter(Boolean))]
   const withoutKeys = [...new Set(listed.withoutBiography.map(normalizePersonNameKey).filter(Boolean))]
-  const pruned = await pruneStaleBiographies(listedKeys, withoutKeys, sources)
+  const pruned = listed.complete ? await pruneStaleBiographies(listedKeys, withoutKeys, sources) : 0
+  if (!listed.complete) {
+    options.onLog?.('warn', 'The people list is incomplete this run; no translations were removed')
+  }
   const queue = pendingBiographies(sources, languages, await loadStoredStates(sources.map((s) => s.nameKey)))
   options.onListed?.(listed.names.length)
   options.onLog?.(

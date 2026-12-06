@@ -72,6 +72,7 @@ export {
   linkAnalysisSegments,
   loadAnalysisTitlePeople,
   analysisLinkedPeople,
+  type AnalysisLinkedPeople,
   type AnalysisTitlePeople,
   type LinkedAnalysis,
   type LinkedAnalysisSegment,
