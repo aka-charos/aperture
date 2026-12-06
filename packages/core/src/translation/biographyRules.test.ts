@@ -4,6 +4,7 @@ import {
   biographyFallbackLanguage,
   biographyHash,
   biographyLookup,
+  biographyTranslationUse,
   biographyPairKey,
   pendingBiographies,
   shownBiography,
@@ -62,6 +63,26 @@ describe('biographyLookup', () => {
 
   it('a changed biography is looked up under another hash', () => {
     assert.notEqual(biographyLookup('Ann Lee', 'Old.')?.hash, biographyLookup('Ann Lee', 'New.')?.hash)
+  })
+})
+
+describe('biographyTranslationUse', () => {
+  it('serves a translation of the text shown as current', () => {
+    assert.equal(biographyTranslationUse(true, null, 'el'), 'current')
+    assert.equal(biographyTranslationUse(true, 'el', 'el'), 'current')
+  })
+
+  it('keeps a translation of an earlier biography, marked outdated', () => {
+    assert.equal(biographyTranslationUse(false, 'ru', 'el'), 'outdated')
+  })
+
+  it('withholds it when the new biography is written in the reader’s language', () => {
+    assert.equal(biographyTranslationUse(false, 'el', 'el'), 'withheld')
+  })
+
+  it('keeps it when the alphabet cannot tell (Latin script), whatever the reader reads', () => {
+    assert.equal(biographyTranslationUse(false, null, 'en'), 'outdated')
+    assert.equal(biographyTranslationUse(false, null, 'el'), 'outdated')
   })
 })
 

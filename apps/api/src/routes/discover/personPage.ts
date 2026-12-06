@@ -361,33 +361,49 @@ export function profileFrom(
   }
 }
 
-/** What is stored about a person, for {@link biographyFromStored}. */
+/** What is stored about a person, for {@link storedBiographyState}. */
 export interface StoredPersonRecord {
-  /** The media server's biography (`person_media_server_cache`); null for nobody there. */
+  /** The media server was asked about the person (`person_media_server_cache` has a row). */
+  serverLookedUp: boolean
+  /** The media server's biography; null for none, or nobody there. */
   serverOverview: string | null
-  /** The TMDb person the name search found; null for nobody, or not searched. */
+  /** TMDb's name search was asked (`person_tmdb_profile_cache` has a row). */
+  tmdbSearched: boolean
+  /** The TMDb person the name search found; null for nobody. */
   tmdbPersonId: number | null
-  /** Which TMDb person the stored biography was read for. */
+  /** Which TMDb person the stored details (biography) were read for; null when never read. */
   detailsTmdbPersonId: number | null
   tmdbBiography: string | null
 }
 
 /**
- * The biography a profile shows, from stored answers: the media server's, else
- * TMDb's, which counts only when it was read for the person the name search
- * found AND that person agrees with the library (`agreed`), as
- * {@link loadPersonProfile} decides. Pure; pinned by `personPage.test.ts`.
+ * What a profile shows as the person's biography, from stored answers only:
+ * - `shown`: the media server's, else TMDb's, which counts only when it was
+ *   read for the person the name search found AND that person agrees with the
+ *   library, as {@link loadPersonProfile} decides;
+ * - `none`: what is stored settles that the profile shows no biography;
+ * - `unknown`: an answer that would decide it is not stored yet.
+ *
+ * `agreement` is whether TMDb's person agrees with the library, from the
+ * stored credits; null when they are not stored. Pure; pinned by
+ * `personPage.test.ts` against {@link profileFrom}.
  */
-export function biographyFromStored(
+export function storedBiographyState(
   name: string,
   stored: StoredPersonRecord,
-  agreed: boolean
-): ShownBiography | null {
-  const tmdbUsable =
-    agreed && stored.tmdbPersonId != null && stored.detailsTmdbPersonId === stored.tmdbPersonId
-  const text = shownBiography(stored.serverOverview, tmdbUsable ? stored.tmdbBiography : null)
-  if (!text) return null
-  return { name, text, from: stored.serverOverview?.trim() ? 'server' : 'tmdb' }
+  agreement: boolean | null
+): { kind: 'shown'; biography: ShownBiography } | { kind: 'none' } | { kind: 'unknown' } {
+  const server = shownBiography(stored.serverOverview, null)
+  if (server) return { kind: 'shown', biography: { name, text: server, from: 'server' } }
+  if (!stored.serverLookedUp || !stored.tmdbSearched) return { kind: 'unknown' }
+  if (stored.tmdbPersonId == null) return { kind: 'none' }
+  const detailsForPerson = stored.detailsTmdbPersonId === stored.tmdbPersonId
+  const tmdb = detailsForPerson ? shownBiography(null, stored.tmdbBiography) : null
+  if (detailsForPerson && !tmdb) return { kind: 'none' }
+  if (agreement == null) return { kind: 'unknown' }
+  if (!agreement) return { kind: 'none' }
+  if (!tmdb) return { kind: 'unknown' }
+  return { kind: 'shown', biography: { name, text: tmdb, from: 'tmdb' } }
 }
 
 /** People read per query: a TMDb credits list can be large. */
@@ -396,30 +412,38 @@ const STORED_BIOGRAPHY_CHUNK = 100
 /**
  * The biography each person's profile shows in `scope`, decided from what is
  * stored only (never TMDb or the media server), for the biography translation
- * job: the people `refresh-analysis-people` keeps filled. A person whose
- * answers are not stored yet has none until that job or a view stores them.
- * `cancelled` when `shouldCancel` answered true part-way.
+ * job: the people `refresh-analysis-people` keeps filled. `withoutBiography`
+ * lists the people whose stored answers settle that they have none (their
+ * translations can go); a person whose answers are not stored yet is in
+ * neither list. `cancelled` when `shouldCancel` answered true part-way.
  */
 export async function storedShownBiographies(
   scope: LibraryScope,
   names: readonly string[],
   shouldCancel: () => boolean | Promise<boolean> = () => false
-): Promise<{ biographies: ShownBiography[]; cancelled: boolean }> {
+): Promise<{ biographies: ShownBiography[]; withoutBiography: string[]; cancelled: boolean }> {
   const biographies: ShownBiography[] = []
+  const withoutBiography: string[] = []
   for (let i = 0; i < names.length; i += STORED_BIOGRAPHY_CHUNK) {
-    if (await shouldCancel()) return { biographies, cancelled: true }
+    if (await shouldCancel()) return { biographies, withoutBiography, cancelled: true }
     const chunk = names.slice(i, i + STORED_BIOGRAPHY_CHUNK)
     const rows = await query<{
       name_key: string
+      server_looked_up: boolean
       server_overview: string | null
+      tmdb_searched: boolean
       tmdb_person_id: number | null
       details_tmdb_person_id: number | null
       biography: string | null
     }>(
       `SELECT k.name_key,
+              ms.name_key IS NOT NULL AS server_looked_up,
               CASE WHEN ms.not_found THEN NULL ELSE ms.overview END AS server_overview,
+              tp.name_key IS NOT NULL AS tmdb_searched,
               CASE WHEN tp.not_found THEN NULL ELSE tp.tmdb_person_id END AS tmdb_person_id,
-              tp.details_tmdb_person_id, tp.biography
+              CASE WHEN tp.details_cached_at IS NULL THEN NULL ELSE tp.details_tmdb_person_id END
+                AS details_tmdb_person_id,
+              tp.biography
          FROM unnest($1::text[]) AS k(name_key)
          LEFT JOIN person_media_server_cache ms ON ms.name_key = k.name_key
          LEFT JOIN person_tmdb_profile_cache tp ON tp.name_key = k.name_key`,
@@ -430,33 +454,37 @@ export async function storedShownBiographies(
       const row = byKey.get(normalizePersonNameKey(name))
       if (!row) continue
       const stored: StoredPersonRecord = {
+        serverLookedUp: row.server_looked_up,
         serverOverview: row.server_overview,
+        tmdbSearched: row.tmdb_searched,
         tmdbPersonId: row.tmdb_person_id,
         detailsTmdbPersonId: row.details_tmdb_person_id,
         tmdbBiography: row.biography,
       }
-      // The agreement is read only when TMDb's biography could be the one shown.
-      const needsAgreement =
-        !stored.serverOverview?.trim() &&
-        !!stored.tmdbBiography?.trim() &&
-        biographyFromStored(name, stored, true) != null
-      const agreed = needsAgreement ? await agreesFromStored(scope, name, row.name_key) : false
-      const shown = biographyFromStored(name, stored, agreed)
-      if (shown) biographies.push(shown)
+      // The agreement is read only when it decides the answer.
+      let state = storedBiographyState(name, stored, null)
+      if (state.kind === 'unknown' && stored.serverLookedUp && stored.tmdbSearched) {
+        state = storedBiographyState(name, stored, await agreesFromStored(scope, name, row.name_key))
+      }
+      if (state.kind === 'shown') biographies.push(state.biography)
+      else if (state.kind === 'none') withoutBiography.push(name)
     }
   }
-  return { biographies, cancelled: false }
+  return { biographies, withoutBiography, cancelled: false }
 }
 
-/** Whether TMDb's person agrees with the library in `scope`, from the stored credits only. */
-async function agreesFromStored(scope: LibraryScope, name: string, nameKey: string): Promise<boolean> {
+/**
+ * Whether TMDb's person agrees with the library in `scope`, from the stored
+ * credits only; null when no credits are stored.
+ */
+async function agreesFromStored(scope: LibraryScope, name: string, nameKey: string): Promise<boolean | null> {
   const row = (
     await query<{ combined_credits_json: TmdbCombinedCreditsResponse | null }>(
       `SELECT combined_credits_json FROM person_tmdb_profile_cache WHERE name_key = $1`,
       [nameKey]
     )
   ).rows[0]
-  if (!row?.combined_credits_json) return false
+  if (!row?.combined_credits_json) return null
   return tmdbPersonAgreesWithLibrary(tmdbCreditsByTitle(row.combined_credits_json), await nameMatchedRefs(scope, name))
 }
 

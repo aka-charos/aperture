@@ -23,6 +23,7 @@ import {
   biographyHash,
   biographyLookup,
   biographyPairKey,
+  biographyTranslationUse,
   pendingBiographies,
   type BiographySource,
   type PendingBiography,
@@ -81,27 +82,30 @@ async function toSources(
 }
 
 /**
- * Forget the people the analyses no longer link. A translation of a biography
- * since replaced is KEPT: readers are shown it, marked outdated, until this
- * run's translation of the new text overwrites it (a failure leaves it up).
- * Failures recorded for a replaced text say nothing about the new one and go.
- * An empty listing removes nothing: no analysis links anyone, or something
- * went wrong, and the translations cost requests to rebuild.
+ * Forget what no reader can be shown: the people the analyses no longer link,
+ * and the people whose stored answers settle that their profile has no
+ * biography (`withoutKeys`). A translation of a biography since replaced is
+ * KEPT: readers are shown it, marked outdated, until this run's translation of
+ * the new text overwrites it (a failure leaves it up). Failures recorded for a
+ * replaced text say nothing about the new one and go. An empty listing removes
+ * nothing: no analysis links anyone, or something went wrong, and the
+ * translations cost requests to rebuild.
  */
 async function pruneStaleBiographies(
   listedKeys: readonly string[],
+  withoutKeys: readonly string[],
   sources: readonly BiographySource[]
 ): Promise<number> {
   if (listedKeys.length === 0) return 0
-  const unlisted = `name_key <> ALL($1::text[])`
+  const gone = `(name_key <> ALL($1::text[]) OR name_key = ANY($2::text[]))`
   await query(
     `DELETE FROM person_translation_failures t
-      WHERE ${unlisted}
-         OR EXISTS (SELECT 1 FROM unnest($2::text[], $3::text[]) AS cur(name_key, hash)
+      WHERE ${gone}
+         OR EXISTS (SELECT 1 FROM unnest($3::text[], $4::text[]) AS cur(name_key, hash)
                      WHERE cur.name_key = t.name_key AND cur.hash <> t.source_hash)`,
-    [listedKeys, sources.map((s) => s.nameKey), sources.map((s) => s.hash)]
+    [listedKeys, withoutKeys, sources.map((s) => s.nameKey), sources.map((s) => s.hash)]
   )
-  const removed = await query(`DELETE FROM person_translations WHERE ${unlisted}`, [listedKeys])
+  const removed = await query(`DELETE FROM person_translations WHERE ${gone}`, [listedKeys, withoutKeys])
   return removed.rowCount ?? 0
 }
 
@@ -188,7 +192,13 @@ export interface BiographyJobOptions extends TranslationJobOptions {
    * listed, `biographies` those with one. `cancelled` ends the run with
    * nothing done.
    */
-  listPeople: () => Promise<{ names: string[]; biographies: ShownBiography[]; cancelled: boolean }>
+  listPeople: () => Promise<{
+    names: string[]
+    biographies: ShownBiography[]
+    /** Listed people whose stored answers settle that their profile shows no biography. */
+    withoutBiography: string[]
+    cancelled: boolean
+  }>
   /** Told once the people are listed, before the first request. */
   onListed?: (people: number) => void
 }
@@ -212,13 +222,14 @@ export async function generateBiographyTranslations(options: BiographyJobOptions
   }
   const sources = await toSources(listed.biographies, config.sourceLanguage)
   const listedKeys = [...new Set(listed.names.map(normalizePersonNameKey).filter(Boolean))]
-  const pruned = await pruneStaleBiographies(listedKeys, sources)
+  const withoutKeys = [...new Set(listed.withoutBiography.map(normalizePersonNameKey).filter(Boolean))]
+  const pruned = await pruneStaleBiographies(listedKeys, withoutKeys, sources)
   const queue = pendingBiographies(sources, languages, await loadStoredStates(sources.map((s) => s.nameKey)))
   options.onListed?.(listed.names.length)
   options.onLog?.(
     'info',
     `${listed.names.length} people linked from the analyses; ${sources.length} have a biography to translate` +
-      (pruned > 0 ? `; removed ${pruned} translation(s) of people no analysis links any more` : '')
+      (pruned > 0 ? `; removed ${pruned} translation(s) no reader can be shown` : '')
   )
 
   const toPair = (pair: PendingBiography): PendingPair => ({
@@ -306,23 +317,31 @@ export async function resolveLocalizedBiography(
     // The stored translation whatever text it was made from: one of an earlier
     // biography is still served, marked, until the job translates the new one.
     const row = (
-      await query<{ translated_text: string; source_language: string; current: boolean; written_in: string }>(
-        `SELECT translated_text, source_language, source_hash = $3 AS current,
-                ${textLanguageSql('$4::text', "'en'")} AS written_in
+      await query<{ translated_text: string; source_language: string; current: boolean }>(
+        `SELECT translated_text, source_language, source_hash = $3 AS current
            FROM person_translations
           WHERE name_key = $1 AND language = $2`,
-        [lookup.nameKey, language, lookup.hash, biography]
+        [lookup.nameKey, language, lookup.hash]
       )
     ).rows[0]
     if (!row?.translated_text) return null
-    // A biography now written in the reader's own language needs no
-    // translation, least of all one of the text it replaced.
-    if (!row.current && row.written_in === language) return null
+    // Only an outdated translation needs the new text's language (rare): the
+    // alphabet's answer, or null for Latin script, which it cannot tell apart.
+    const writtenIn = row.current
+      ? null
+      : ((
+          await query<{ written_in: string | null }>(
+            `SELECT ${textLanguageSql('$1::text', 'NULL')} AS written_in`,
+            [biography]
+          )
+        ).rows[0]?.written_in ?? null)
+    const use = biographyTranslationUse(row.current, writtenIn, language)
+    if (use === 'withheld') return null
     return {
       language,
       sourceLanguage: isValidAppLocale(row.source_language) ? row.source_language : language,
       text: row.translated_text,
-      ...(row.current ? {} : { outdated: true as const }),
+      ...(use === 'outdated' ? { outdated: true as const } : {}),
     }
   } catch (err) {
     logger.warn({ err, name }, 'Could not read the biography translation; showing the original')

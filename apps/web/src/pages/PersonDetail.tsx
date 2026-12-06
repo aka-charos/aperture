@@ -784,10 +784,11 @@ function PersonDetailView({ name }: { name: string }) {
                 {bioExpanded ? t('personDetail.bioLess') : t('personDetail.bioMore')}
               </Button>
             )}
-            {bioTranslation?.outdated === true ? (
+            {bioTranslation?.outdated === true && !bioShowOriginal ? (
               // A translation of an earlier biography: kept in the reader's
               // language until the job translates the new one, said so, with
-              // the updated original a click away.
+              // the updated original a click away. With the original on screen
+              // the notice gives way to the plain row's "Show translation".
               <Alert
                 severity="info"
                 icon={<TranslateIcon fontSize="inherit" />}
@@ -799,7 +800,7 @@ function PersonDetailView({ name }: { name: string }) {
                     onClick={() => setBioShowOriginal((shown) => !shown)}
                     sx={{ textTransform: 'none', whiteSpace: 'nowrap' }}
                   >
-                    {bioShowOriginal ? t('mediaDetail.hero.showTranslation') : t('personDetail.bioShowUpdated')}
+                    {t('personDetail.bioShowUpdated')}
                   </Button>
                 }
               >

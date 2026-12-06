@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { CREDITED_NAME_COLUMNS } from '@aperture/core'
-import { biographyFromStored, profileFrom, type StoredPersonRecord } from './personPage.js'
+import { profileFrom, storedBiographyState, type StoredPersonRecord } from './personPage.js'
 
 const SOURCE = readFileSync(new URL('./personPage.ts', import.meta.url), 'utf8')
 
@@ -84,33 +84,54 @@ test('the portrait goes through the proxy with the name encoded once', () => {
 })
 
 // The biography translation job decides each person's biography from stored
-// answers with biographyFromStored; it must pick the text the profile shows,
-// or it translates text nobody sees and readers find no translation.
+// answers with storedBiographyState; it must pick the text the profile shows,
+// or it translates text nobody sees and readers find no translation. And it
+// says "none" only when what is stored settles it, since that deletes the
+// person's translations.
 const STORED: StoredPersonRecord = {
+  serverLookedUp: true,
   serverOverview: null,
+  tmdbSearched: true,
   tmdbPersonId: 7,
   detailsTmdbPersonId: 7,
   tmdbBiography: 'Born in Liverpool.',
 }
+const shownText = (stored: StoredPersonRecord, agreement: boolean | null) => {
+  const state = storedBiographyState('Paul McGann', stored, agreement)
+  return state.kind === 'shown' ? state.biography.text : state.kind
+}
 
 test("the job's biography is the profile's: TMDb's only once its person agrees", () => {
   const bio = { biography: 'Born in Liverpool.', birthday: null, deathday: null, placeOfBirth: null }
-  assert.equal(biographyFromStored('Paul McGann', STORED, true)?.text, profileFrom('Paul McGann', null, { imageUrl: null, bio }).overview)
-  assert.equal(biographyFromStored('Paul McGann', STORED, true)?.from, 'tmdb')
+  assert.equal(shownText(STORED, true), profileFrom('Paul McGann', null, { imageUrl: null, bio }).overview)
+  const state = storedBiographyState('Paul McGann', STORED, true)
+  assert.equal(state.kind === 'shown' && state.biography.from, 'tmdb')
   // No agreement: the profile passes no TMDb answer at all.
-  assert.equal(biographyFromStored('Paul McGann', STORED, false), null)
+  assert.equal(shownText(STORED, false), 'none')
   assert.equal(profileFrom('Paul McGann', null, null).overview, null)
 })
 
 test("TMDb's stored biography counts only for the person the name search found", () => {
-  assert.equal(biographyFromStored('Paul McGann', { ...STORED, detailsTmdbPersonId: 8 }, true), null)
-  assert.equal(biographyFromStored('Paul McGann', { ...STORED, tmdbPersonId: null }, true), null)
+  // Details read for another person: TMDb's biography for this one is not stored yet.
+  assert.equal(shownText({ ...STORED, detailsTmdbPersonId: 8 }, true), 'unknown')
+  assert.equal(shownText({ ...STORED, tmdbPersonId: null }, true), 'none')
 })
 
 test("the media server's biography wins, trimmed, as on the profile", () => {
-  const shown = biographyFromStored('Paul McGann', { ...STORED, serverOverview: '  Actor.  ' }, false)
-  assert.deepEqual(shown, { name: 'Paul McGann', text: 'Actor.', from: 'server' })
-  assert.equal(shown?.text, profileFrom('Paul McGann', { ...SERVER, overview: '  Actor.  ' }, null).overview)
+  const state = storedBiographyState('Paul McGann', { ...STORED, serverOverview: '  Actor.  ' }, false)
+  assert.deepEqual(state, { kind: 'shown', biography: { name: 'Paul McGann', text: 'Actor.', from: 'server' } })
+  assert.equal(shownText({ ...STORED, serverOverview: '  Actor.  ' }, null), profileFrom('Paul McGann', { ...SERVER, overview: '  Actor.  ' }, null).overview)
+})
+
+test('"none" only when what is stored settles it: anything not yet asked is unknown', () => {
+  assert.equal(shownText({ ...STORED, serverLookedUp: false }, true), 'unknown')
+  assert.equal(shownText({ ...STORED, tmdbSearched: false }, true), 'unknown')
+  // Credits not stored: the agreement is not known.
+  assert.equal(shownText(STORED, null), 'unknown')
+  // Details for this person stored, with no biography: none, agreement or not.
+  assert.equal(shownText({ ...STORED, tmdbBiography: '  ' }, null), 'none')
+  // Agreed, details never read: unknown.
+  assert.equal(shownText({ ...STORED, detailsTmdbPersonId: null, tmdbBiography: null }, true), 'unknown')
 })
 
 test('every profile route hands its answer to withBiographyTranslation, the quick one without a settings read', () => {

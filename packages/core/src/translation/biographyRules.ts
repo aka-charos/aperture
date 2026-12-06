@@ -34,8 +34,8 @@ export function biographyHash(text: string): string {
 
 /**
  * The key and hash a stored translation of this biography is found by, or
- * null when there is no biography. The job stores under it and a reader asks
- * with it, so a reader only ever gets a translation of the text it shows.
+ * null when there is no biography. The job stores under the key and hash; a
+ * reader asks by the key and compares the hash ({@link biographyTranslationUse}).
  */
 export function biographyLookup(
   name: string,
@@ -45,6 +45,27 @@ export function biographyLookup(
   const nameKey = name.trim().toLowerCase()
   if (!text || !nameKey) return null
   return { nameKey, hash: biographyHash(text) }
+}
+
+/**
+ * What a reader gets from the stored translation into their language:
+ * - `current`: it translates exactly the biography shown;
+ * - `outdated`: it translates an earlier biography, and is still shown, marked,
+ *   until the job translates the new one (the reader keeps their language);
+ * - `withheld`: the new biography is itself written in the reader's language
+ *   (`writtenIn`, by its alphabet), so it shows instead.
+ *
+ * `writtenIn` is null when the alphabet cannot tell (any Latin script): the
+ * translation is kept, since a Latin-script text is not known to be the
+ * reader's language and dropping it is what this rule exists to avoid.
+ */
+export function biographyTranslationUse(
+  current: boolean,
+  writtenIn: string | null,
+  language: string
+): 'current' | 'outdated' | 'withheld' {
+  if (current) return 'current'
+  return writtenIn != null && writtenIn === language ? 'withheld' : 'outdated'
 }
 
 /**
