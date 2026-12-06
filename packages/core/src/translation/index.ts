@@ -71,4 +71,4 @@ export {
   type BiographyJobOptions,
   type LocalizedBiography,
 } from './biographies.js'
-export { biographyHash, shownBiography } from './biographyRules.js'
+export { biographyHash, biographyLookup, shownBiography, type ShownBiography } from './biographyRules.js'

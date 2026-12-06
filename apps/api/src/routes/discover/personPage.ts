@@ -46,6 +46,7 @@ import {
   resolveTmdbPersonId,
   resolveTmdbPersonProfileImageUrl,
   settlePersonRefresh,
+  normalizePersonNameKey,
   shownBiography,
   tmdbCreditsByTitle,
   tmdbPersonAgreesWithLibrary,
@@ -55,6 +56,8 @@ import {
   type PersonCacheMode,
   type PersonCreditsGapResult,
   type PersonMediaServerDetails,
+  type ShownBiography,
+  type TmdbCombinedCreditsResponse,
   type TmdbTitleCredit,
 } from '@aperture/core'
 import { query } from '../../lib/db.js'
@@ -352,15 +355,115 @@ export function profileFrom(
   }
 }
 
+/** What is stored about a person, for {@link biographyFromStored}. */
+export interface StoredPersonRecord {
+  /** The media server's biography (`person_media_server_cache`); null for nobody there. */
+  serverOverview: string | null
+  /** The TMDb person the name search found; null for nobody, or not searched. */
+  tmdbPersonId: number | null
+  /** Which TMDb person the stored biography was read for. */
+  detailsTmdbPersonId: number | null
+  tmdbBiography: string | null
+}
+
+/**
+ * The biography a profile shows, from stored answers: the media server's, else
+ * TMDb's, which counts only when it was read for the person the name search
+ * found AND that person agrees with the library (`agreed`), as
+ * {@link loadPersonProfile} decides. Pure; pinned by `personPage.test.ts`.
+ */
+export function biographyFromStored(
+  name: string,
+  stored: StoredPersonRecord,
+  agreed: boolean
+): ShownBiography | null {
+  const tmdbUsable =
+    agreed && stored.tmdbPersonId != null && stored.detailsTmdbPersonId === stored.tmdbPersonId
+  const text = shownBiography(stored.serverOverview, tmdbUsable ? stored.tmdbBiography : null)
+  if (!text) return null
+  return { name, text, from: stored.serverOverview?.trim() ? 'server' : 'tmdb' }
+}
+
+/** People read per query: a TMDb credits list can be large. */
+const STORED_BIOGRAPHY_CHUNK = 100
+
+/**
+ * The biography each person's profile shows in `scope`, decided from what is
+ * stored only (never TMDb or the media server), for the biography translation
+ * job: the people `refresh-analysis-people` keeps filled. A person whose
+ * answers are not stored yet has none until that job or a view stores them.
+ * `cancelled` when `shouldCancel` answered true part-way.
+ */
+export async function storedShownBiographies(
+  scope: LibraryScope,
+  names: readonly string[],
+  shouldCancel: () => boolean | Promise<boolean> = () => false
+): Promise<{ biographies: ShownBiography[]; cancelled: boolean }> {
+  const biographies: ShownBiography[] = []
+  for (let i = 0; i < names.length; i += STORED_BIOGRAPHY_CHUNK) {
+    if (await shouldCancel()) return { biographies, cancelled: true }
+    const chunk = names.slice(i, i + STORED_BIOGRAPHY_CHUNK)
+    const rows = await query<{
+      name_key: string
+      server_overview: string | null
+      tmdb_person_id: number | null
+      details_tmdb_person_id: number | null
+      biography: string | null
+    }>(
+      `SELECT k.name_key,
+              CASE WHEN ms.not_found THEN NULL ELSE ms.overview END AS server_overview,
+              CASE WHEN tp.not_found THEN NULL ELSE tp.tmdb_person_id END AS tmdb_person_id,
+              tp.details_tmdb_person_id, tp.biography
+         FROM unnest($1::text[]) AS k(name_key)
+         LEFT JOIN person_media_server_cache ms ON ms.name_key = k.name_key
+         LEFT JOIN person_tmdb_profile_cache tp ON tp.name_key = k.name_key`,
+      [chunk.map(normalizePersonNameKey)]
+    )
+    const byKey = new Map(rows.rows.map((row) => [row.name_key, row]))
+    for (const name of chunk) {
+      const row = byKey.get(normalizePersonNameKey(name))
+      if (!row) continue
+      const stored: StoredPersonRecord = {
+        serverOverview: row.server_overview,
+        tmdbPersonId: row.tmdb_person_id,
+        detailsTmdbPersonId: row.details_tmdb_person_id,
+        tmdbBiography: row.biography,
+      }
+      // The agreement is read only when TMDb's biography could be the one shown.
+      const needsAgreement =
+        !stored.serverOverview?.trim() &&
+        !!stored.tmdbBiography?.trim() &&
+        biographyFromStored(name, stored, true) != null
+      const agreed = needsAgreement ? await agreesFromStored(scope, name, row.name_key) : false
+      const shown = biographyFromStored(name, stored, agreed)
+      if (shown) biographies.push(shown)
+    }
+  }
+  return { biographies, cancelled: false }
+}
+
+/** Whether TMDb's person agrees with the library in `scope`, from the stored credits only. */
+async function agreesFromStored(scope: LibraryScope, name: string, nameKey: string): Promise<boolean> {
+  const row = (
+    await query<{ combined_credits_json: TmdbCombinedCreditsResponse | null }>(
+      `SELECT combined_credits_json FROM person_tmdb_profile_cache WHERE name_key = $1`,
+      [nameKey]
+    )
+  ).rows[0]
+  if (!row?.combined_credits_json) return false
+  return tmdbPersonAgreesWithLibrary(tmdbCreditsByTitle(row.combined_credits_json), await nameMatchedRefs(scope, name))
+}
+
 /**
  * The profile with its biography in the reader's language when one is stored
  * (core translation/biographies.ts): `lang` is the language the page is
- * displayed in, else the viewer's. Never fails over the translation.
+ * displayed in, else the viewer's (`userId` null: `lang` only, no settings
+ * read). Never fails over the translation.
  */
 export async function withBiographyTranslation(
   profile: PersonProfileResponse,
   lang: string | undefined,
-  userId: string
+  userId: string | null
 ): Promise<PersonProfileResponse> {
   const translation = await resolveLocalizedBiography(profile.name, profile.overview, lang, userId)
   return translation ? { ...profile, overviewTranslation: translation } : profile

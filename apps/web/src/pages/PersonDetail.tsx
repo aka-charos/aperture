@@ -256,6 +256,15 @@ function PersonDetailView({ name }: { name: string }) {
         .catch(() => undefined)
     })
 
+    return () => controller.abort()
+  }, [name, lang])
+
+  // The titles are the same in every language: not asked again when it changes.
+  useEffect(() => {
+    if (!name) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const base = `/api/discover/person/${encodeURIComponent(name)}`
     void fetch(`${base}/titles`, { credentials: 'include', signal })
       .then(async (r) => {
         if (!r.ok) {
@@ -284,7 +293,7 @@ function PersonDetailView({ name }: { name: string }) {
       })
 
     return () => controller.abort()
-  }, [name, lang])
+  }, [name])
 
   useEffect(() => {
     if (!name) return
@@ -348,7 +357,7 @@ function PersonDetailView({ name }: { name: string }) {
         if (!signal.aborted) setCreditsGapLoading(false)
       })
     return () => controller.abort()
-  }, [name, lang])
+  }, [name])
 
   const decodedName = useMemo(() => decodeURIComponent(name || ''), [name])
 

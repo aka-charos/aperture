@@ -75,6 +75,7 @@ import { MEDIA_SERVER_JOBS, mediaServerTurns, runInTurn } from './mediaServerTur
 import { jobDefinitions } from './definitions.js'
 import { resolveRunLimit } from './runLimit.js'
 import { UNANSWERED_IN_A_ROW_LIMIT, householdScope, refreshAnalysisPeople } from '../discover/refreshAnalysisPeople.js'
+import { storedShownBiographies } from '../discover/personPage.js'
 
 const logger = createChildLogger('jobs-executor')
 
@@ -534,8 +535,16 @@ async function executeJob(name: string, jobId: string, trigger: JobTrigger): Pro
 
         const result = await generateBiographyTranslations({
           maxPairs,
-          listPeople: async () =>
-            analysisLinkedPeople(await householdScope(), { shouldCancel: () => isJobCancelled(jobId) }),
+          // The biography each profile shows, decided by the profile's own rule
+          // from stored answers, so the job translates what readers see.
+          listPeople: async () => {
+            const scope = await householdScope()
+            const shouldCancel = () => isJobCancelled(jobId)
+            const listed = await analysisLinkedPeople(scope, { shouldCancel })
+            if (listed.cancelled) return { names: listed.names, biographies: [], cancelled: true }
+            const shown = await storedShownBiographies(scope, listed.names, shouldCancel)
+            return { names: listed.names, biographies: shown.biographies, cancelled: shown.cancelled }
+          },
           onListed: () => setJobStep(jobId, 1, 'Translating biographies'),
           onLog: (level, message) => addLog(jobId, level, message),
           shouldCancel: () => isJobCancelled(jobId),

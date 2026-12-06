@@ -200,7 +200,9 @@ const discoverRoutes: FastifyPluginAsync = async (fastify) => {
       const quick = request.query.quick === 'true'
       const settle = request.query.settle === 'true'
       const profile = await loadPersonProfile(await viewerScope(request), name, request.log, { quick, settle })
-      return reply.send(await withBiographyTranslation(profile, request.query.lang, request.user!.id))
+      // The quick answer is the one drawn first: it reads a translation only in
+      // the language the page named, never the viewer's settings.
+      return reply.send(await withBiographyTranslation(profile, request.query.lang, quick ? null : request.user!.id))
     }
   )
 

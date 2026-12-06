@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  biographyFallbackLanguage,
   biographyHash,
+  biographyLookup,
   biographyPairKey,
   pendingBiographies,
   shownBiography,
@@ -41,6 +43,32 @@ describe('biographyHash', () => {
     // UTF-8, as Postgres hashes a text in a UTF-8 database.
     assert.equal(biographyHash('é'), '66ddcd97cfdeabb2f6fb8a999b4bc76f')
     assert.equal(biographyHash('Νίκος'), 'fd2eac285e0873d2a26632d68abbaf32')
+  })
+})
+
+describe('biographyLookup', () => {
+  it('finds a translation by the shown text, trimmed, under the cache key', () => {
+    assert.deepEqual(biographyLookup('  Agnès Varda ', ' Born in Brussels. '), {
+      nameKey: 'agnès varda',
+      hash: biographyHash('Born in Brussels.'),
+    })
+  })
+
+  it('asks nothing for a missing biography or name', () => {
+    assert.equal(biographyLookup('Ann Lee', null), null)
+    assert.equal(biographyLookup('Ann Lee', '   '), null)
+    assert.equal(biographyLookup(' ', 'Text.'), null)
+  })
+
+  it('a changed biography is looked up under another hash', () => {
+    assert.notEqual(biographyLookup('Ann Lee', 'Old.')?.hash, biographyLookup('Ann Lee', 'New.')?.hash)
+  })
+})
+
+describe('biographyFallbackLanguage', () => {
+  it("assumes English for TMDb's, which is asked for in English, and the configured language otherwise", () => {
+    assert.equal(biographyFallbackLanguage('tmdb', 'el'), 'en')
+    assert.equal(biographyFallbackLanguage('server', 'el'), 'el')
   })
 })
 

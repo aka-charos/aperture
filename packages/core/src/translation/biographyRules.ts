@@ -32,6 +32,40 @@ export function biographyHash(text: string): string {
   return createHash('md5').update(text, 'utf8').digest('hex')
 }
 
+/**
+ * The key and hash a stored translation of this biography is found by, or
+ * null when there is no biography. The job stores under it and a reader asks
+ * with it, so a reader only ever gets a translation of the text it shows.
+ */
+export function biographyLookup(
+  name: string,
+  biography: string | null | undefined
+): { nameKey: string; hash: string } | null {
+  const text = biography?.trim()
+  const nameKey = name.trim().toLowerCase()
+  if (!text || !nameKey) return null
+  return { nameKey, hash: biographyHash(text) }
+}
+
+/**
+ * The biography a person's profile shows, as the API decides it, and where it
+ * came from: `server` (the media server's record) or `tmdb`.
+ */
+export interface ShownBiography {
+  name: string
+  text: string
+  from: 'server' | 'tmdb'
+}
+
+/**
+ * The language to assume when a biography's alphabet does not say (any Latin
+ * script): English for TMDb's, which is asked for in English, else the
+ * configured source language.
+ */
+export function biographyFallbackLanguage(from: ShownBiography['from'], configured: AppLocaleCode): AppLocaleCode {
+  return from === 'tmdb' ? 'en' : configured
+}
+
 /** One person and the biography their profile shows. */
 export interface BiographySource {
   nameKey: string

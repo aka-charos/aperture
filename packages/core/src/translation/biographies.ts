@@ -17,14 +17,16 @@ import { getSystemLanguageDefaults } from '../settings/systemSettings.js'
 import { normalizePersonNameKey } from '../tmdb/person.js'
 import { checkTranslationReadiness, getTranslationConfig, translateText } from './client.js'
 import { runTranslationPass, type PendingPair, type TranslationJobOptions, type TranslationJobResult } from './job.js'
-import { localeLiteral, textLanguageSql } from './pending.js'
+import { textLanguageSql } from './pending.js'
 import {
+  biographyFallbackLanguage,
   biographyHash,
+  biographyLookup,
   biographyPairKey,
   pendingBiographies,
-  shownBiography,
   type BiographySource,
   type PendingBiography,
+  type ShownBiography,
   type StoredBiographyState,
 } from './biographyRules.js'
 import { resolveTranslationLanguages } from './rules.js'
@@ -40,49 +42,63 @@ export const DEFAULT_MAX_BIOGRAPHY_TRANSLATIONS_PER_RUN = 300
 /** For log lines and the per-run log; biographies have no other field. */
 const FIELD = 'biography'
 
-/** The biography each person's profile shows, with its language; people with none are left out. */
-async function loadBiographySources(
-  names: readonly string[],
+/**
+ * The people's biographies with their hash and language; a person listed
+ * twice (two spellings of one key) keeps the first.
+ */
+async function toSources(
+  shown: readonly ShownBiography[],
   fallback: AppLocaleCode
 ): Promise<BiographySource[]> {
-  // Keyed as the caches key a name; the first spelling is kept.
-  const byKey = new Map<string, string>()
-  for (const name of names) {
-    const key = normalizePersonNameKey(name)
-    if (key && !byKey.has(key)) byKey.set(key, name)
+  const byKey = new Map<string, ShownBiography>()
+  for (const person of shown) {
+    const key = normalizePersonNameKey(person.name)
+    const text = person.text.trim()
+    if (key && text && !byKey.has(key)) byKey.set(key, { ...person, text })
   }
   if (byKey.size === 0) return []
-  const keys = [...byKey.keys()]
-  const rows = await query<{ name_key: string; server_overview: string | null; tmdb_biography: string | null }>(
-    `SELECT k.name_key, ms.overview AS server_overview, tp.biography AS tmdb_biography
-       FROM unnest($1::text[]) WITH ORDINALITY AS k(name_key, position)
-       LEFT JOIN person_media_server_cache ms ON ms.name_key = k.name_key
-       LEFT JOIN person_tmdb_profile_cache tp ON tp.name_key = k.name_key
-      ORDER BY k.position`,
-    [keys]
-  )
-  const withText = rows.rows
-    .map((row) => ({ nameKey: row.name_key, text: shownBiography(row.server_overview, row.tmdb_biography) }))
-    .filter((row): row is { nameKey: string; text: string } => row.text != null)
-  if (withText.length === 0) return []
+  const people = [...byKey.entries()]
 
-  // The language each is written in, by the one SQL function every reader asks.
+  // The language each is written in, by the one SQL function every reader
+  // asks. A TMDb biography is asked for in English, so English is its fallback;
+  // the media server's falls back to the configured source language.
   const languages = await query<{ position: string; language: string }>(
-    `SELECT t.position::text AS position, ${textLanguageSql('t.text', localeLiteral(fallback))} AS language
-       FROM unnest($1::text[]) WITH ORDINALITY AS t(text, position)`,
-    [withText.map((row) => row.text)]
+    `SELECT t.position::text AS position, ${textLanguageSql('t.text', 't.fallback')} AS language
+       FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS t(text, fallback, position)`,
+    [people.map(([, p]) => p.text), people.map(([, p]) => biographyFallbackLanguage(p.from, fallback))]
   )
   const languageAt = new Map(languages.rows.map((row) => [Number(row.position), row.language]))
-  return withText.map((row, index) => {
+  return people.map(([nameKey, person], index) => {
     const detected = languageAt.get(index + 1)
     return {
-      nameKey: row.nameKey,
-      name: byKey.get(row.nameKey) ?? row.nameKey,
-      text: row.text,
-      hash: biographyHash(row.text),
-      sourceLanguage: isValidAppLocale(detected) ? detected : fallback,
+      nameKey,
+      name: person.name,
+      text: person.text,
+      hash: biographyHash(person.text),
+      sourceLanguage: isValidAppLocale(detected) ? detected : biographyFallbackLanguage(person.from, fallback),
     }
   })
+}
+
+/**
+ * Forget what can no longer be shown: rows of people the analyses no longer
+ * link, and translations (and failures) of a biography since replaced, which a
+ * reader never matches. People listed without a biography keep theirs. An
+ * empty listing removes nothing: no analysis links anyone, or something went
+ * wrong, and the translations cost requests to rebuild.
+ */
+async function pruneStaleBiographies(
+  listedKeys: readonly string[],
+  sources: readonly BiographySource[]
+): Promise<number> {
+  if (listedKeys.length === 0) return 0
+  const params = [listedKeys, sources.map((s) => s.nameKey), sources.map((s) => s.hash)]
+  const stale = `(name_key <> ALL($1::text[])
+       OR EXISTS (SELECT 1 FROM unnest($2::text[], $3::text[]) AS cur(name_key, hash)
+                   WHERE cur.name_key = t.name_key AND cur.hash <> t.source_hash))`
+  await query(`DELETE FROM person_translation_failures t WHERE ${stale}`, params)
+  const removed = await query(`DELETE FROM person_translations t WHERE ${stale}`, params)
+  return removed.rowCount ?? 0
 }
 
 /** What is stored for these people: translated hashes and recorded failures. */
@@ -160,11 +176,15 @@ async function recordBiographyFailure(pair: PendingBiography, error: string): Pr
 
 export interface BiographyJobOptions extends TranslationJobOptions {
   /**
-   * The people to translate for, read only once the run is known to be able to
-   * do anything (listing them reads every analysis): the people the analyses
-   * link, as the executor lists them. `cancelled` ends the run with nothing done.
+   * The people to translate for and the biography each one's profile shows,
+   * read only once the run is known to be able to do anything (listing them
+   * reads every analysis): the people the analyses link, with the biography the
+   * API's profile rule decides from stored answers (`storedShownBiographies`),
+   * so the job translates exactly what a reader is shown. `names` is everyone
+   * listed, `biographies` those with one. `cancelled` ends the run with
+   * nothing done.
    */
-  listPeople: () => Promise<{ names: string[]; cancelled: boolean }>
+  listPeople: () => Promise<{ names: string[]; biographies: ShownBiography[]; cancelled: boolean }>
   /** Told once the people are listed, before the first request. */
   onListed?: (people: number) => void
 }
@@ -186,12 +206,15 @@ export async function generateBiographyTranslations(options: BiographyJobOptions
   if (listed.cancelled) {
     return { processed: 0, translated: 0, failed: 0, cancelled: true, budgetExhausted: false }
   }
-  const sources = await loadBiographySources(listed.names, config.sourceLanguage)
+  const sources = await toSources(listed.biographies, config.sourceLanguage)
+  const listedKeys = [...new Set(listed.names.map(normalizePersonNameKey).filter(Boolean))]
+  const pruned = await pruneStaleBiographies(listedKeys, sources)
   const queue = pendingBiographies(sources, languages, await loadStoredStates(sources.map((s) => s.nameKey)))
   options.onListed?.(listed.names.length)
   options.onLog?.(
     'info',
-    `${listed.names.length} people linked from the analyses; ${sources.length} have a biography to translate`
+    `${listed.names.length} people linked from the analyses; ${sources.length} have a biography to translate` +
+      (pruned > 0 ? `; removed ${pruned} translation(s) no reader can be shown` : '')
   )
 
   const toPair = (pair: PendingBiography): PendingPair => ({
@@ -247,7 +270,8 @@ export interface LocalizedBiography {
  * The translation of `biography` (the text the profile is about to show) into
  * the reader's language, or null. `requested` is the language the page is
  * displayed in, sent by the client; anything else falls back to the viewer's
- * effective UI language. Only a translation of exactly this text is read.
+ * effective UI language (`userId` null: no fallback, nothing read without
+ * `requested`). Only a translation of exactly this text is read.
  *
  * NEVER THROWS: a profile must not fail over an optional translation.
  */
@@ -255,16 +279,22 @@ export async function resolveLocalizedBiography(
   name: string,
   biography: string | null,
   requested: string | null | undefined,
-  userId: string
+  userId: string | null
 ): Promise<LocalizedBiography | null> {
-  if (!biography) return null
+  const lookup = biographyLookup(name, biography)
+  if (!lookup) return null
   try {
-    const language = isValidAppLocale(requested) ? requested : await resolveEffectiveUiLanguage(userId)
+    const language = isValidAppLocale(requested)
+      ? requested
+      : userId != null
+        ? await resolveEffectiveUiLanguage(userId)
+        : null
+    if (!language) return null
     const row = (
       await query<{ translated_text: string; source_language: string }>(
         `SELECT translated_text, source_language FROM person_translations
           WHERE name_key = $1 AND language = $2 AND source_hash = $3`,
-        [normalizePersonNameKey(name), language, biographyHash(biography)]
+        [lookup.nameKey, language, lookup.hash]
       )
     ).rows[0]
     if (!row?.translated_text) return null

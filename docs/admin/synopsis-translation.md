@@ -39,7 +39,7 @@ The whole analysis is sent as one request, so names and pronouns stay consistent
 
 The **People's biographies** part of the card translates the biography of every person the film and series analyses link, with its own switch (**Translate people's biographies**, off by default) and its own job (`translate-person-biographies`). It uses the synopsis **Translation instructions** (a biography names people, films and places, as a plot does), and the endpoint, model, languages, timeout and pause above.
 
-The biography translated is the one the person's page shows: the media server's, else TMDb's. Those are fetched by `refresh-analysis-people`, so run this job after it; the **Title analysis** chain template runs them in that order. Biographies of people who are not linked from any analysis are not translated.
+The biography translated is the one the person's page shows: the media server's, else TMDb's. Those are fetched by `refresh-analysis-people`, so run this job after it; the **Title analysis** chain template runs them in that order. TMDb's biography counts only when TMDb's person is the library's (one of the titles they are credited on carries a TMDb id TMDb credits them on), as on the page. Biographies of people who are not linked from any analysis are not translated, and each run removes translations of people no longer linked and of biographies that have changed since.
 
 ## Testing
 
