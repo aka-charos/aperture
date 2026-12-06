@@ -48,6 +48,7 @@ The ratings job runs deliberately ahead of the recommendation run, so a regenera
 | `refresh-analysis-people` | daily 06:40 | Look up on TMDb every person the analyses link who has never been looked up, and anyone whose stored TMDb data (biography, dates, credits) is older than 90 days, so the card shown on hovering a name in an analysis opens at once. A run where nobody is due asks TMDb nothing. Viewing a person (the card or the person page) also checks them again in the background at most once a week: the stored answer shows at once and is replaced if TMDb has something newer |
 | `translate-title-synopses` | manual (schedulable) | Translate plots and full synopses into the enabled interface languages ([Synopsis translation](synopsis-translation.md)). **Translations per run**: default 300 |
 | `translate-title-analyses` | manual (schedulable) | Translate stored film analyses the same way. **Translations per run**: default 100 |
+| `translate-person-biographies` | manual (schedulable) | Translate the biographies of the people the analyses link, after `refresh-analysis-people` has fetched them. **Translations per run**: default 300 |
 
 A title analysis takes roughly one to three minutes, so size the per-run limit to the schedule: if a run is still going when the next one is due, that next run is skipped. Nothing is lost either way — untouched titles stay pending for the next run.
 

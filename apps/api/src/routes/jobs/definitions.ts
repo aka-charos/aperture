@@ -5,6 +5,7 @@
 
 import {
   DEFAULT_MAX_ANALYSIS_TRANSLATIONS_PER_RUN,
+  DEFAULT_MAX_BIOGRAPHY_TRANSLATIONS_PER_RUN,
   DEFAULT_MAX_MENTION_TITLES_PER_RUN,
   DEFAULT_MAX_TITLES_PER_RUN,
   DEFAULT_MAX_TRANSLATIONS_PER_RUN,
@@ -175,6 +176,20 @@ export const jobDefinitions: JobDefinition[] = [
       default: DEFAULT_MAX_ANALYSIS_TRANSLATIONS_PER_RUN,
       min: 1,
       max: 5000,
+      unit: 'translations',
+    },
+  },
+  // People's biographies: the people the analyses link, the same endpoint and
+  // languages, its own switch and cap. One request per person × language.
+  {
+    name: 'translate-person-biographies',
+    description:
+      "Machine-translates the biography of every person the film and series analyses link into the enabled interface languages, up to the per-run limit set in this job's schedule, so the card shown on hovering a name and the person's page read in the viewer's language. The biography translated is the one the page shows (the media server's, else TMDb's); only biographies that have changed since they were last translated are sent again. Run it after Refresh analysis people, which fetches the biographies. Needs People's biographies switched on in Admin > AI > Synopsis translation.",
+    cron: null,
+    runLimit: {
+      default: DEFAULT_MAX_BIOGRAPHY_TRANSLATIONS_PER_RUN,
+      min: 1,
+      max: 20000,
       unit: 'translations',
     },
   },

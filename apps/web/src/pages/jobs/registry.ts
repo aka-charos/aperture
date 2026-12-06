@@ -111,12 +111,13 @@ export const GLOBAL_JOB_CATEGORIES: JobCategory[] = [
   },
   // Its own category: these write no analysis — they translate text the
   // library already holds (the plot and full synopsis, and the stored film
-  // analyses), sharing one endpoint and one settings card.
+  // analyses, and the biographies of the people they link), sharing one
+  // endpoint and one settings card.
   {
     titleKey: 'admin.jobsPage.categories.globalSynopsisTranslation.title',
     descriptionKey: 'admin.jobsPage.categories.globalSynopsisTranslation.description',
     color: '#0d9488',
-    jobs: ['translate-title-synopses', 'translate-title-analyses'],
+    jobs: ['translate-title-synopses', 'translate-title-analyses', 'translate-person-biographies'],
   },
   // Its own category rather than a line inside Metadata Enrichment, because
   // the distinction is the entire point of the job: metadata is written once

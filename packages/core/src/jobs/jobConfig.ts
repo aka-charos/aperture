@@ -233,6 +233,7 @@ export const JOB_SCHEDULE_DEFAULTS: Record<
   // endpoint is somebody's free public service, so a cadence is opted into.
   'translate-title-synopses': { scheduleType: 'manual', hour: 0, minute: 0 },
   'translate-title-analyses': { scheduleType: 'manual', hour: 0, minute: 0 },
+  'translate-person-biographies': { scheduleType: 'manual', hour: 0, minute: 0 },
   // One model call per analysis; a cadence is the operator's decision.
   'link-analysis-mentions': { scheduleType: 'manual', hour: 0, minute: 0 },
 }

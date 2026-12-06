@@ -44,6 +44,8 @@ import {
   mentionsRoleLabel,
   generateTitleTranslations,
   generateAnalysisTranslations,
+  generateBiographyTranslations,
+  analysisLinkedPeople,
   getJobConfig,
   refreshRatings,
   RATING_SOURCE_IDS,
@@ -72,7 +74,7 @@ import { releaseJob, runTriggers } from './state.js'
 import { MEDIA_SERVER_JOBS, mediaServerTurns, runInTurn } from './mediaServerTurns.js'
 import { jobDefinitions } from './definitions.js'
 import { resolveRunLimit } from './runLimit.js'
-import { UNANSWERED_IN_A_ROW_LIMIT, refreshAnalysisPeople } from '../discover/refreshAnalysisPeople.js'
+import { UNANSWERED_IN_A_ROW_LIMIT, householdScope, refreshAnalysisPeople } from '../discover/refreshAnalysisPeople.js'
 
 const logger = createChildLogger('jobs-executor')
 
@@ -513,6 +515,34 @@ async function executeJob(name: string, jobId: string, trigger: JobTrigger): Pro
             updateJobProgress(jobId, processed, total, current),
         })
         logger.info({ job: name, jobId, ...result }, `✅ Film analysis translation pass complete`)
+        // Skipped when cancelled: cancelJob has already filed the run.
+        if (!result.cancelled) {
+          completeJob(jobId, { ...result })
+        }
+        break
+      }
+      // People's biographies: the people the analyses link, listed as
+      // refresh-analysis-people lists them (the household's scope); same loop.
+      case 'translate-person-biographies': {
+        createJobProgress(jobId, name, 2)
+        setJobStep(jobId, 0, 'Listing the people the analyses link')
+
+        const runLimit = jobDefinitions.find((j) => j.name === name)?.runLimit
+        const maxPairs = runLimit
+          ? resolveRunLimit(runLimit, (await getJobConfig(name)).maxItemsPerRun)
+          : undefined
+
+        const result = await generateBiographyTranslations({
+          maxPairs,
+          listPeople: async () =>
+            analysisLinkedPeople(await householdScope(), { shouldCancel: () => isJobCancelled(jobId) }),
+          onListed: () => setJobStep(jobId, 1, 'Translating biographies'),
+          onLog: (level, message) => addLog(jobId, level, message),
+          shouldCancel: () => isJobCancelled(jobId),
+          onProgress: ({ processed, total, current }) =>
+            updateJobProgress(jobId, processed, total, current),
+        })
+        logger.info({ job: name, jobId, ...result }, `✅ Biography translation pass complete`)
         // Skipped when cancelled: cancelJob has already filed the run.
         if (!result.cancelled) {
           completeJob(jobId, { ...result })

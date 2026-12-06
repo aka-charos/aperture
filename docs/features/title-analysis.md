@@ -29,7 +29,7 @@ When a title has an analysis, the section **opens by default** on its first sect
 
 The people, films and series an analysis names are **links**, the way an encyclopedia links. Resting the mouse on one, or clicking or tapping it, opens a **preview card** over the analysis, so you keep your place:
 
-- **A person**: portrait, born (or lifespan) and birthplace, how many of their films and series your library holds, and the start of their biography. **Open page** goes to their person page.
+- **A person**: portrait, born (or lifespan) and birthplace, how many of their films and series your library holds, and the start of their biography (in your language when it has been translated). **Open page** goes to their person page.
 - **A title**: poster, year, running time or seasons, rating, genres and the start of the synopsis (in your language when a translation is stored). **Open title** opens it.
 
 The card closes when the mouse leaves it, when you click elsewhere, or with Esc. To skip the card, Ctrl-click (Cmd-click on a Mac) or middle-click a person or a title in your library: it opens in a new tab. Titles you don't have open only through their card. From the keyboard, Enter opens the card and moves to its button; Tab or Esc goes back to the name.

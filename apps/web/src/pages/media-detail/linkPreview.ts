@@ -67,7 +67,8 @@ export type LinkPreview = TitlePreview | PersonPreview
  * season totals. A person's card is drawn from the media server's record
  * (`quick`), then the titles (the counts) and the full profile (what TMDb adds
  * where the media server has nothing) fill in behind it, as the person page
- * does.
+ * does. Both profiles carry the page's language, for the biography's
+ * translation.
  */
 export function previewRequests(target: LinkTarget, lang: string): string[] {
   if (target.kind === 'title') {
@@ -79,10 +80,11 @@ export function previewRequests(target: LinkTarget, lang: string): string[] {
     return [`/api/discover/tmdb/${target.mediaType === 'movie' ? 'movie' : 'tv'}/${target.tmdbId}`]
   }
   const name = encodeURIComponent(target.name)
+  const query = `lang=${encodeURIComponent(lang)}`
   return [
-    `/api/discover/person/${name}/profile?quick=true`,
+    `/api/discover/person/${name}/profile?quick=true&${query}`,
     `/api/discover/person/${name}/titles`,
-    `/api/discover/person/${name}/profile`,
+    `/api/discover/person/${name}/profile?${query}`,
   ]
 }
 
@@ -193,7 +195,10 @@ export function externalPreviewFrom(mediaType: 'movie' | 'series', row: Record<s
   }
 }
 
-/** A person's card, from the person page's profile and (when it answered) titles halves. */
+/**
+ * A person's card, from the person page's profile and (when it answered)
+ * titles halves. The biography in the page's language when one is stored.
+ */
 export function personPreviewFrom(
   name: string,
   profile: Record<string, unknown>,
@@ -210,7 +215,9 @@ export function personPreviewFrom(
     lifespan: born != null && died != null ? `${born}–${died}` : null,
     born: died == null ? born : null,
     birthPlace: text(profile.birthPlace),
-    biography: clipText(text(profile.overview)),
+    biography: clipText(
+      text((profile.overviewTranslation as { text?: unknown } | null | undefined)?.text) ?? text(profile.overview)
+    ),
     movies: stats ? num(stats.totalMovies) : null,
     series: stats ? num(stats.totalSeries) : null,
     directed: stats ? num(stats.asDirector) : null,

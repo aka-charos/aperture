@@ -628,7 +628,7 @@
           },
           "titleAnalysis": {
             "name": "Title analysis",
-            "description": "Writes analyses for the next titles, links the films and people they name, looks those people up on TMDb, then translates them."
+            "description": "Writes analyses for the next titles, links the films and people they name, looks those people up on TMDb, translates their biographies, then translates the analyses."
           }
         },
         "manualOnly": "Runs only when you start it",
@@ -791,7 +791,7 @@
         },
         "globalSynopsisTranslation": {
           "title": "Synopsis Translation",
-          "description": "Machine-translate plots, full synopses and film analyses into the enabled interface languages"
+          "description": "Machine-translate plots, full synopses, film analyses and people's biographies into the enabled interface languages"
         }
       },
       "jobNames": {
@@ -3838,7 +3838,14 @@
     "testAnalysisWhole_other": "{{count}} paragraphs back, in one request — the paragraphs survived, so the section headings will land on the right prose.",
     "testAnalysisSections_one": "{{count}} paragraph back, but only in smaller requests: the one-request translation did not keep the paragraphs. The job does the same, at the cost of more requests and less context.",
     "testAnalysisSections_other": "{{count}} paragraphs back, but only in smaller requests: the one-request translation did not keep the paragraphs. The job does the same, at the cost of more requests and less context.",
-    "sourceHelp": "Assumed for text in the Latin alphabet. Text written in another alphabet — a Greek plot, say — is detected, never translated into its own language, and translated into {{language}} as well, so a reader in {{language}} can read it too."
+    "sourceHelp": "Assumed for text in the Latin alphabet. Text written in another alphabet — a Greek plot, say — is detected, never translated into its own language, and translated into {{language}} as well, so a reader in {{language}} can read it too.",
+    "biographyHeading": "People's biographies",
+    "biographyIntro": "Translates the biography of every person the film and series analyses link — what the card shown on hovering a name, and the person's page, show — into the same languages, as its own job with its own schedule (Translate Person Biographies). Run it after Refresh Analysis People, which fetches the biographies. Uses the synopsis translation instructions, and the endpoint, model, languages, timeout and pause above.",
+    "biographyEnabledLabel": "Translate people's biographies",
+    "biographyStatusTitle": "People's biographies: {{stored}} stored",
+    "biographyStatusHelp": "The job counts what is pending when it runs, from the people the analyses link. A biography that changes is hidden in translation at once and translated again on the next run.",
+    "biographyClearConfirmAll": "Every stored biography translation will be deleted and people's cards and pages will show the original biography until the biography job runs again.",
+    "biographyClearConfirmLanguage": "Every stored {{language}} biography translation will be deleted and people's cards and pages will show the original biography until the biography job runs again."
   },
   "settingsRatings": {
     "title": "Ratings Refresh",

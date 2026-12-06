@@ -294,6 +294,8 @@ export const JOB_FEEDS: ReadonlyArray<readonly [string, string]> = [
   ['generate-title-analysis', 'link-analysis-mentions'],
   ['generate-title-analysis', 'translate-title-analyses'],
   ['link-analysis-mentions', 'refresh-analysis-people'],
+  // The biographies it translates are the ones that job fetches.
+  ['refresh-analysis-people', 'translate-person-biographies'],
 ]
 
 /** A step placed before jobs whose output it reads. */
@@ -374,6 +376,7 @@ export const CHAIN_TEMPLATES: readonly ChainTemplate[] = [
       step('generate-title-analysis'),
       step('link-analysis-mentions', 'continue'),
       step('refresh-analysis-people', 'continue'),
+      step('translate-person-biographies', 'continue'),
       step('translate-title-analyses'),
     ],
   },

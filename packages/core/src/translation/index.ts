@@ -1,9 +1,9 @@
 /**
  * Synopsis translation: the plot (`overview`) and full synopsis (`plot_full`)
- * — and, as a second job with its own switch and instructions, the stored film
- * analyses — machine-translated into the instance's enabled UI languages by a
- * model at any OpenAI-compatible endpoint, by default bilibili's free
- * Index-Translate.
+ * — and, as jobs with their own switches, the stored film analyses and the
+ * biographies of the people those analyses link — machine-translated into
+ * the instance's enabled UI languages by a model at any OpenAI-compatible
+ * endpoint, by default bilibili's free Index-Translate.
  *
  * Not to be confused with the admin "Translations" page, which edits the UI's
  * own strings (`i18n_overrides`). This translates library METADATA.
@@ -64,3 +64,11 @@ export {
   type TranslationJobOptions,
   type TranslationJobResult,
 } from './job.js'
+export {
+  DEFAULT_MAX_BIOGRAPHY_TRANSLATIONS_PER_RUN,
+  generateBiographyTranslations,
+  resolveLocalizedBiography,
+  type BiographyJobOptions,
+  type LocalizedBiography,
+} from './biographies.js'
+export { biographyHash, shownBiography } from './biographyRules.js'

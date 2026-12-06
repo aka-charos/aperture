@@ -76,6 +76,8 @@ interface PublicConfig {
   callSpacingSeconds: number
   analysisEnabled: boolean
   analysisInstruction: string
+  /** Absent from an older server, which has no biography translation. */
+  biographyEnabled?: boolean
 }
 
 interface Readiness {
@@ -88,6 +90,8 @@ interface Described {
   readiness: Readiness
   /** Absent from an older server, which has no analysis translation. */
   analysisReadiness?: Readiness
+  /** Absent from an older server, which has no biography translation. */
+  biographyReadiness?: Readiness
   targets: string[]
   /**
    * The targets plus the source language, which receives text written in
@@ -109,9 +113,11 @@ interface LanguageStatus {
   analysisPendingSeries?: number
   analysisStoredMovies?: number
   analysisStoredSeries?: number
+  /** People's biographies. Absent from an older server; read as 0. No pending count (only the job lists the people). */
+  biographyStored?: number
 }
 
-type TranslationKind = 'synopsis' | 'analysis'
+type TranslationKind = 'synopsis' | 'analysis' | 'biography'
 
 /** One row of a status table, whichever kind it counts. */
 interface KindCounts {
@@ -121,7 +127,7 @@ interface KindCounts {
   stored: number
 }
 
-function countsFor(row: LanguageStatus, kind: TranslationKind): KindCounts {
+function countsFor(row: LanguageStatus, kind: Exclude<TranslationKind, 'biography'>): KindCounts {
   return kind === 'analysis'
     ? {
         language: row.language,
@@ -155,6 +161,7 @@ type TestResult =
 
 const JOB = 'translate-title-synopses'
 const ANALYSIS_JOB = 'translate-title-analyses'
+const BIOGRAPHY_JOB = 'translate-person-biographies'
 
 const toInt = (raw: string, fallback: number) => {
   const n = Number(raw)
@@ -186,6 +193,7 @@ export function SynopsisTranslationSection() {
   const [spacingSeconds, setSpacingSeconds] = useState('1')
   const [analysisEnabled, setAnalysisEnabled] = useState(false)
   const [analysisInstruction, setAnalysisInstruction] = useState('')
+  const [biographyEnabled, setBiographyEnabled] = useState(false)
 
   const [models, setModels] = useState<{ reachable: boolean; models: string[] } | null>(null)
   const [modelsLoading, setModelsLoading] = useState(false)
@@ -214,6 +222,7 @@ export function SynopsisTranslationSection() {
     setSpacingSeconds(String(c.callSpacingSeconds))
     setAnalysisEnabled(c.analysisEnabled === true)
     setAnalysisInstruction(c.analysisInstruction ?? '')
+    setBiographyEnabled(c.biographyEnabled === true)
     setHasChanges(false)
   }, [])
 
@@ -285,6 +294,7 @@ export function SynopsisTranslationSection() {
     callSpacingSeconds: toInt(spacingSeconds, 1),
     analysisEnabled,
     analysisInstruction,
+    biographyEnabled,
   })
 
   const handleSave = async () => {
@@ -403,18 +413,22 @@ export function SynopsisTranslationSection() {
   const readiness = described?.readiness
   const analysisReadiness = described?.analysisReadiness
   const analysisSavedOn = !!described?.config.analysisEnabled
-  // The header chip answers for the card, which runs two jobs: On when either
+  const biographyReadiness = described?.biographyReadiness
+  const biographySavedOn = !!described?.config.biographyEnabled
+  // The header chip answers for the card, which runs three jobs: On when any
   // kind is switched on and every switched-on kind is ready. It read the
   // synopsis switch alone, so a card translating only analyses said "Off".
-  const anyOn = savedOn || analysisSavedOn
+  const anyOn = savedOn || analysisSavedOn || biographySavedOn
   const allOnReady =
-    (!savedOn || readiness?.ready === true) && (!analysisSavedOn || analysisReadiness?.ready === true)
+    (!savedOn || readiness?.ready === true) &&
+    (!analysisSavedOn || analysisReadiness?.ready === true) &&
+    (!biographySavedOn || biographyReadiness?.ready === true)
 
   /**
    * The status block for one kind: totals, the job link, clear, and a row per
    * language. One function for both, so the two tables cannot drift apart.
    */
-  const renderStatus = (kind: TranslationKind) => {
+  const renderStatus = (kind: Exclude<TranslationKind, 'biography'>) => {
     const rows = (status ?? []).map((row) => countsFor(row, kind))
     const pending = rows.reduce((n, r) => n + r.pendingMovies + r.pendingSeries, 0)
     const stored = rows.reduce((n, r) => n + r.stored, 0)
@@ -485,6 +499,71 @@ export function SynopsisTranslationSection() {
         )}
         <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
           {t(isAnalysis ? 'settingsSynopsisTranslation.analysisStatusHelp' : 'settingsSynopsisTranslation.statusHelp')}
+        </Typography>
+      </Box>
+    )
+  }
+
+  /**
+   * Biographies: stored per language, the job link and clear. No pending
+   * count: the people come from the analyses' links, which only the job lists.
+   */
+  const renderBiographyStatus = () => {
+    const rows = (status ?? [])
+      .map((row) => ({ language: row.language, stored: row.biographyStored ?? 0 }))
+      .filter((row) => row.stored > 0)
+    const stored = rows.reduce((n, r) => n + r.stored, 0)
+    return (
+      <Box>
+        <Box display="flex" alignItems="center" gap={1} flexWrap="wrap" mb={1}>
+          <Typography variant="subtitle2" fontWeight={600} sx={{ flexGrow: 1 }}>
+            {t('settingsSynopsisTranslation.biographyStatusTitle', { stored })}
+          </Typography>
+          <Button size="small" startIcon={<PlayArrowIcon />} component={RouterLink} to={jobConsoleLink(BIOGRAPHY_JOB)}>
+            {t('settingsSynopsisTranslation.openJob')}
+          </Button>
+          {stored > 0 && (
+            <Button size="small" color="error" onClick={() => setConfirmClear({ kind: 'biography', language: 'all' })}>
+              {t('settingsSynopsisTranslation.clearAll')}
+            </Button>
+          )}
+        </Box>
+        {rows.length > 0 && (
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>{t('settingsSynopsisTranslation.colLanguage')}</TableCell>
+                <TableCell align="right">{t('settingsSynopsisTranslation.colStored')}</TableCell>
+                <TableCell />
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow key={row.language}>
+                  <TableCell>
+                    {label(row.language)}
+                    {!(described?.translationLanguages ?? described?.targets ?? []).includes(row.language) && (
+                      <Chip size="small" sx={{ ml: 1 }} label={t('settingsSynopsisTranslation.notTarget')} />
+                    )}
+                  </TableCell>
+                  <TableCell align="right">{row.stored.toLocaleString()}</TableCell>
+                  <TableCell align="right">
+                    <Tooltip title={t('settingsSynopsisTranslation.clearLanguage', { language: label(row.language) })}>
+                      <IconButton
+                        size="small"
+                        onClick={() => setConfirmClear({ kind: 'biography', language: row.language })}
+                      >
+                        <DeleteOutlineIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+        <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
+          {t('settingsSynopsisTranslation.biographyStatusHelp')}
         </Typography>
       </Box>
     )
@@ -842,6 +921,36 @@ export function SynopsisTranslationSection() {
             slotProps={{ htmlInput: { maxLength: 500 } }}
           />
 
+          <Divider />
+
+          {/* ------------------------------------------------ people's biographies
+              Their own switch; the synopsis instructions and everything above
+              are shared, and the job paces on the same key. */}
+          <Box>
+            <Typography variant="subtitle1" fontWeight={600}>
+              {t('settingsSynopsisTranslation.biographyHeading')}
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              {t('settingsSynopsisTranslation.biographyIntro')}
+            </Typography>
+          </Box>
+          {biographySavedOn && biographyReadiness && !biographyReadiness.ready && biographyReadiness.reason && (
+            <Alert severity="warning">{biographyReadiness.reason}</Alert>
+          )}
+          <FormControlLabel
+            id="synopsis-translation-biography-enabled"
+            control={
+              <Switch
+                checked={biographyEnabled}
+                onChange={(e) => {
+                  setBiographyEnabled(e.target.checked)
+                  changed()
+                }}
+              />
+            }
+            label={t('settingsSynopsisTranslation.biographyEnabledLabel')}
+          />
+
           <Box display="flex" gap={1} flexWrap="wrap">
             <Button
               variant="contained"
@@ -910,6 +1019,7 @@ export function SynopsisTranslationSection() {
           {/* ------------------------------------------------ status */}
           {renderStatus('synopsis')}
           {renderStatus('analysis')}
+          {renderBiographyStatus()}
         </Stack>
       </CardContent>
 
@@ -917,7 +1027,11 @@ export function SynopsisTranslationSection() {
         <DialogTitle>{t('settingsSynopsisTranslation.clearConfirmTitle')}</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            {confirmClear?.kind === 'analysis'
+            {confirmClear?.kind === 'biography'
+              ? confirmClear.language === 'all'
+                ? t('settingsSynopsisTranslation.biographyClearConfirmAll')
+                : t('settingsSynopsisTranslation.biographyClearConfirmLanguage', { language: label(confirmClear.language) })
+              : confirmClear?.kind === 'analysis'
               ? confirmClear.language === 'all'
                 ? t('settingsSynopsisTranslation.analysisClearConfirmAll')
                 : t('settingsSynopsisTranslation.analysisClearConfirmLanguage', { language: label(confirmClear.language) })

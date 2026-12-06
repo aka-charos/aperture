@@ -22,6 +22,7 @@ import PersonIcon from '@mui/icons-material/Person'
 import MovieIcon from '@mui/icons-material/Movie'
 import TvIcon from '@mui/icons-material/Tv'
 import VideocamIcon from '@mui/icons-material/Videocam'
+import TranslateIcon from '@mui/icons-material/Translate'
 import {
   MoviePoster,
   BaseCarousel,
@@ -65,6 +66,8 @@ interface PersonProfile {
   imageUrl: string | null
   tmdbFallbackImageUrl?: string | null
   overview?: string | null
+  /** `overview` in the page's language, when a translation of it is stored. */
+  overviewTranslation?: { language: string; sourceLanguage: string; text: string }
   birthDate?: string | null
   deathDate?: string | null
   birthPlace?: string | null
@@ -190,6 +193,9 @@ function PersonDetailView({ name }: { name: string }) {
   const [canRequestSeerr, setCanRequestSeerr] = useState(false)
   const [avatarImgVisible, setAvatarImgVisible] = useState(false)
   const [bioExpanded, setBioExpanded] = useState(false)
+  const [bioShowOriginal, setBioShowOriginal] = useState(false)
+  // The language the page is displayed in: the biography's translation is asked for in it.
+  const lang = i18n.resolvedLanguage ?? i18n.language
   const [optionsDialogOpen, setOptionsDialogOpen] = useState(false)
   const [optionsTargetRow, setOptionsTargetRow] = useState<CreditsGapRow | null>(null)
   const [pendingSeerrOpts, setPendingSeerrOpts] = useState<SeerrRequestOptions | null>(null)
@@ -221,8 +227,9 @@ function PersonDetailView({ name }: { name: string }) {
     // answer holds everything the quick one does, so a quick answer arriving
     // after it is dropped.
     let fullArrived = false
+    const profileUrl = `${base}/profile?lang=${encodeURIComponent(lang)}`
     const readProfile = (quick: boolean) =>
-      fetch(`${base}/profile${quick ? '?quick=true' : ''}`, { credentials: 'include', signal })
+      fetch(`${profileUrl}${quick ? '&quick=true' : ''}`, { credentials: 'include', signal })
         .then((r) => (r.ok ? (r.json() as Promise<PersonProfile>) : null))
         .catch(() => null)
     void readProfile(true).then((result) => {
@@ -239,7 +246,7 @@ function PersonDetailView({ name }: { name: string }) {
       setFullPending(false)
       // Drawn from the server's cache while TMDb is asked again behind it:
       // ask once more and draw what the check stored (lib/personRefresh.ts).
-      const again = settleRequest(`${base}/profile`, result)
+      const again = settleRequest(profileUrl, result)
       if (!again) return
       void fetch(again, { credentials: 'include', signal })
         .then((r) => (r.ok ? (r.json() as Promise<PersonProfile>) : null))
@@ -277,7 +284,7 @@ function PersonDetailView({ name }: { name: string }) {
       })
 
     return () => controller.abort()
-  }, [name])
+  }, [name, lang])
 
   useEffect(() => {
     if (!name) return
@@ -341,7 +348,7 @@ function PersonDetailView({ name }: { name: string }) {
         if (!signal.aborted) setCreditsGapLoading(false)
       })
     return () => controller.abort()
-  }, [name])
+  }, [name, lang])
 
   const decodedName = useMemo(() => decodeURIComponent(name || ''), [name])
 
@@ -387,7 +394,8 @@ function PersonDetailView({ name }: { name: string }) {
   const birthDate = profile?.birthDate ?? null
   const deathDate = profile?.deathDate ?? null
   const birthPlace = profile?.birthPlace ?? null
-  const overview = profile?.overview ?? null
+  const bioTranslation = profile?.overviewTranslation ?? null
+  const overview = (bioTranslation && !bioShowOriginal ? bioTranslation.text : null) ?? profile?.overview ?? null
   const birthDateText = birthDate ? formatPersonDate(birthDate, i18n.language) : null
   const deathDateText = deathDate ? formatPersonDate(deathDate, i18n.language) : null
   const currentAge = birthDate && !deathDate ? calcAge(birthDate) : null
@@ -760,6 +768,23 @@ function PersonDetailView({ name }: { name: string }) {
               >
                 {bioExpanded ? t('personDetail.bioLess') : t('personDetail.bioMore')}
               </Button>
+            )}
+            {bioTranslation && (
+              <Box display="flex" alignItems="center" gap={1} flexWrap="wrap" sx={{ mt: 0.5 }}>
+                {!bioShowOriginal && (
+                  <Typography variant="caption" color="text.secondary">
+                    {t('mediaDetail.hero.machineTranslated')}
+                  </Typography>
+                )}
+                <Button
+                  size="small"
+                  startIcon={<TranslateIcon />}
+                  onClick={() => setBioShowOriginal((shown) => !shown)}
+                  sx={{ textTransform: 'none' }}
+                >
+                  {bioShowOriginal ? t('mediaDetail.hero.showTranslation') : t('mediaDetail.hero.showOriginal')}
+                </Button>
+              </Box>
             )}
           </Box>
         )}

@@ -22,7 +22,7 @@ import { scopeClause, viewerScope } from '../../lib/viewerScope.js'
 import { discoverSchemas, getPeopleListSchema } from './schemas.js'
 import { registerTmdbExternalDetailRoutes } from './tmdbExternalDetail.js'
 import { type ContentItem } from './personCredits.js'
-import { loadPersonCreditsGap, loadPersonProfile, loadPersonTitles } from './personPage.js'
+import { loadPersonCreditsGap, loadPersonProfile, loadPersonTitles, withBiographyTranslation } from './personPage.js'
 
 interface StudioResponse {
   name: string
@@ -187,9 +187,11 @@ const discoverRoutes: FastifyPluginAsync = async (fastify) => {
    * `quick=true`, the media server's record alone (no TMDb call), so the page
    * can show what it holds before TMDb fills the rest (personPage.ts). With
    * `settle=true`, waits first for the TMDb check an earlier answer said was
-   * running (`refreshing`), so the answer carries what it found.
+   * running (`refreshing`), so the answer carries what it found. `lang` is
+   * the language the page is displayed in: the biography's translation into it
+   * rides as `overviewTranslation` when one is stored.
    */
-  fastify.get<{ Params: { name: string }; Querystring: { quick?: string; settle?: string } }>(
+  fastify.get<{ Params: { name: string }; Querystring: { quick?: string; settle?: string; lang?: string } }>(
     '/api/discover/person/:name/profile',
     { preHandler: requireAuth, schema: { tags: ['discovery'] } },
     async (request, reply) => {
@@ -197,7 +199,8 @@ const discoverRoutes: FastifyPluginAsync = async (fastify) => {
       const name = request.params.name
       const quick = request.query.quick === 'true'
       const settle = request.query.settle === 'true'
-      return reply.send(await loadPersonProfile(await viewerScope(request), name, request.log, { quick, settle }))
+      const profile = await loadPersonProfile(await viewerScope(request), name, request.log, { quick, settle })
+      return reply.send(await withBiographyTranslation(profile, request.query.lang, request.user!.id))
     }
   )
 
@@ -223,7 +226,7 @@ const discoverRoutes: FastifyPluginAsync = async (fastify) => {
    * The profile and the titles in one answer, the shape this route has always
    * had; the person page asks for the two halves separately.
    */
-  fastify.get<{ Params: { name: string } }>(
+  fastify.get<{ Params: { name: string }; Querystring: { lang?: string } }>(
     '/api/discover/person/:name',
     { preHandler: requireAuth, schema: { tags: ['discovery'] } },
     async (request, reply) => {
@@ -231,7 +234,9 @@ const discoverRoutes: FastifyPluginAsync = async (fastify) => {
       const name = request.params.name
       const scope = await viewerScope(request)
       const [profile, titles] = await Promise.all([
-        loadPersonProfile(scope, name, request.log),
+        loadPersonProfile(scope, name, request.log).then((p) =>
+          withBiographyTranslation(p, request.query.lang, request.user!.id)
+        ),
         loadPersonTitles(scope, name, request.log),
       ])
       return reply.send({ ...profile, ...titles })

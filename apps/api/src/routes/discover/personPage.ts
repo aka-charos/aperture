@@ -42,9 +42,11 @@ import {
   getPersonCreditsGap,
   getPersonMediaServerDetails,
   isPersonRefreshing,
+  resolveLocalizedBiography,
   resolveTmdbPersonId,
   resolveTmdbPersonProfileImageUrl,
   settlePersonRefresh,
+  shownBiography,
   tmdbCreditsByTitle,
   tmdbPersonAgreesWithLibrary,
   tmdbTitleKey,
@@ -76,6 +78,11 @@ export interface PersonProfileResponse {
   birthDate: string | null
   deathDate: string | null
   birthPlace: string | null
+  /**
+   * `overview` in the reader's language (`translate-person-biographies`), when
+   * a translation of exactly that text is stored. Absent otherwise.
+   */
+  overviewTranslation?: { language: string; sourceLanguage: string; text: string }
   /** TMDb is being asked again behind this answer; ask once more with `settle=true`. */
   refreshing?: boolean
 }
@@ -337,11 +344,26 @@ export function profileFrom(
     // Through our proxy, which asks the media server for the person by name.
     imageUrl: `/api/media/images/Persons/${encodeURIComponent(name)}/Images/Primary`,
     tmdbFallbackImageUrl: tmdb?.imageUrl ?? null,
-    overview: details?.overview?.trim() || tmdb?.bio?.biography || null,
+    // The one rule, shared with the translation job, so it translates this text.
+    overview: shownBiography(details?.overview, tmdb?.bio?.biography),
     birthDate: details?.birthDate || tmdb?.bio?.birthday || null,
     deathDate: details?.deathDate || tmdb?.bio?.deathday || null,
     birthPlace: details?.birthPlace?.trim() || tmdb?.bio?.placeOfBirth || null,
   }
+}
+
+/**
+ * The profile with its biography in the reader's language when one is stored
+ * (core translation/biographies.ts): `lang` is the language the page is
+ * displayed in, else the viewer's. Never fails over the translation.
+ */
+export async function withBiographyTranslation(
+  profile: PersonProfileResponse,
+  lang: string | undefined,
+  userId: string
+): Promise<PersonProfileResponse> {
+  const translation = await resolveLocalizedBiography(profile.name, profile.overview, lang, userId)
+  return translation ? { ...profile, overviewTranslation: translation } : profile
 }
 
 /**

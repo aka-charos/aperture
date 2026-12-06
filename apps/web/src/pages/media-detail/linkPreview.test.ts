@@ -39,9 +39,9 @@ test('each kind of link asks the routes the app already has', () => {
   )
   // A name with a slash or accent stays one path segment.
   assert.deepEqual(previewRequests({ kind: 'person', name: 'Agnès Varda/x' }, 'en'), [
-    '/api/discover/person/Agn%C3%A8s%20Varda%2Fx/profile?quick=true',
+    '/api/discover/person/Agn%C3%A8s%20Varda%2Fx/profile?quick=true&lang=en',
     '/api/discover/person/Agn%C3%A8s%20Varda%2Fx/titles',
-    '/api/discover/person/Agn%C3%A8s%20Varda%2Fx/profile',
+    '/api/discover/person/Agn%C3%A8s%20Varda%2Fx/profile?lang=en',
   ])
 })
 
@@ -148,6 +148,18 @@ test('a person’s card starts from the media server and takes the full profile 
   assert.equal(filled.tmdbImageUrl, '/tmdb')
   // A failed full profile leaves the media server's record.
   assert.equal(asPerson(previewFrom(target, [quick, null, null])).imageUrl, '/img')
+})
+
+test('a person’s biography is shown in the page’s language when a translation is stored', () => {
+  const target = { kind: 'person', name: 'Agnès Varda' } as const
+  const full = {
+    name: 'Agnès Varda',
+    overview: 'Filmmaker.',
+    overviewTranslation: { language: 'el', sourceLanguage: 'en', text: 'Σκηνοθέτρια.' },
+  }
+  assert.equal(asPerson(previewFrom(target, [full, undefined, undefined])).biography?.text, 'Σκηνοθέτρια.')
+  const untranslated = { name: 'Agnès Varda', overview: 'Filmmaker.' }
+  assert.equal(asPerson(previewFrom(target, [untranslated, undefined, undefined])).biography?.text, 'Filmmaker.')
 })
 
 test('a key press opens the card like a plain click; a modified or middle click does not', () => {

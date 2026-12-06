@@ -1,7 +1,8 @@
 /**
  * The batch passes: translate pending synopses — or film analyses — into each
- * target language, in priority order, up to a per-run cap. Two jobs
- * (`translate-title-synopses`, `translate-title-analyses`) with their own
+ * target language, in priority order, up to a per-run cap. Three jobs
+ * (`translate-title-synopses`, `translate-title-analyses`, and
+ * `translate-person-biographies` in ./biographies.ts) with their own
  * schedules and caps, and ONE loop ({@link runTranslationPass}), so the rules
  * below exist once. Shaped on `analysis/job.ts`, and for the same reasons:
  *
@@ -26,8 +27,8 @@
  * be several requests (`translateAnalysisText`). That is what the operator's
  * "translations per run" means.
  *
- * BOTH JOBS PACE ON THE SAME KEY. They share the endpoint, and the public one
- * limits tokens per minute per IP, so two jobs running at once take turns
+ * EVERY JOB PACES ON THE SAME KEY. They share the endpoint, and the public one
+ * limits tokens per minute per IP, so jobs running at once take turns
  * rather than each spending the budget as if it were alone.
  */
 import { query } from '../lib/db.js'
@@ -117,19 +118,26 @@ export interface TranslationJobResult {
   budgetExhausted: boolean
 }
 
-/** One text of a pair, and how it is translated. */
-interface WorkItem {
-  field: TranslationField
+/** One text of a pair, how it is translated, and where the answer goes. */
+export interface WorkItem {
+  /** For log lines: the field, or "biography". */
+  field: string
   text: string
-  /** md5 of `text`, computed by SQL from the expression the pending check hashes. */
+  /** md5 of `text`: computed by SQL for titles, from the text exactly as translated. */
   hash: string
   /** The language `text` is written in, from `aperture_text_language` in the selection. */
   sourceLanguage: AppLocaleCode
   translate: (options: TranslateOptions) => Promise<TranslationResult & { detail?: string }>
+  /** Store a translation of `text` (which also clears a recorded failure). */
+  store: (translation: TranslationResult) => Promise<void>
+  /** Record a failure, which queues the pair last on later runs. Never throws. */
+  recordFailure: (error: string) => Promise<void>
 }
 
-interface PendingPair {
-  mediaId: string
+export interface PendingPair {
+  /** The title's id, or the person's name key. */
+  id: string
+  /** For log lines: the title, or the person's name. */
   title: string
   year: number | null
   language: AppLocaleCode
@@ -146,21 +154,50 @@ type PairRow = {
   retry: boolean
 } & Record<string, unknown>
 
-/** What makes a pass a synopsis pass or an analysis pass; the loop is the same. */
-interface PassSpec {
-  /** For log lines: "synopsis" / "film analysis". */
+/**
+ * What makes a pass a synopsis, analysis or biography pass; the loop is the
+ * same. A pass works through its `partitions` in order (the two media types
+ * for titles, one group for people); `select` hands out pending pairs of one,
+ * skipping `leftPending` (pairs this run tried that failed), and an empty
+ * answer ends the partition.
+ */
+export interface PassSpec<P extends string = string> {
+  /** For log lines: "synopsis" / "film analysis" / "biography". */
   noun: string
   /** What is translated, for the opening log line. */
   what: string
-  countPending(mediaType: 'movie' | 'series'): Promise<number>
-  select(
-    mediaType: 'movie' | 'series',
-    limit: number,
-    leftPending: readonly string[]
-  ): Promise<PendingPair[]>
+  /** What one pair is, for the opening log line: "title" / "person". */
+  unit: string
+  partitions: readonly P[]
+  countPending(partition: P): Promise<number>
+  select(partition: P, limit: number, leftPending: readonly string[]): Promise<PendingPair[]>
 }
 
-const pairKey = (mediaId: string, language: string) => `${mediaId}:${language}`
+const pairKey = (id: string, language: string) => `${id}:${language}`
+
+/** Where a title text's translation is stored, and its failure recorded. */
+function titleStorage(
+  mediaType: 'movie' | 'series',
+  mediaId: string,
+  language: AppLocaleCode,
+  field: TranslationField,
+  sourceHash: string
+): Pick<WorkItem, 'store' | 'recordFailure'> {
+  return {
+    store: (translation) =>
+      storeTranslation({
+        mediaType,
+        mediaId,
+        language,
+        field,
+        sourceHash,
+        text: translation.text,
+        model: translation.model,
+      }),
+    recordFailure: (error) =>
+      recordTranslationFailure({ mediaType, mediaId, language, field, sourceHash, error }),
+  }
+}
 
 /**
  * The language SQL said a text is in. Always an app locale (the function only
@@ -199,23 +236,25 @@ async function selectPendingSynopsisPairs(
   return rows.rows.map((row) => {
     const language = row.language as AppLocaleCode
     return {
-      mediaId: row.id,
+      id: row.id,
       title: row.title,
       year: row.year,
       language,
       retry: row.retry === true,
       work: fields
         .filter((f) => row[`${f}_pending`] === true && typeof row[`${f}_source`] === 'string')
-        .map((f) => {
+        .map((f): WorkItem => {
           const text = row[`${f}_source`] as string
+          const hash = row[`${f}_hash`] as string
           const sourceLanguage = sourceLanguageOf(row[`${f}_language`], config)
           return {
             field: f,
             text,
-            hash: row[`${f}_hash`] as string,
+            hash,
             sourceLanguage,
             translate: (options: TranslateOptions) =>
               translateText(config, text, language, { ...options, sourceLanguage }),
+            ...titleStorage(mediaType, row.id, language, f, hash),
           }
         }),
     }
@@ -246,6 +285,8 @@ export async function generateTitleTranslations(
     {
       noun: 'synopsis',
       what: fields.join(' + '),
+      unit: 'title',
+      partitions: options.mediaTypes ?? ['movie', 'series'],
       async countPending(mediaType) {
         let total = 0
         for (const count of (await countPendingByLanguage(mediaType, fields, languages, config.sourceLanguage)).values()) {
@@ -291,8 +332,9 @@ async function selectPendingAnalysisPairs(
       const text = row.analysis_source as string
       const map = (row.paragraph_map ?? null) as ParagraphMap | null
       const sourceLanguage = sourceLanguageOf(row.analysis_language, config)
+      const hash = row.analysis_hash as string
       return {
-        mediaId: row.id,
+        id: row.id,
         title: row.title,
         year: row.year,
         language,
@@ -301,8 +343,9 @@ async function selectPendingAnalysisPairs(
           {
             field: ANALYSIS_TRANSLATION_FIELD,
             text,
-            hash: row.analysis_hash as string,
+            hash,
             sourceLanguage,
+            ...titleStorage(mediaType, row.id, language, ANALYSIS_TRANSLATION_FIELD, hash),
             translate: async (options: TranslateOptions) => {
               const result = await translateAnalysisText(config, text, map, language, { ...options, sourceLanguage })
               return {
@@ -340,6 +383,8 @@ export async function generateAnalysisTranslations(
     {
       noun: 'film analysis',
       what: 'film analyses',
+      unit: 'title',
+      partitions: options.mediaTypes ?? ['movie', 'series'],
       async countPending(mediaType) {
         let total = 0
         for (const count of (await countPendingAnalysesByLanguage(mediaType, languages, config.sourceLanguage)).values()) {
@@ -357,15 +402,14 @@ export async function generateAnalysisTranslations(
 
 // ---------------------------------------------------------------- the loop
 
-async function runTranslationPass(
+export async function runTranslationPass<P extends string>(
   config: TranslationConfig,
   languages: readonly AppLocaleCode[],
-  spec: PassSpec,
+  spec: PassSpec<P>,
   options: TranslationJobOptions,
   defaultBudget: number
 ): Promise<TranslationJobResult> {
   const budget = options.maxPairs ?? defaultBudget
-  const mediaTypes = options.mediaTypes ?? ['movie', 'series']
   const say = (level: 'info' | 'warn' | 'error', message: string) => options.onLog?.(level, message)
 
   const result: TranslationJobResult = {
@@ -377,7 +421,7 @@ async function runTranslationPass(
   }
 
   let total = 0
-  for (const mediaType of mediaTypes) total += await spec.countPending(mediaType)
+  for (const partition of spec.partitions) total += await spec.countPending(partition)
   const capped = Math.min(total, budget)
   const report = (current?: string) =>
     options.onProgress?.({ processed: result.processed, total: capped, current })
@@ -385,20 +429,20 @@ async function runTranslationPass(
 
   say(
     'info',
-    `🌐 ${total.toLocaleString()} title × language pair(s) pending into ${languages.join(', ')} ` +
+    `🌐 ${total.toLocaleString()} ${spec.unit} × language pair(s) pending into ${languages.join(', ')} ` +
       `(${spec.what}) — translating up to ${capped.toLocaleString()} this run ` +
       `with ${config.model} at ${new URL(chatCompletionsUrl(config.baseUrl) as string).host}`
   )
   if (capped === 0) say('info', `Nothing pending — every ${spec.noun} already has a current translation.`)
 
   const spacingMs = Math.round(config.callSpacingSeconds * 1000)
-  // One key per endpoint, shared by both jobs: see the module comment.
+  // One key per endpoint, shared by every pass: see the module comment.
   const pacingKey = `translation:${config.baseUrl}`
   let consecutiveFailures = 0
   let lastFailure = ''
   const cancelled = async () => (options.shouldCancel ? (await options.shouldCancel()) === true : false)
 
-  for (const mediaType of mediaTypes) {
+  for (const partition of spec.partitions) {
     // Every pair tried this run (the guarantee), and the subset still pending
     // after its attempt (what SQL must skip).
     const attempted = new Set<string>()
@@ -409,16 +453,16 @@ async function runTranslationPass(
         result.cancelled = true
         return result
       }
-      const pairs = await spec.select(mediaType, Math.min(SELECT_BATCH, budget - result.processed), leftPending)
+      const pairs = await spec.select(partition, Math.min(SELECT_BATCH, budget - result.processed), leftPending)
       if (pairs.length === 0) break
       // A pair already tried can come back only if its translation went stale
       // again mid-run (the source changed under the job). It is not translated
       // twice: it joins the SQL exclusion and the batch is read again, which
       // always progresses because the exclusion list only grows.
-      const fresh = pairs.filter((p) => !attempted.has(pairKey(p.mediaId, p.language)))
+      const fresh = pairs.filter((p) => !attempted.has(pairKey(p.id, p.language)))
       if (fresh.length < pairs.length) {
         for (const p of pairs) {
-          const key = pairKey(p.mediaId, p.language)
+          const key = pairKey(p.id, p.language)
           if (attempted.has(key) && !leftPending.includes(key)) leftPending.push(key)
         }
         if (fresh.length === 0) continue
@@ -426,7 +470,7 @@ async function runTranslationPass(
 
       for (const pair of fresh) {
         if (result.processed >= budget) break
-        const key = pairKey(pair.mediaId, pair.language)
+        const key = pairKey(pair.id, pair.language)
         attempted.add(key)
         let calls = 0
         let pairFailed = false
@@ -472,15 +516,7 @@ async function runTranslationPass(
                 ),
               onNote: (message) => say('info', `↪ ${label} · ${item.field} — ${message}`),
             })
-            await storeTranslation({
-              mediaType,
-              mediaId: pair.mediaId,
-              language: pair.language,
-              field: item.field,
-              sourceHash: item.hash,
-              text: translation.text,
-              model: translation.model,
-            })
+            await item.store(translation)
             result.translated++
             consecutiveFailures = 0
             say(
@@ -494,16 +530,9 @@ async function runTranslationPass(
             result.failed++
             pairFailed = true
             const reason = err instanceof Error ? err.message : String(err)
-            await recordTranslationFailure({
-              mediaType,
-              mediaId: pair.mediaId,
-              language: pair.language,
-              field: item.field,
-              sourceHash: item.hash,
-              error: reason,
-            })
+            await item.recordFailure(reason)
             logger.warn(
-              { err, mediaType, mediaId: pair.mediaId, language: pair.language, field: item.field },
+              { err, partition, id: pair.id, language: pair.language, field: item.field },
               `${spec.noun} translation failed; leaving it pending`
             )
             say(

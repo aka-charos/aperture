@@ -9,11 +9,13 @@
  * - GET    /api/settings/synopsis-translation/models        - what the endpoint lists at /models
  * - GET    /api/settings/synopsis-translation/status        - pending and stored per language
  * - DELETE /api/settings/synopsis-translation/translations  - forget stored translations of one kind
- *                                                             (`?kind=synopsis|analysis`, one language or all)
+ *                                                             (`?kind=synopsis|analysis|biography`, one language or all)
  *
- * One card, two jobs: the endpoint, model, languages, timeout and pacing are
- * shared; synopses and film analyses each have their own switch, instructions
- * and job (`translate-title-synopses`, `translate-title-analyses`).
+ * One card, three jobs: the endpoint, model, languages, timeout and pacing are
+ * shared; synopses, film analyses and people's biographies each have their own
+ * switch and job (`translate-title-synopses`, `translate-title-analyses`,
+ * `translate-person-biographies`). Analyses have their own instructions;
+ * biographies take the synopsis ones.
  *
  * Not the admin "Translations" page (`/api/i18n/*`), which edits the UI's own
  * strings. See core translation/.
@@ -64,6 +66,7 @@ interface UpdateBody {
   callSpacingSeconds?: number
   analysisEnabled?: boolean
   analysisInstruction?: string
+  biographyEnabled?: boolean
 }
 
 interface TestBody extends UpdateBody {
@@ -87,7 +90,7 @@ function toPublicConfig(config: TranslationConfig) {
  * is refused before merge() would quietly coerce it.
  */
 function typeError(body: UpdateBody): string | null {
-  for (const key of ['enabled', 'analysisEnabled'] as const) {
+  for (const key of ['enabled', 'analysisEnabled', 'biographyEnabled'] as const) {
     if (body[key] !== undefined && typeof body[key] !== 'boolean') return `${key} must be true or false`
   }
   for (const key of [
@@ -199,6 +202,7 @@ function merge(current: TranslationConfig, body: UpdateBody): TranslationConfig 
     callSpacingSeconds: body.callSpacingSeconds ?? current.callSpacingSeconds,
     analysisEnabled: body.analysisEnabled ?? current.analysisEnabled,
     analysisInstruction: body.analysisInstruction ?? current.analysisInstruction,
+    biographyEnabled: body.biographyEnabled ?? current.biographyEnabled,
   })
 }
 
@@ -227,6 +231,7 @@ async function describe(config: TranslationConfig) {
     config: toPublicConfig(config),
     readiness: checkTranslationReadiness(config, translationLanguages, 'synopsis'),
     analysisReadiness: checkTranslationReadiness(config, translationLanguages, 'analysis'),
+    biographyReadiness: checkTranslationReadiness(config, translationLanguages, 'biography'),
     targets,
     translationLanguages,
     enabledUiLanguages,
@@ -385,8 +390,8 @@ export function registerSynopsisTranslationHandlers(fastify: FastifyInstance) {
       // the table. Anything else is refused rather than guessed at, since a
       // wrong guess deletes the other kind's translations.
       const kind = request.query.kind ?? 'synopsis'
-      if (kind !== 'synopsis' && kind !== 'analysis') {
-        return reply.status(400).send({ error: 'kind must be synopsis or analysis' })
+      if (kind !== 'synopsis' && kind !== 'analysis' && kind !== 'biography') {
+        return reply.status(400).send({ error: 'kind must be synopsis, analysis or biography' })
       }
       try {
         return reply.send({ cleared: await clearTranslations(language, kind) })

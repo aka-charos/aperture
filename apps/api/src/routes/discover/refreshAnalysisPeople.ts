@@ -28,6 +28,7 @@ import {
   normalizePersonNameKey,
   personDataDue,
   resolveLibraryScope,
+  type LibraryScope,
   type PersonCacheState,
 } from '@aperture/core'
 import { loadPersonProfile } from './personPage.js'
@@ -71,6 +72,20 @@ const NEVER_LOOKED_UP: PersonCacheState = {
   detailsCachedAt: null,
 }
 
+/**
+ * The scope the analyses' people are listed in: the household, every library
+ * the operator has switched on, no account's narrowing, no rating ceiling.
+ * Shared with `translate-person-biographies`, which translates for the same
+ * people.
+ */
+export async function householdScope(): Promise<LibraryScope> {
+  return resolveLibraryScope({
+    libraries: await loadConfiguredLibraries(),
+    userLibraryIds: null,
+    maxParentalRating: null,
+  })
+}
+
 async function stateOf(name: string): Promise<PersonCacheState> {
   return (await loadPersonCacheStates([name])).get(normalizePersonNameKey(name)) ?? NEVER_LOOKED_UP
 }
@@ -79,13 +94,7 @@ export async function refreshAnalysisPeople(
   options: RefreshAnalysisPeopleOptions
 ): Promise<RefreshAnalysisPeopleResult> {
   const { log, onLog, shouldCancel } = options
-  // The household: every library the operator has switched on, no account's
-  // narrowing, no rating ceiling.
-  const scope = resolveLibraryScope({
-    libraries: await loadConfiguredLibraries(),
-    userLibraryIds: null,
-    maxParentalRating: null,
-  })
+  const scope = await householdScope()
 
   const listed = await analysisLinkedPeople(scope, { shouldCancel })
   const result: RefreshAnalysisPeopleResult = {

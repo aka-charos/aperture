@@ -5000,7 +5000,7 @@
           },
           "titleAnalysis": {
             "name": "Ανάλυση τίτλων",
-            "description": "Γράφει αναλύσεις για τους επόμενους τίτλους, συνδέει τις ταινίες και τα πρόσωπα που αναφέρουν, αναζητά αυτά τα πρόσωπα στο TMDb και μετά τις μεταφράζει."
+            "description": "Γράφει αναλύσεις για τους επόμενους τίτλους, συνδέει τις ταινίες και τα πρόσωπα που αναφέρουν, αναζητά αυτά τα πρόσωπα στο TMDb, μεταφράζει τα βιογραφικά τους και μετά μεταφράζει τις αναλύσεις."
           }
         },
         "manualOnly": "Εκτελείται μόνο όταν την ξεκινάτε",
@@ -5162,8 +5162,8 @@
           "description": "Removes the STRM / symlink libraries once their output is switched off — run once, on purpose, when phasing them out"
         },
         "globalSynopsisTranslation": {
-          "title": "Synopsis Translation",
-          "description": "Machine-translate plots and full synopses into the enabled interface languages"
+          "title": "Μετάφραση περιλήψεων",
+          "description": "Μηχανική μετάφραση πλοκών, πλήρων περιλήψεων, αναλύσεων ταινιών και βιογραφικών προσώπων στις ενεργές γλώσσες της διεπαφής"
         }
       },
       "jobNames": {
@@ -7032,7 +7032,14 @@
     "testAnalysisWhole_other": "{{count}} paragraphs back, in one request — the paragraphs survived, so the section headings will land on the right prose.",
     "testAnalysisSections_one": "{{count}} paragraph back, but only in smaller requests: the one-request translation did not keep the paragraphs. The job does the same, at the cost of more requests and less context.",
     "testAnalysisSections_other": "{{count}} paragraphs back, but only in smaller requests: the one-request translation did not keep the paragraphs. The job does the same, at the cost of more requests and less context.",
-    "sourceHelp": "Assumed for text in the Latin alphabet. Text written in another alphabet — a Greek plot, say — is detected, never translated into its own language, and translated into {{language}} as well, so a reader in {{language}} can read it too."
+    "sourceHelp": "Assumed for text in the Latin alphabet. Text written in another alphabet — a Greek plot, say — is detected, never translated into its own language, and translated into {{language}} as well, so a reader in {{language}} can read it too.",
+    "biographyHeading": "Βιογραφικά προσώπων",
+    "biographyIntro": "Μεταφράζει το βιογραφικό κάθε προσώπου στο οποίο παραπέμπουν οι αναλύσεις ταινιών και σειρών — αυτό που δείχνουν η κάρτα που εμφανίζεται όταν περνάτε το δείκτη πάνω από ένα όνομα και η σελίδα του προσώπου — στις ίδιες γλώσσες, ως ξεχωριστή εργασία με δικό της πρόγραμμα (Translate Person Biographies). Τρέξτε την μετά το Refresh Analysis People, που φέρνει τα βιογραφικά. Χρησιμοποιεί τις οδηγίες μετάφρασης των περιλήψεων, καθώς και το endpoint, το μοντέλο, τις γλώσσες, το χρονικό όριο και την παύση παραπάνω.",
+    "biographyEnabledLabel": "Μετάφραση βιογραφικών προσώπων",
+    "biographyStatusTitle": "Βιογραφικά προσώπων: {{stored}} αποθηκευμένα",
+    "biographyStatusHelp": "Η εργασία μετρά τι εκκρεμεί όταν τρέχει, από τα πρόσωπα στα οποία παραπέμπουν οι αναλύσεις. Ένα βιογραφικό που αλλάζει παύει αμέσως να εμφανίζεται μεταφρασμένο και μεταφράζεται ξανά στην επόμενη εκτέλεση.",
+    "biographyClearConfirmAll": "Όλες οι αποθηκευμένες μεταφράσεις βιογραφικών θα διαγραφούν και οι κάρτες και οι σελίδες των προσώπων θα δείχνουν το πρωτότυπο βιογραφικό μέχρι να ξανατρέξει η εργασία των βιογραφικών.",
+    "biographyClearConfirmLanguage": "Όλες οι αποθηκευμένες μεταφράσεις βιογραφικών στα {{language}} θα διαγραφούν και οι κάρτες και οι σελίδες των προσώπων θα δείχνουν το πρωτότυπο βιογραφικό μέχρι να ξανατρέξει η εργασία των βιογραφικών."
   },
   "settingsSmtp": {
     "title": "Outgoing email (SMTP)",

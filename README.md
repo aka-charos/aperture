@@ -370,7 +370,7 @@ Upstream had the Watch Stats page — genres, decades, ratings, people, studios 
 ### Synopsis translation — new
 
 - Machine-translates each title's **plot and full synopsis**, and optionally its **stored film analysis**, into the interface languages enabled on the instance, so a viewer reading Aperture in Greek reads the plot in Greek.
-- It is an integration, not an AI role. Any OpenAI-compatible endpoint works; the default is bilibili's free public Index-Translate service. Two jobs do the work (`translate-title-synopses`, `translate-title-analyses`), both manual until you give them a schedule.
+- It is an integration, not an AI role. Any OpenAI-compatible endpoint works; the default is bilibili's free public Index-Translate service. Three jobs do the work (`translate-title-synopses`, `translate-title-analyses`, `translate-person-biographies` for the biographies of the people analyses link), all manual until you give them a schedule.
 - The detail page asks for the language it is displayed in and shows the translation by default, with **Show original** beside it. A translation is used only while the text it was made from is unchanged; rewrite a synopsis and the old translation is hidden at once.
 - Each text's own language is read off its alphabet, so a plot the media server already holds in Greek is translated _into_ English for English readers instead of being sent back as "English into Greek".
 - Requests stream, so the endpoint's ten-second wait for a first byte is no longer a limit on length; a rate-limited answer is retried, a failure queues the pair last, and an analysis must come back with the same paragraph count or it is redone section by section.
@@ -636,7 +636,7 @@ Everything runs as a named job with live progress, a log, cancellation and run h
 
 **Manual by default** (`generate-title-analysis`, the two translation jobs, `refresh-library-gaps` and `refresh-series-gaps` can be given a schedule; the rest are manual only)
 
-`full-reset-movie-recommendations` · `full-reset-series-recommendations` · `rebuild-taste-profiles` · `refresh-recommendation-explanations` · `check-recommendation-explanations` · `refresh-embedding-centering` · `evaluate-recommender` · `generate-title-analysis` · `translate-title-synopses` · `translate-title-analyses` · `remove-legacy-libraries` · `refresh-library-gaps` · `refresh-series-gaps`
+`full-reset-movie-recommendations` · `full-reset-series-recommendations` · `rebuild-taste-profiles` · `refresh-recommendation-explanations` · `check-recommendation-explanations` · `refresh-embedding-centering` · `evaluate-recommender` · `generate-title-analysis` · `translate-title-synopses` · `translate-title-analyses` · `translate-person-biographies` · `remove-legacy-libraries` · `refresh-library-gaps` · `refresh-series-gaps`
 
 > Jobs at the same cadence are staggered by minute offset to avoid contention. `reconcile-discovery-requests` runs ahead of the discovery run so a title declined in Seerr can return the same night, and `sync-home-sections` runs after Top Picks refresh so the home row reads that morning's list. Anything that spends money on model calls polls for cancellation between calls, not just between users. With [legacy library output](#legacy-library-output--now-a-switch) off, `sync-movie-libraries`, `sync-series-libraries` and `refresh-top-picks` still run but write nothing, and their cards say so.
 

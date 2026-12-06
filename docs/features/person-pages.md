@@ -21,6 +21,8 @@ Person pages cover anyone in your library's credits — actors, directors, write
 
 The biography, dates and birthplace come from your media server's record of the person. Emby and Jellyfin often leave that record empty, so any part it lacks is filled in from TMDb (in English).
 
+When your administrator has turned on biography translation, the biography of someone a title analysis mentions is shown in the language you read Aperture in, marked **Machine-translated**, with **Show original** to switch back.
+
 Header chips summarize the person's footprint in your library: **"12 as Actor"**, **"3 as Director"**, **"20 Movies"**, **"4 Series"**.
 
 The page opens at once with the name. The photo, dates and biography fill in as they arrive, then the titles, then the TMDb section below. A placeholder holds each part's place until then.

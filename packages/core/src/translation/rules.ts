@@ -118,6 +118,13 @@ export interface TranslationConfig {
    * blurb does not (critics, publications and the titles of other films).
    */
   analysisInstruction: string
+  /**
+   * People's biographies: their own switch, gating the
+   * `translate-person-biographies` job only, for the people the analyses
+   * link. They take the synopsis `instruction` (a biography names people,
+   * films and places, as a blurb does) and share everything else.
+   */
+  biographyEnabled: boolean
 }
 
 export const DEFAULT_TRANSLATION_CONFIG: TranslationConfig = {
@@ -134,6 +141,7 @@ export const DEFAULT_TRANSLATION_CONFIG: TranslationConfig = {
   callSpacingSeconds: 1,
   analysisEnabled: false,
   analysisInstruction: '',
+  biographyEnabled: false,
 }
 
 export const TRANSLATION_TIMEOUT_MIN_MS = 5_000
@@ -201,6 +209,8 @@ export function sanitizeTranslationConfig(
     // second job nobody asked for is not what an upgrade should do.
     analysisEnabled: input.analysisEnabled === true,
     analysisInstruction: sanitizeInstruction(input.analysisInstruction),
+    // Absent reads as OFF, for the same reason.
+    biographyEnabled: input.biographyEnabled === true,
   }
 }
 
@@ -593,9 +603,10 @@ export const RATE_LIMIT_MAX_RETRIES = 6
  * What is being translated. A synopsis and a film analysis get different
  * instructions — a blurb versus a piece of criticism with critics, publications
  * and other films named in it — and the operator writes a separate instruction
- * list for each.
+ * list for each. A person's biography takes the synopsis instruction under a
+ * prompt of its own.
  */
-export type TranslationKind = 'synopsis' | 'analysis'
+export type TranslationKind = 'synopsis' | 'analysis' | 'biography'
 
 export interface ChatCompletionBody {
   model: string
@@ -647,7 +658,9 @@ export function buildChatCompletionBody(
   const system =
     prompt.kind === 'analysis'
       ? buildAnalysisSystemPrompt(target, source, prompt.instruction)
-      : buildInstructionSystemPrompt(target, source, prompt.instruction)
+      : prompt.kind === 'biography'
+        ? buildBiographySystemPrompt(target, source, prompt.instruction)
+        : buildInstructionSystemPrompt(target, source, prompt.instruction)
   return {
     ...base,
     messages: [
@@ -676,6 +689,27 @@ export function buildAnalysisSystemPrompt(
     `Keep the meaning, register and argument exactly. Keep every name exact — people, critics, publications and the titles of films and other works — and write them the way ${ENGLISH_LANGUAGE_NAMES[target]} publications write them.`,
     `Keep the paragraphs exactly: one translated paragraph for each source paragraph, separated by a blank line, in the same order. Never merge, split, drop or add a paragraph.`,
     `Output only the translation: no notes, no headings, no quotation marks around it, no original text.`,
+  ]
+  if (instruction.trim()) lines.push(instruction.trim())
+  return lines.join('\n')
+}
+
+/**
+ * The system prompt for a person's biography, for any chat model: a short
+ * factual text about a real person, naming the films, places and other people
+ * of their life.
+ */
+export function buildBiographySystemPrompt(
+  target: AppLocaleCode,
+  source: AppLocaleCode,
+  instruction = ''
+): string {
+  const lines = [
+    `You are a professional translator of biographies of film and television people.`,
+    `Translate the user's text from ${ENGLISH_LANGUAGE_NAMES[source]} into ${ENGLISH_LANGUAGE_NAMES[target]}.`,
+    `Keep every fact, date and name exactly; write the titles of works and the names of places the way ${ENGLISH_LANGUAGE_NAMES[target]} publications write them.`,
+    `Keep the paragraphs as they are.`,
+    `Output only the translation: no notes, no quotation marks around it, no explanation, no original text.`,
   ]
   if (instruction.trim()) lines.push(instruction.trim())
   return lines.join('\n')

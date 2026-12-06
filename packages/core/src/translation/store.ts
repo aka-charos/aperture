@@ -274,6 +274,11 @@ export interface TranslationLanguageStatus {
   /** Stored analysis translations, current or not. */
   analysisStoredMovies: number
   analysisStoredSeries: number
+  /**
+   * Stored biography translations (people), current or not. No pending count:
+   * the people come from the analyses' links, which only the job lists.
+   */
+  biographyStored: number
 }
 
 /** Pending pairs per language for one media type, from the job's own predicate. */
@@ -329,7 +334,7 @@ export async function getTranslationStatus(config?: TranslationConfig): Promise<
   const fields = enabledFields(cfg)
   const source = cfg.sourceLanguage
 
-  const [pendingMovies, pendingSeries, analysisMovies, analysisSeries, stored] = await Promise.all([
+  const [pendingMovies, pendingSeries, analysisMovies, analysisSeries, stored, biographies] = await Promise.all([
     countPendingByLanguage('movie', fields, targets, source),
     countPendingByLanguage('series', fields, targets, source),
     countPendingAnalysesByLanguage('movie', targets, source),
@@ -339,7 +344,11 @@ export async function getTranslationStatus(config?: TranslationConfig): Promise<
          FROM title_translations GROUP BY language, media_type, (field = $1)`,
       [ANALYSIS_TRANSLATION_FIELD]
     ),
+    query<{ language: string; count: string }>(
+      `SELECT language, COUNT(*)::text AS count FROM person_translations GROUP BY language`
+    ),
   ])
+  const biographiesBy = new Map(biographies.rows.map((row) => [row.language, Number.parseInt(row.count, 10)]))
 
   type Stored = { movie: number; series: number; analysisMovie: number; analysisSeries: number }
   const storedBy = new Map<string, Stored>()
@@ -351,7 +360,7 @@ export async function getTranslationStatus(config?: TranslationConfig): Promise<
     storedBy.set(row.language, entry)
   }
 
-  const languages = new Set<string>([...targets, ...storedBy.keys()])
+  const languages = new Set<string>([...targets, ...storedBy.keys(), ...biographiesBy.keys()])
   return {
     targets,
     languages: [...languages].filter(isValidAppLocale).map((language) => ({
@@ -364,6 +373,7 @@ export async function getTranslationStatus(config?: TranslationConfig): Promise<
       analysisPendingSeries: analysisSeries.get(language) ?? 0,
       analysisStoredMovies: storedBy.get(language)?.analysisMovie ?? 0,
       analysisStoredSeries: storedBy.get(language)?.analysisSeries ?? 0,
+      biographyStored: biographiesBy.get(language) ?? 0,
     })),
   }
 }
@@ -372,12 +382,21 @@ export async function getTranslationStatus(config?: TranslationConfig): Promise<
  * Forget stored translations of ONE KIND — one language, or all of them.
  * Returns rows removed. Per kind because the two share a table and a card:
  * clearing synopses must never take the analyses with it (each analysis is
- * many paced requests to rebuild), nor the reverse.
+ * many paced requests to rebuild), nor the reverse. Biographies have tables
+ * of their own (`person_translations`, 0236).
  */
 export async function clearTranslations(
   language?: AppLocaleCode,
   kind: TranslationKind = 'synopsis'
 ): Promise<number> {
+  if (kind === 'biography') {
+    const params = language ? [language] : []
+    const where = language ? ' WHERE language = $1' : ''
+    await query(`DELETE FROM person_translation_failures${where}`, params)
+    const result = await query(`DELETE FROM person_translations${where}`, params)
+    logger.info({ language: language ?? 'all', kind, cleared: result.rowCount }, 'Cleared stored translations')
+    return result.rowCount ?? 0
+  }
   const fieldClause = kind === 'analysis' ? 'field = $1' : 'field <> $1'
   const params: unknown[] = [ANALYSIS_TRANSLATION_FIELD]
   const languageClause = language ? ` AND language = $2` : ''

@@ -84,7 +84,9 @@ export function checkTranslationReadiness(
   kind: TranslationKind = 'synopsis'
 ): TranslationReadiness {
   // Each kind has its own switch; the endpoint and languages are shared.
-  if (!(kind === 'analysis' ? config.analysisEnabled : config.enabled)) return { ready: false, reason: null }
+  const switchedOn =
+    kind === 'analysis' ? config.analysisEnabled : kind === 'biography' ? config.biographyEnabled : config.enabled
+  if (!switchedOn) return { ready: false, reason: null }
   if (!chatCompletionsUrl(config.baseUrl)) {
     return { ready: false, reason: 'The endpoint needs a base URL starting with http:// or https://' }
   }

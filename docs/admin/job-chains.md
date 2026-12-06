@@ -41,7 +41,7 @@ The editor warns, without refusing, when a step comes before a job whose output 
 | Recommendations | Sync Movie Watch History → Sync Series Watch History → Refresh Ratings (carries on) → Generate Movie Recommendations (carries on) → Generate Series Recommendations (carries on) → Sync Home Sections |
 | Top Picks and home rows | Refresh Top Picks → Sync Home Sections |
 | Discovery | Reconcile Discovery Requests → Generate Discovery Suggestions |
-| Title analysis | Generate Title Analysis → Link Analysis Mentions (carries on) → Translate Title Analyses |
+| Title analysis | Generate Title Analysis → Link Analysis Mentions (carries on) → Refresh Analysis People (carries on) → Translate Person Biographies (carries on) → Translate Title Analyses |
 
 Edit any of them before saving. Jobs that only run when someone starts them (the full resets, rebuilding taste profiles, removing legacy libraries and the other one-off sweeps) can be in a chain that runs only when you start it, never in a scheduled one.
 
