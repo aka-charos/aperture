@@ -277,10 +277,13 @@ export const ANALYSIS_PROMPT_VERSION = 19
  *
  * A change to style, naming, length or emphasis is NOT one of those. Version 18
  * stops naming critics; a version-17 article that names them is still a
- * perfectly good article, so the floor stays at 17 and nothing is retired.
- * Version 19 changes only how the prose reads, so it stays at 17 again, on the
- * operator's call: 5,740 stored version-18 rows are kept as they are and 19
- * writes new titles only.
+ * perfectly good article, so the floor stayed at 17 and nothing was retired.
+ * Version 19 changes only how the prose reads, so by this test it moves nothing
+ * either, and the 5,740 stored version-18 rows are kept as they are.
+ *
+ * THE FLOOR IS 18 ON THE OPERATOR'S CALL, made with 19 and not because of it:
+ * the 42 rows at version 17 are few enough to write again, and they predate
+ * 18's fixes to the spoiler line and to who said what.
  *
  * THE COST OF NOT MOVING IT: the library holds more than one kind of article at
  * once. That is survivable here and is what `title_analysis.prompt_version`
@@ -297,7 +300,7 @@ export const ANALYSIS_PROMPT_VERSION = 19
  * the current version would mark rows written by the current prompt as stale
  * the moment they were written, and the job would rewrite the library forever.
  */
-export const ANALYSIS_STALE_BELOW = 17
+export const ANALYSIS_STALE_BELOW = 18
 
 /** Reception figures, passed as calibration only. All optional. */
 export interface ReceptionContext {

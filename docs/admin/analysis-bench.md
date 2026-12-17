@@ -59,7 +59,7 @@ Under the model list, **Prompt versions** lists every version this build carries
 
 When a **draft** of the next version exists it is listed as **draft — bench only**. Only the bench can run it: the library keeps writing with the current version until the draft is promoted in a later release. This build has no draft.
 
-A new prompt version does not by itself rewrite the library. Stored analyses are rewritten only when they are older than the oldest version still considered usable (currently v17), so v17 and v18 analyses stay as they are under v19, which writes new titles only.
+A new prompt version does not by itself rewrite the library. Stored analyses are rewritten only when they are older than the oldest version still considered usable (currently v18), so a v18 analysis stays as it is under v19, while v17 and older ones are written again.
 
 - The sources are **retrieved once** and every version's prompt is built from them, so the prompts are identical down to the TASK line and differ only in their questions and rules. A difference between two answers from one model is therefore the prompt
 - The report groups each model's answers together, labels each one with its version (`deepseek-v4.1-flash · v8`, `· v9`), and puts them on adjacent rows of the signals table

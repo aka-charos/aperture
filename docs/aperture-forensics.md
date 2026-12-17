@@ -2973,7 +2973,7 @@ What was wrong with the header: (1) `public` on a route behind `requireAuth` all
 
 ## F-220
 
-**Prompt version 19: six rules on how the prose reads, for new titles only (2026-12-17).**
+**Prompt version 19: six rules on how the prose reads, with the version-18 library kept (2026-12-17).**
 
 **What prompted it.** The operator compared three local writers on an offsite batch and found the best-informed one, Qwen4-35B-A3B, hard to read: sentences of 27 to 38 words on average, six to nine em dashes and six to ten "rather than" / "not X but Y" contrasts an article. Having a second model rewrite the draft kept most of its wording (up to 91% of six-word runs) and did not repair its facts. Asking for plain prose in the prompt itself did better than any rewrite.
 
@@ -2992,7 +2992,7 @@ What was wrong with the header: (1) `public` on a route behind `requireAuth` all
 
 **What it does not fix.** Accuracy and spoilers. Three of the four Qwen answers kept one invented or misattributed fact, and both Paper Tiger answers gave a scene away; hemmingway-1 also kept naming a film stock, a festival and a distributor. Nothing in the six rules is about either.
 
-**Stored rows stay.** `ANALYSIS_STALE_BELOW` is still 17, on the operator's call. On the day there were 5,740 rows at version 18 and 42 at 17, none of which is queued, offered a rewrite or refetched on demand; 14 rows at versions 5 to 16 were already below the floor and still are. An offsite batch keeps the version it was built with, so a batch exported before the upgrade imports as version 18.
+**Version 18 stays, version 17 goes.** `ANALYSIS_STALE_BELOW` moved from 17 to 18, on the operator's call. On the day there were 5,740 rows at version 18, none of which is queued, offered a rewrite or refetched on demand. The 42 at version 17 (all films, no declines) join the 14 at versions 5 to 16 that were already below the floor: they stay on the page until they are written again, and wait in the ordinary order (current picks, then newest added) among about 7,900 titles never analysed. The floor's own test (is the old prose unusable?) would not have moved it for 19; 42 rows are cheap to write again and predate 18's spoiler and attribution fixes. An offsite batch keeps the version it was built with, so a batch exported before the upgrade imports as version 18.
 
 **Procedure.** Version 18 archived from the built edition, the six rules read from the file the test run used, nothing retyped. All 48 earlier prompts are byte-identical before and after, and version 19's film prompt is byte-identical from its TASK line to the one tested.
 

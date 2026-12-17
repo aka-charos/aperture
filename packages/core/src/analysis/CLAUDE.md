@@ -73,7 +73,7 @@ Order: general + curated search → `dropLowValueSources` → `cleanSources` (so
 - Promotion checklist: dump all prompts (versions × media types × retrieval modes) before; archive N from the built edition; move texts span-for-span into constants; bump the version; `DRAFT_EDITION = null`; dump after — unchanged versions byte-identical. Repoint tests: version-N test → `editionFor(N)`; draft test → read by number (an `if (DRAFT_PROMPT_VERSION == null) return` guard goes vacuously green); comparison baselines → `editionFor(previous)`, never `ANALYSIS_PROMPT_VERSION`.
 - Promotion freezes the text: fix any movie/series asymmetry first (tradition, making and reception have separate texts per media type since v16) and pin both media types in tests.
 - Editing the live version in place is allowed, but `prompt_version` then can't separate rows.
-- v19 = v18 plus six prose rules, one block at the END of `RULES` (`REREAD_RULE` says "these five": insert nothing between them). The floor stays at 17: v17 and v18 rows are kept, v19 writes new titles only (operator's call, pinned in `pending.test.ts`).
+- v19 = v18 plus six prose rules, one block at the END of `RULES` (`REREAD_RULE` says "these five": insert nothing between them). The floor is 18: v18 rows are kept, v17 and older are rewritten, v19 writes those and new titles (operator's call, pinned in `pending.test.ts`).
 - The other 14 locales keep older `section.*` translations (`i18n:sync` never overwrites); new section keys show English until translated.
 
 ## Variants (`promptVariants.ts`)

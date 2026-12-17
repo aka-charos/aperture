@@ -131,9 +131,8 @@ test('the JS staleness check agrees with the SQL predicate above it', () => {
  * cost, with every row looking correct in isolation.
  *
  * At or below it, a bump is free unless somebody decides otherwise, which is
- * the whole point. The floor is 17 against a current 19, because 18 changed
- * naming and length and 19 how the prose reads, and both leave every stored
- * article perfectly readable.
+ * the whole point. The floor is 18 against a current 19, because 19 changes how
+ * the prose reads and leaves every version-18 article perfectly readable.
  */
 test('the staleness floor never rises above the prompt that writes', () => {
   assert.ok(
@@ -148,25 +147,24 @@ test('the staleness floor never rises above the prompt that writes', () => {
 })
 
 /**
- * VERSIONS 18 AND 19 WENT LIVE AND THE STORED LIBRARY STAYED, by decision.
+ * VERSION 19 WENT LIVE AND THE STORED VERSION-18 LIBRARY STAYED, by decision.
  *
  * Pinned on the literal numbers, not relative to the constants, because the
- * relative tests above pass for ANY pair - including a floor moved to 18, which
- * is what retires 42 stored articles, re-queues the whole library ahead of
+ * relative tests above pass for ANY pair - including a floor moved to 19, which
+ * is what retires 5,740 stored articles, puts them back in the queue with the
  * titles never analysed, and clears every stored DECLINE. That is a decision
  * somebody has to take deliberately, and taking it should break this test and
  * make them say why.
  *
- * Version 18 stops naming critics and loosens length. A version-17 article that
- * names Janet Maslin is still a perfectly good article, and so is a version-18
- * one with em dashes in it.
+ * A version-18 article with em dashes in it is still a perfectly good article.
+ * The floor did move from 17 to 18 with this version, also by decision: 42 rows
+ * were left at version 17, few enough to write again.
  */
-test('promoting 18 and 19 did not retire the stored library', () => {
+test('promoting 19 did not retire the version-18 library', () => {
   assert.equal(ANALYSIS_PROMPT_VERSION, 19, 'version 19 is what writes now')
-  assert.equal(ANALYSIS_STALE_BELOW, 17, 'and 17 is still worth keeping')
-  assert.equal(isAnalysisStale(17), false, 'so the batch job leaves a v17 row alone')
-  assert.equal(isAnalysisStale(18), false, 'and a v18 one')
-  assert.equal(isAnalysisStale(16), true, 'while 16 and below stay stale')
+  assert.equal(ANALYSIS_STALE_BELOW, 18, 'and 18 is still worth keeping')
+  assert.equal(isAnalysisStale(18), false, 'so the batch job leaves a v18 row alone')
+  assert.equal(isAnalysisStale(17), true, 'while 17 and below are written again')
 })
 
 test('a title held by an open offsite batch is not pending, in the count and the selection alike', () => {
