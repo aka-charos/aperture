@@ -75,6 +75,8 @@ interface CrwPublicConfig {
   hasApiKey: boolean
   maxResults: number
   curatedMaxResults: number
+  /** Absent on an older API; read as the server's default. */
+  interviewMaxResults?: number
   curatedSites: string[]
   maxContentChars: number
   timeoutMs: number
@@ -119,6 +121,7 @@ export function CrwConfigSection() {
   const [showApiKey, setShowApiKey] = useState(false)
   const [maxResults, setMaxResults] = useState('6')
   const [curatedMaxResults, setCuratedMaxResults] = useState('4')
+  const [interviewMaxResults, setInterviewMaxResults] = useState('4')
   const [curatedSites, setCuratedSites] = useState<string[]>([])
   const [siteDraft, setSiteDraft] = useState('')
   const [siteError, setSiteError] = useState<string | null>(null)
@@ -143,6 +146,7 @@ export function CrwConfigSection() {
     setApiKey('')
     setMaxResults(String(c.maxResults ?? 6))
     setCuratedMaxResults(String(c.curatedMaxResults ?? 4))
+    setInterviewMaxResults(String(c.interviewMaxResults ?? 4))
     setCuratedSites(c.curatedSites ?? [])
     setSourceBudgetChars(String(c.sourceBudgetChars ?? 16000))
     setAnalysisMaxOutputTokens(String(c.analysisMaxOutputTokens ?? 8000))
@@ -229,6 +233,8 @@ export function CrwConfigSection() {
     // Floor of 0: unlike maxResults, 0 is meaningful here and switches the
     // second search off.
     curatedMaxResults: clampInt(curatedMaxResults, 0, 20, 4),
+    // 0 switches the interview search off too; 8 is the server's ceiling.
+    interviewMaxResults: clampInt(interviewMaxResults, 0, 8, 4),
     curatedSites,
     sourceBudgetChars: clampInt(sourceBudgetChars, 2000, 200000, 16000),
     // 0 is meaningful - "no ceiling" - so it skips the range rather than being
@@ -586,6 +592,17 @@ export function CrwConfigSection() {
                 markChanged()
               }}
               helperText={t('settingsCrw.curatedMaxResultsHelp')}
+              sx={{ flex: '1 1 160px' }}
+            />
+            <TextField
+              label={t('settingsCrw.interviewMaxResultsLabel')}
+              type="number"
+              value={interviewMaxResults}
+              onChange={(e) => {
+                setInterviewMaxResults(e.target.value)
+                markChanged()
+              }}
+              helperText={t('settingsCrw.interviewMaxResultsHelp')}
               sx={{ flex: '1 1 160px' }}
             />
             <TextField

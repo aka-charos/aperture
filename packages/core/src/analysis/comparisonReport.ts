@@ -102,6 +102,8 @@ export interface ComparisonSource {
    * none cannot claim the search found nothing - see `criticismLine`.
    */
   curated?: boolean
+  /** True when the interview search supplied it. Absent on older runs, as above. */
+  interview?: boolean
   /**
    * What the scraper returned for this page, against `chars` - what the model
    * read. The gap is site furniture plus whatever the budget cut, and until
@@ -685,7 +687,8 @@ export function judgedSourcesLines(judged: JudgedSourceReport | null | undefined
  *
  * NO URLS HERE, deliberately: the value of this block is one scannable column
  * of probabilities, and `keepOnePerDomain` means a host appears at most once in
- * a retrieval - so the domain is a key into the source list below, where every
+ * a retrieval - twice since the interview search, once among its pages and once
+ * among the rest - so the domain is a key into the source list below, where every
  * survivor's URL is printed, and into the dropped list above, where every
  * casualty's is.
  */
@@ -840,7 +843,8 @@ export function renderComparisonReport(report: ComparisonReport): string {
     // The marker is what makes the curated search legible at all: without it
     // the only way to tell a film journal from a content farm in this list is
     // to recognise the domain by eye.
-    const mark = source.curated === true ? ' [criticism]' : ''
+    const mark =
+      source.curated === true ? ' [criticism]' : source.interview === true ? ' [interview]' : ''
     out.push(`  - ${source.domain} — ${source.title} (${sourceSize(source)})${mark}`)
     // The page itself, so a figure in this list can be checked against what is
     // on it. Its own line: these run long, and the line above is a column of

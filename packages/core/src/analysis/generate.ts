@@ -71,11 +71,8 @@ import { dropLowValueSources } from './sourceQuality.js'
 import { filterSourcesByJudgment } from './judgeSources.js'
 import type { SourceJudgmentOutcome } from './sourceJudgment.js'
 import { findStructureProblem } from './structure.js'
-import {
-  dropDuplicateContent,
-  dropDuplicateTitles,
-  keepOnePerDomain,
-} from './duplicateSources.js'
+import { dropDuplicateContent, dropDuplicateTitles } from './duplicateSources.js'
+import { buildInterviewQuery, keepOnePerDomainPerSearch } from './interviewSearch.js'
 import { checkModeReadiness, type RetrievalMode } from './mode.js'
 import { getAnalysisPromptVariant } from './promptSetting.js'
 import {
@@ -95,6 +92,7 @@ import {
 import {
   describeResponseProblem,
   describeResponseShape,
+  findDocumentNumberProblem,
   findResponseProblem,
   stripReasoningBlocks,
   type ResponseProblem,
@@ -270,6 +268,12 @@ async function runCriticismQueries(input: {
   engine: CrwSearchEngine
   queries: string[]
   allowance: number[]
+  /**
+   * What the log calls one of these queries. The interview search runs through
+   * this same function (one query, its own allowance), and a line saying
+   * "Criticism query" for it would send an operator to the wrong setting.
+   */
+  label?: string
   searchParams: {
     baseUrl: string
     apiKey: string
@@ -302,7 +306,7 @@ async function runCriticismQueries(input: {
           got: attempt.results.length,
           warnings: attempt.warnings,
         },
-        'Criticism query'
+        input.label ?? 'Criticism query'
       )
       return attempt.results
     })
@@ -317,7 +321,7 @@ async function runCriticismQueries(input: {
       failed += 1
       logger.warn(
         { title: input.title, engine: input.engine, err: outcome.reason },
-        'Criticism query failed'
+        `${input.label ?? 'Criticism query'} failed`
       )
     }
   }
@@ -361,12 +365,20 @@ export async function retrieveSources(
   }
 
   const queryText = buildAnalysisQuery(subject)
+  // The interview search's query, or null when `interviewMaxResults` is 0 and
+  // the search is not made. Built here so the announcement below can name it.
+  const interviewQuery = config.interviewMaxResults > 0 ? buildInterviewQuery(subject) : null
   // Retrieval is the long half of a title and used to be entirely silent: a run
   // spent minutes here while the app log said nothing at all and CRW's own log
   // showed it fetching pages the whole time. Announcing the query BEFORE the
   // call is what lets the two logs be read against each other.
   logger.info(
-    { title: subject.title, query: queryText, engines: config.searchEngines },
+    {
+      title: subject.title,
+      query: queryText,
+      ...(interviewQuery ? { interviewQuery } : {}),
+      engines: config.searchEngines,
+    },
     'Retrieving sources'
   )
   const startedAt = Date.now()
@@ -424,6 +436,20 @@ export async function retrieveSources(
       allowance: criticismAllowance,
       searchParams,
     })
+  // THE INTERVIEW SEARCH RIDES THE SAME WAY, for the same reasons: speculative
+  // about the engine, started beside the general search, never rejecting, and
+  // asked again only when its engine turned out to be walled. One query, its
+  // own allowance. See ./interviewSearch.ts.
+  const runInterviews = (engine: CrwSearchEngine) =>
+    runCriticismQueries({
+      title: subject.title,
+      engine,
+      queries: interviewQuery ? [interviewQuery] : [],
+      allowance: [config.interviewMaxResults],
+      searchParams,
+      label: 'Interview query',
+    })
+  let speculativeInterviews: Promise<CriticismOutcome> | null = null
   const speculativeEngine = engines[0]
   // Started inside the loop below, right AFTER the first general request is
   // sent, never before it: CRW runs searches one at a time on its browser tab,
@@ -451,6 +477,11 @@ export async function retrieveSources(
     })
     if (!speculativeCriticism && engine === speculativeEngine && criticismQueries.length > 0) {
       speculativeCriticism = runCriticism(engine)
+    }
+    // After the criticism queries, so CRW's one browser tab takes them in the
+    // order they matter: the general search, criticism, then this.
+    if (!speculativeInterviews && engine === speculativeEngine && interviewQuery) {
+      speculativeInterviews = runInterviews(engine)
     }
     const attempt = await pending
     recordEngineOutcome(engine, attempt.results.length > 0)
@@ -560,6 +591,62 @@ export async function retrieveSources(
     )
   }
 
+  // THE INTERVIEWS, appended after everything the other two searches found.
+  // Last, so a page both searches returned stays the criticism or general
+  // result it already was, and so `keepOnePerDomain`'s "first is best" still
+  // reads relevance order within each search. Never fails the title, for the
+  // criticism search's reason, and not recorded against engine health either.
+  let interviews = speculativeInterviews ? await speculativeInterviews : null
+  let interviewEngine: CrwSearchEngine | null = interviews ? speculativeEngine ?? null : null
+  if (
+    interviews &&
+    criticismNeedsRerun({
+      askedEngine: speculativeEngine,
+      answeringEngine: engineUsed,
+      found: interviews.found.length,
+    })
+  ) {
+    logger.info(
+      { title: subject.title, asked: speculativeEngine, answered: engineUsed },
+      'Asking the interview query again of the engine that answered'
+    )
+    interviews = await runInterviews(engineUsed)
+    interviewEngine = engineUsed
+  }
+  // The interview results that survived the merge, BY IDENTITY: the merge keeps
+  // the earlier search's object when two searches return one page, so these
+  // are exactly the pages only the interview search brought.
+  const interviewFound = interviews?.found ?? []
+  let fromInterviewSearch = new Set<CrwSearchResultItem>()
+  if (interviewFound.length > 0) {
+    const merged = mergeSearchResults(results, interviewFound)
+    const found = new Set(interviewFound)
+    fromInterviewSearch = new Set(merged.filter((r) => found.has(r)))
+    logger.info(
+      {
+        title: subject.title,
+        engine: interviewEngine,
+        interviews: [...fromInterviewSearch].map((r) => r.domain),
+        alreadyFound: interviewFound.length - fromInterviewSearch.size,
+        merged: merged.length,
+      },
+      'Merged interview search into retrieval'
+    )
+    results = merged
+  } else {
+    logger.info(
+      {
+        title: subject.title,
+        engine: interviewEngine,
+        wanted: config.interviewMaxResults,
+        failedQueries: interviews?.failed ?? 0,
+      },
+      interviewQuery
+        ? 'Interview search returned nothing for this title'
+        : 'Interview search is switched off (interviewMaxResults is 0)'
+    )
+  }
+
   const fetched: AnalysisSource[] = results.map((r) => ({
     title: r.title,
     domain: r.domain,
@@ -569,6 +656,8 @@ export async function retrieveSources(
     // claim the criticism search ran and rejected them, which is not what an
     // absent flag means (see AnalysisSource.curated).
     ...(criticismUrls.has(r.url) ? { curated: true } : {}),
+    // Same rule: only ever true. See AnalysisSource.interview.
+    ...(fromInterviewSearch.has(r) ? { interview: true } : {}),
     // What the scrape gave us, kept beside what survives so the log can say
     // how much of each slot was site furniture. See ./sourceCleanup.ts.
     fetchedChars: r.markdown.length,
@@ -627,7 +716,9 @@ export async function retrieveSources(
   // Two pages from one host is one host. Dropped after the low-value test, so
   // the slot that survives is the best-ranked page that host offered rather
   // than whichever of its pages the search happened to rank first.
-  const { kept: oneEach, dropped: sameDomain } = keepOnePerDomain(worthwhile)
+  // Counted per search: an interview may sit beside a review from the same
+  // host, since they are different documents. See ./interviewSearch.ts.
+  const { kept: oneEach, dropped: sameDomain } = keepOnePerDomainPerSearch(worthwhile)
   if (sameDomain.length > 0) {
     logger.warn(
       { title: subject.title, dropped: sameDomain.map((source) => source.domain) },
@@ -660,7 +751,12 @@ export async function retrieveSources(
       'Stripped site furniture and plot sections from retrieval'
     )
   }
-  const byDomain = new Map(cleaned.map((entry) => [entry.domain, entry.stripped]))
+  // BY PAGE, NOT BY HOST: a host can reach the prompt twice now (a review and
+  // an interview), and a map keyed by domain gave both the second one's count.
+  // `cleanSources` maps in order, so `trimmed[i]` is `distinct[i]` cleaned.
+  const strippedByPage = new Map<AnalysisSource, number>(
+    trimmed.map((source, i) => [source, distinct[i].text.length - source.text.length])
+  )
 
   // A page whose text is already inside another page's, whatever it is called.
   // Runs on the CLEANED text, so two sites' furniture cannot hide that they are
@@ -686,7 +782,7 @@ export async function retrieveSources(
 
   const sources = budgetSources(
     judged.sources.map((source) => {
-      const stripped = byDomain.get(source.domain)
+      const stripped = strippedByPage.get(source)
       return stripped ? { ...source, strippedChars: stripped } : source
     }),
     { budget: config.sourceBudgetChars }
@@ -733,6 +829,7 @@ export async function retrieveSources(
       // Survives the budget, which is the number that matters: a criticism
       // page found and then dropped for space is not a criticism page read.
       fromCriticism: sources.filter((s) => s.curated === true).length,
+      fromInterviews: sources.filter((s) => s.interview === true).length,
       ms: Date.now() - startedAt,
     },
     'Retrieved sources for analysis'
@@ -839,7 +936,10 @@ export function readAnalysis(
           mediaType: structure.mediaType,
           ...(structure.promptVersion != null && { promptVersion: structure.promptVersion }),
         }),
-      }),
+      }) ??
+      // Last: an article that cites "Doc [2]" is otherwise a whole answer, so
+      // the format faults above name the more basic failure when both apply.
+      findDocumentNumberProblem(parsed.text),
   }
 }
 

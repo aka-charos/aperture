@@ -2997,3 +2997,42 @@ What was wrong with the header: (1) `public` on a route behind `requireAuth` all
 **Procedure.** Version 18 archived from the built edition, the six rules read from the file the test run used, nothing retyped. All 48 earlier prompts are byte-identical before and after, and version 19's film prompt is byte-identical from its TASK line to the one tested.
 
 **Not verified.** No series was run. Four answers on two films is thin: the em dash and contrast counts do not overlap between the versions, the shorter length could be noise. The scores behind "hard to read" were one reader's, with the model known.
+
+## F-221
+
+**An interview search for the making question, "Doc [n]" answers retried, and the source judge checked (2026-12-18).**
+
+**What prompted it.** The first titles Qwen4 wrote with version 19. On Backrooms the operator found the *Making* section said nothing of what its maker set out to do, only production facts, and *Form and Style* opened on who built how many square feet of set. Fanny and Alexander, written the same evening, had a good *Making* section. The Drama went live with "Doc [2] describes...", "Doc [7] compares..." and "Doc [10] notes...", the prompt's own document numbers.
+
+**The cause was the sources, not the prompt.** Backrooms' 12 sources were all reviews: both searches end in "review" or ask critics' publications, on purpose (see the `RETRIEVAL_TERM` measurement in `prompt.ts`). Fanny and Alexander's 8 included Criterion and Wikipedia, which quote Bergman and his working journal. The making question asks first for what a maker *said*, and only an older, documented film had any of that.
+
+**What an interview query finds, measured through the live CRW.** The general query with "interview" for "review":
+
+| Film | Interviews in the first 8 results |
+| --- | --- |
+| Backrooms (2026) | 7 with the director (The Atlantic, Variety, IndieWire, The Playlist, the Guardian twice, W), plus one YouTube page |
+| The Drama (2026) | 2 (an IndieWire editing making-of, two of the actors), the rest reviews and news |
+| Fanny and Alexander (1983) | Wikipedia, JSTOR and video; little to gain |
+
+Run inside retrieval, Backrooms' four interview results were The Atlantic, The Playlist and two YouTube pages, so half the search could never reach the prompt. With `-site:youtube.com` the same query returned eight written interviews in eight results for Backrooms and four for The Drama. The exclusion is YouTube alone, the one host measured taking slots.
+
+**What shipped.** `interviewSearch.ts` (pure, pinned): one query, `CrwConfig.interviewMaxResults` (default 4, 0 to 8, 0 = off), on the curated search's contract: additive, speculative engine, re-asked only when that engine was walled, never failing the title, not counted against engine health. Its pages are appended after the other two searches and marked `interview`. One page per host is now counted within each search (`keepOnePerDomainPerSearch`), because the plain rule would have cut the IndieWire and Guardian interviews for arriving after those papers' reviews; a host can reach the prompt twice, and the per-page stripped-character map is keyed by page for that reason. The settings card, the API and the admin page carry the new number; the bench marks `[interview]`.
+
+**The source judge's ceiling moved with it.** Its worst case is now 48 documents. `MIN_SOURCE_SAMPLE_CHARS` came down from 350 to 290 rather than the budget going up: the floor binds only past 40 documents, so every real request is byte-identical, while a bigger budget would have grown requests of 12 to 14 documents toward an 8k context.
+
+**"Doc [n]" is an unusable answer.** `findDocumentNumberProblem` runs last in `readAnalysis`: bracketed numbers, or "doc", "document" or "source" followed by a number. It matches The Drama and one version-6 row and nothing else in the stored library. The answer is retried like any other unusable one and never repaired into a publication name, which would trust the model's number and guess a name for the domain.
+
+**The source judge, checked on the live run.** 144 pages across 16 titles. 133 scored 0.80 or more. Five were dropped, all rightly: two best-of-2021 lists and reviews of two other films retrieved for Toma, and an FT paywall page for Palestine 36 that the free filters had passed. Six were kept between 0.27 and 0.69: Letterboxd, Rotten Tomatoes, FilmAffinity, IMDb, a Reddit r/TrueFilm review and a Film Comment index page. So the judge is lenient, as the literature predicts, and the 0.25 bar is doing what [F-147](#f-147) chose it for: it removes pages that cannot help and keeps the borderline. On the interview pages it kept every written interview at 0.88 to 1.00 and dropped video pages at 0.00 and 0.01. One borderline drop, an NYT podcast page with a transcript of two actors on marriage at 0.07, came from the fallback model (respan/span-02) after the main one missed its five-second timeout.
+
+**What it wrote, one run per film, Qwen4 at version 19, inside the live container with this build.** Both answers passed every check, the new one included.
+
+| | before | with the interview search |
+| --- | --- | --- |
+| Backrooms sources | 12 reviews | 10 reviews and 2 interview pages (Interview Magazine with an actor, the Guardian feature quoting Parsons) |
+| Backrooms *Making* | one line of what Parsons hoped, then production facts | Parsons on the backrooms as "a non-space propagated by an industrial monoculture", the shorts made alone on a laptop at school, actors lost on the set: each checked against the Guardian page and correctly attributed |
+| Backrooms *Form and Style* | opened on who built 30,000 square feet | opens on what the set looks like on screen |
+| The Drama *Making* | the twist was in the trailers | the editor's own account of his aims, from the IndieWire making-of, plus the trailers |
+
+The Drama's answer still credited the editor with a comparison to Haneke that is IndieWire's phrasing, and ran to 900 words with two dashes and four contrasts: the attribution rule and the length cap are no better obeyed than before, and this change does not touch them.
+
+**Not verified.** No series was run. The retrieval was tried on two films, the queries on three, and each film was written once. Search rankings move between runs: the YouTube share went from one in eight to two in four on the same query an hour apart.

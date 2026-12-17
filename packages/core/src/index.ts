@@ -237,6 +237,7 @@ export {
   sanitizeSearchEngines,
   CRW_PAGE_TIMEOUT_MIN_MS,
   CRW_PAGE_TIMEOUT_MAX_MS,
+  MAX_INTERVIEW_RESULTS,
   minimumRequestTimeoutMs,
   effectivePageTimeoutMs,
   type CrwConfig,

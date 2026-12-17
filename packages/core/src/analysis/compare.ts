@@ -439,6 +439,7 @@ async function prepareComparison(
               url: source.url ?? null,
               chars: source.text.length,
               ...(source.curated === true ? { curated: true } : {}),
+              ...(source.interview === true ? { interview: true } : {}),
               // Absent on a replay, which reads its documents back out of a
               // stored prompt and so never saw what the scraper first handed
               // over. See ComparisonSource.fetchedChars.
@@ -721,6 +722,7 @@ interface RunRow {
         url: string | null
         chars: number
         curated?: boolean
+        interview?: boolean
         fetchedChars?: number
         strippedChars?: number
       }[]
@@ -826,6 +828,7 @@ export async function getComparisonRun(runId: string): Promise<ComparisonRunView
       // Only ever true: absent must stay absent, or a run stored before the
       // curated search would claim that search rejected every document.
       ...(s.curated === true ? { curated: true } : {}),
+      ...(s.interview === true ? { interview: true } : {}),
       ...(s.fetchedChars != null ? { fetchedChars: s.fetchedChars } : {}),
       ...(s.strippedChars ? { strippedChars: s.strippedChars } : {}),
     })),

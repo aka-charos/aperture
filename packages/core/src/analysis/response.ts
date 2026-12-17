@@ -52,6 +52,8 @@ export type ResponseProblem =
   | { kind: 'no_sections' }
   | { kind: 'thin_sections'; mapped: number; paragraphs: number }
   | { kind: 'one_section'; questions: number }
+  // Decided here, after the structure, by `findDocumentNumberProblem`.
+  | { kind: 'document_numbers'; found: string[] }
 
 /**
  * Remove reasoning the model wrapped in explicit tags.
@@ -177,6 +179,42 @@ export function findResponseProblem(input: ResponseCheckInput): ResponseProblem 
   return null
 }
 
+/**
+ * The prompt's own document numbers, written into the article.
+ *
+ * The prompt introduces each retrieved page as `[n] title - domain`, and those
+ * numbers exist for the model alone. Measured on the first Qwen4 titles under
+ * version 19, 2026-12-18: The Drama went live reading "Doc [2] describes lines
+ * chopped off before they can finish", "Doc [7] compares..." and "Doc [10]
+ * notes...", three sentences pointing a reader at documents nobody can see.
+ * None of the 5,740 version-18 rows Hemmingway wrote does it, and across the
+ * whole stored library these patterns match that one row and one version-6
+ * row and nothing else, so neither alternation fires on real prose.
+ *
+ * A PROBLEM AND NOT A REPAIR, for this module's standing reason: rewriting
+ * "Doc [2]" into a publication's name would mean trusting that the model's
+ * number is the right page and guessing a name for the domain, which is the
+ * salvage this repo has stopped doing. A retry costs one more write and the
+ * next answer is ordinarily clean; three in a row leave the title pending, like
+ * every other unusable answer.
+ *
+ * Bracketed numbers anywhere, or "doc", "document" or "source" followed by a
+ * number, with or without a full stop or a "#". Up to two digits: the prompt
+ * never carries a hundred documents, and a year is four.
+ */
+const DOCUMENT_NUMBER = /\[\d{1,2}\]|\b(?:docs?|documents?|sources?)\.?\s*#?\d{1,2}\b/gi
+
+/** Every distinct document reference in `text`, as written. */
+export function findDocumentNumbers(text: string): string[] {
+  return [...new Set(text.match(DOCUMENT_NUMBER) ?? [])]
+}
+
+/** The problem for an article that cites the prompt's document numbers, or null. */
+export function findDocumentNumberProblem(text: string): ResponseProblem | null {
+  const found = findDocumentNumbers(text)
+  return found.length > 0 ? { kind: 'document_numbers', found } : null
+}
+
 /** An operator-facing sentence naming the model, because the model is the fix. */
 export function describeResponseProblem(
   problem: ResponseProblem,
@@ -208,6 +246,15 @@ export function describeResponseProblem(
         `The analysis for "${context.title}" labelled only ${problem.mapped} of its` +
         ` ${problem.paragraphs} paragraphs, so most of the article would have had no heading.` +
         `${suffix}`
+      )
+    case 'document_numbers':
+      // No suffix: the model followed the format and wrote a usable article,
+      // except that it cited its sources by the prompt's numbers. Retried
+      // rather than stored, and it says so plainly.
+      return (
+        `The analysis for "${context.title}" cites its sources by the numbers the prompt gave` +
+        ` them (${problem.found.slice(0, 3).join(', ')}), which mean nothing to a reader, so it` +
+        ` was not stored. Model: ${context.modelId}.`
       )
     case 'one_section':
       return (

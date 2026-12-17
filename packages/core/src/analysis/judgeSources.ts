@@ -203,8 +203,8 @@ export async function filterSourcesByJudgment(
  * IT IS SENT AT THE SIZE THE SETTINGS ALLOW, not at the size of two documents.
  * That is the whole point: a two-document probe answers "does it
  * discriminate" and says nothing about whether a real request fits the model's
- * context, which is the failure that actually bites (`maxResults` plus
- * `curatedMaxResults` reaches 40). So the two real documents go first, filler
+ * context, which is the failure that actually bites (`maxResults`,
+ * `curatedMaxResults` and `interviewMaxResults` reach 48). So the two real documents go first, filler
  * pads the request out to the configured ceiling, and the result reports the
  * size and the verdicts separately — one call answering both questions.
  *
@@ -244,7 +244,7 @@ export async function testSourceFilter(
   let ceiling = 2
   try {
     const crw = await getCrwConfig()
-    ceiling = Math.max(2, crw.maxResults + crw.curatedMaxResults)
+    ceiling = Math.max(2, crw.maxResults + crw.curatedMaxResults + crw.interviewMaxResults)
   } catch {
     // An unreadable CRW config must not fail the probe; it only costs the
     // size half of the answer, and the default pair is what most instances run.

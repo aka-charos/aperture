@@ -392,6 +392,15 @@ export interface AnalysisSource {
    */
   curated?: boolean
   /**
+   * True when the interview search (./interviewSearch.ts) found this document
+   * and neither earlier search had.
+   *
+   * Read in exactly one place besides the log and the bench report:
+   * `keepOnePerDomainPerSearch`, which lets an interview sit beside a review
+   * from the same host. The prompt never sees it, for `curated`'s reason.
+   */
+  interview?: boolean
+  /**
    * Characters the scraper returned for this page, before anything was cut.
    *
    * Carried only so the retrieval log and the bench report can say how much of
@@ -1549,10 +1558,19 @@ function afterBeginMarker(body: string): { text: string; hadBeginMarker: boolean
  */
 export const RETRIEVAL_TERM = 'review'
 
-export function buildAnalysisQuery(subject: AnalysisSubject): string {
+/**
+ * Title, original title when it differs, year, "film" or "TV series", then one
+ * search word. Shared by the general query and ./interviewSearch.ts, so the two
+ * cannot disagree about the name or the noun they search under.
+ */
+export function buildSearchQuery(subject: AnalysisSubject, term: string): string {
   const kind = subject.mediaType === 'series' ? 'TV series' : 'film'
   const original = distinctOriginalTitle(subject)
   const alsoKnownAs = original ? ` ${original}` : ''
   const year = subject.year ? ` ${subject.year}` : ''
-  return `${subject.title}${alsoKnownAs}${year} ${kind} ${RETRIEVAL_TERM}`
+  return `${subject.title}${alsoKnownAs}${year} ${kind} ${term}`
+}
+
+export function buildAnalysisQuery(subject: AnalysisSubject): string {
+  return buildSearchQuery(subject, RETRIEVAL_TERM)
 }

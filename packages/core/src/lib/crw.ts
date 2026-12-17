@@ -91,6 +91,20 @@ export interface CrwConfig {
    */
   curatedMaxResults: number
   /**
+   * How many EXTRA documents the interview search may add (0–8).
+   *
+   * A third search, the general query with "interview" in place of "review"
+   * and YouTube left out, so the making question has a maker's own words to
+   * work from. Additive on
+   * `curatedMaxResults`' contract, appended after both other searches, and 0
+   * turns it off. See analysis/interviewSearch.ts for the measurement.
+   *
+   * A smaller ceiling than the other two because it is a narrower question:
+   * past the first few results an interview query returns reviews and news the
+   * other searches already cover.
+   */
+  interviewMaxResults: number
+  /**
    * The publications the curated search asks, as bare `site:` values.
    *
    * Editable because which publications count as criticism is a judgement
@@ -238,6 +252,10 @@ export const DEFAULT_CRW_CONFIG: CrwConfig = {
   // Four: enough that a well-covered film arrives with several real essays,
   // small enough that the extra scraping is four pages and not another six.
   curatedMaxResults: 4,
+  // Four: on the measured titles the first four results of an interview query
+  // held the interviews that existed, and a fifth onwards was reviews and news.
+  // ON by default, so an install that never saved the field gets it too.
+  interviewMaxResults: 4,
   curatedSites: [...DEFAULT_CURATED_SITES],
   maxContentChars: 12000,
   timeoutMs: 180000,
@@ -267,22 +285,26 @@ const clampInt = (n: number, min: number, max: number, fallback: number): number
 }
 
 /**
- * Ceilings on the two result counts, exported because the DOCUMENT COUNT IS A
- * SETTING and something downstream has to be able to size for its worst case.
+ * Ceilings on the three result counts, exported because the DOCUMENT COUNT IS
+ * A SETTING and something downstream has to be able to size for its worst case.
  *
  * `analysis/sourceJudgment.ts` sends one question per retrieved document to a
- * model with a fixed context, so `MAX_RESULTS + MAX_CURATED_RESULTS` is the
- * number its excerpt budget must survive. A flat per-document sample was sized
- * against an eleven-document run and overflowed silently at this ceiling;
- * `sourceJudgment.test.ts` now pins the two together, so raising either of
- * these fails there rather than in production.
+ * model with a fixed context, so `MAX_RESULTS + MAX_CURATED_RESULTS +
+ * MAX_INTERVIEW_RESULTS` is the number its excerpt budget must survive. A flat
+ * per-document sample was sized against an eleven-document run and overflowed
+ * silently at this ceiling; `sourceJudgment.test.ts` now pins them together,
+ * so raising any of these fails there rather than in production.
  */
 export const MAX_RESULTS = 20
 export const MAX_CURATED_RESULTS = 20
+/** The interview search's ceiling; counted into the same worst case. */
+export const MAX_INTERVIEW_RESULTS = 8
 
 const clampMaxResults = (n: number) => clampInt(n, 1, MAX_RESULTS, DEFAULT_CRW_CONFIG.maxResults)
 const clampCuratedResults = (n: number) =>
   clampInt(n, 0, MAX_CURATED_RESULTS, DEFAULT_CRW_CONFIG.curatedMaxResults)
+const clampInterviewResults = (n: number) =>
+  clampInt(n, 0, MAX_INTERVIEW_RESULTS, DEFAULT_CRW_CONFIG.interviewMaxResults)
 /**
  * A stored list, cleaned - or the shipped default when there is nothing usable.
  *
@@ -396,6 +418,9 @@ function sanitize(config: Partial<CrwConfig>): CrwConfig {
     maxResults: clampMaxResults(config.maxResults ?? DEFAULT_CRW_CONFIG.maxResults),
     curatedMaxResults: clampCuratedResults(
       config.curatedMaxResults ?? DEFAULT_CRW_CONFIG.curatedMaxResults
+    ),
+    interviewMaxResults: clampInterviewResults(
+      config.interviewMaxResults ?? DEFAULT_CRW_CONFIG.interviewMaxResults
     ),
     curatedSites: resolveCuratedSites(config.curatedSites),
     maxContentChars: clampContentChars(

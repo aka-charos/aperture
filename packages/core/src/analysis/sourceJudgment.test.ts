@@ -21,7 +21,7 @@ import {
   type JudgedSource,
 } from './sourceJudgment.js'
 import { MIN_SUBSTANTIVE_SOURCES } from './sourceFloor.js'
-import { MAX_CURATED_RESULTS, MAX_RESULTS } from '../lib/crw.js'
+import { MAX_CURATED_RESULTS, MAX_INTERVIEW_RESULTS, MAX_RESULTS } from '../lib/crw.js'
 import type { AnalysisSource } from './prompt.js'
 
 const SUBJECT = {
@@ -98,13 +98,14 @@ test('a year-less subject is named without an empty bracket', () => {
 
 /**
  * THE DOCUMENT COUNT IS A SETTING, which the first version did not know.
- * `maxResults` (≤20) plus `curatedMaxResults` (≤20) allows 40 documents, and a
+ * `maxResults` (≤20) plus `curatedMaxResults` (≤20) allowed 40 documents (48
+ * with `interviewMaxResults`, ≤8), and a
  * flat per-document sample put the state near 22,000 tokens there — past the
  * 8k the smallest hosted System One model serves. An overflow answers 400 and
  * the feature falls open, so the filter would never work and say nothing.
  */
 test('the excerpt budget holds at every legal document count', () => {
-  const ceiling = MAX_RESULTS + MAX_CURATED_RESULTS
+  const ceiling = MAX_RESULTS + MAX_CURATED_RESULTS + MAX_INTERVIEW_RESULTS
   for (const n of [1, 2, 10, 11, 20, ceiling]) {
     const per = sampleCharsFor(n)
     assert.ok(per <= SOURCE_SAMPLE_CHARS, `${n}: never above the ceiling`)
@@ -117,14 +118,14 @@ test('the excerpt budget holds at every legal document count', () => {
  * THE COUPLING, pinned because nothing else would notice it break. The budget
  * can only hold at the ceiling while it is at least the floor times the most
  * documents the retrieval settings can produce — and that ceiling lives in
- * `lib/crw.ts`, two modules away, as the clamps on two admin-editable numbers.
+ * `lib/crw.ts`, two modules away, as the clamps on three admin-editable numbers.
  * Raise either clamp and the per-document sample stops shrinking far enough,
  * so the request grows past the context it was sized for and the filter falls
  * open on every title with nothing but a `warn`. This test is the only thing
  * that connects those two facts.
  */
 test('the budget can absorb the most documents the settings allow', () => {
-  const ceiling = MAX_RESULTS + MAX_CURATED_RESULTS
+  const ceiling = MAX_RESULTS + MAX_CURATED_RESULTS + MAX_INTERVIEW_RESULTS
   assert.ok(
     SOURCE_JUDGMENT_EXCERPT_BUDGET / MIN_SOURCE_SAMPLE_CHARS >= ceiling,
     `budget ${SOURCE_JUDGMENT_EXCERPT_BUDGET} / floor ${MIN_SOURCE_SAMPLE_CHARS} must cover ${ceiling} documents`

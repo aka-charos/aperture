@@ -58,10 +58,18 @@ export const SOURCE_SAMPLE_CHARS = 1_200
 
 /**
  * Below this a sample cannot say what a page is, so the budget stops shrinking
- * and the request grows instead. 40 documents at this size is ~14,000
+ * and the request grows instead. 48 documents at this size is ~13,900
  * characters of excerpt, which is still inside the budget below.
+ *
+ * WAS 350, sized for a 40-document ceiling. The interview search raised the
+ * ceiling to 48 (`MAX_INTERVIEW_RESULTS`), and the floor came down rather than
+ * the budget going up: the floor only binds past 40 documents, which no live
+ * retrieval has come near (the most the judge has been sent is about fifteen),
+ * so every request at 40 documents or fewer is byte-identical to before. A
+ * bigger budget would have grown the real requests of 12 to 14 documents
+ * toward the 8k context of the smallest System One model.
  */
-export const MIN_SOURCE_SAMPLE_CHARS = 350
+export const MIN_SOURCE_SAMPLE_CHARS = 290
 
 /**
  * Total characters of excerpt the whole request may carry.
@@ -69,7 +77,8 @@ export const MIN_SOURCE_SAMPLE_CHARS = 350
  * THE DOCUMENT COUNT IS A SETTING AND THE FIRST VERSION DID NOT KNOW IT.
  * `SOURCE_SAMPLE_CHARS` was sized against the eleven documents of the live
  * Suspiria run, but `maxResults` (≤20) plus `curatedMaxResults` (≤20) allows
- * **40**, and `keepOnePerDomain` only caps per host - so at a legal setting the
+ * **40** (48 since `interviewMaxResults`, ≤8), and `keepOnePerDomain` only caps
+ * per host - so at a legal setting the
  * state reached roughly 22,000 tokens, far past the 8k the smallest hosted
  * System One model (Kev-4B) serves. An overflow answers 400, which this
  * feature treats as a failure and falls open on, so the filter would simply
@@ -166,9 +175,9 @@ const SAMPLE_HEAD_SHARE = 0.6
 
 /**
  * Below this a slice is a fragment rather than a window, so one slice is
- * better than two. At `MIN_SOURCE_SAMPLE_CHARS` (40 documents) the head share
- * falls under it and the sample stays contiguous - which is honest: at forty
- * documents no sample of any shape is representative.
+ * better than two. At `MIN_SOURCE_SAMPLE_CHARS` (40 documents and more) the
+ * head share falls under it and the sample stays contiguous - which is honest:
+ * at forty documents no sample of any shape is representative.
  */
 export const MIN_SAMPLE_SLICE_CHARS = 250
 

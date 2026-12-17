@@ -5,6 +5,8 @@ import { ANALYSIS_BEGIN_MARKER, parseAnalysisResponse } from './prompt.js'
 import {
   describeResponseProblem,
   describeResponseShape,
+  findDocumentNumberProblem,
+  findDocumentNumbers,
   findResponseProblem,
   stripReasoningBlocks,
 } from './response.js'
@@ -216,4 +218,70 @@ test('heads are clipped so a log line cannot carry the whole response', () => {
   assert.equal(shape.textChars, 9000)
   assert.equal(shape.textHead.length, 240)
   assert.equal(shape.reasoningHead?.length, 240)
+})
+
+// ---------------------------------------------------------------------------
+// The prompt's document numbers in the article
+// ---------------------------------------------------------------------------
+
+// The three sentences that went live on The Drama under version 19, verbatim
+// in their opening words.
+test('the live leaks are found, each once, as written', () => {
+  const text =
+    'Doc [2] describes lines chopped off before they can finish. ' +
+    'Doc [7] compares the way he stages the opening. ' +
+    'Doc [10] notes that a search will spoil it, and Doc [2] says so twice.'
+  assert.deepEqual(findDocumentNumbers(text), ['[2]', '[7]', '[10]'])
+  assert.deepEqual(findDocumentNumberProblem(text), {
+    kind: 'document_numbers',
+    found: ['[2]', '[7]', '[10]'],
+  })
+})
+
+test('the other ways a model cites a document by number are found too', () => {
+  for (const text of [
+    'As document 3 puts it, the light is flat.',
+    'Source #4 says the score was finished late.',
+    'Per doc. 5, the cut was required.',
+    'The sources 2 and 6 agree on the date.',
+  ]) {
+    assert.ok(findDocumentNumbers(text).length > 0, text)
+  }
+})
+
+/**
+ * Real prose with numbers in it, none of which may fire: the whole stored
+ * library matched nothing like these, and a false positive here costs a good
+ * article a rewrite.
+ */
+test('years, counts, sequels and documentaries are not document numbers', () => {
+  for (const text of [
+    'It was shot in 1983 and cut for television in four parts.',
+    'Danny Vermette built roughly 30,000 square feet of corridor.',
+    'Rocky II and Part 2 of the series both open in Philadelphia.',
+    'A documentary 2 hours long, drawn from a source novel of 1952.',
+    'Its source 1950s pulp novel is mentioned once.',
+    'Doc Brown returns in the second film.',
+    'The film plays at 24 frames a second, with [Parsons](https://example.com/p) credited.',
+  ]) {
+    assert.deepEqual(findDocumentNumbers(text), [], text)
+  }
+})
+
+test('a clean article has no document-number problem', () => {
+  assert.equal(findDocumentNumberProblem('Watch the light before anything else.'), null)
+})
+
+// No change-your-model suffix: the model wrote a usable article and cited its
+// sources by number, which is a retry, not a settings mistake.
+test('the operator line names what was found and that it was not stored', () => {
+  const line = describeResponseProblem(
+    { kind: 'document_numbers', found: ['[2]', '[7]', '[10]', '[11]'] },
+    { title: 'The Drama', modelId: 'qwen4-35b-a3b-mxfp8' }
+  )
+  assert.match(line, /"The Drama"/)
+  assert.match(line, /\[2\], \[7\], \[10\]\)/)
+  assert.ok(!line.includes('[11]'), 'at most three are quoted')
+  assert.match(line, /not stored/)
+  assert.ok(!line.includes('cannot follow'), 'no change-your-model advice')
 })

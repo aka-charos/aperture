@@ -16,6 +16,7 @@ import {
   MAX_CURATED_SITES,
   CRW_PAGE_TIMEOUT_MIN_MS,
   CRW_PAGE_TIMEOUT_MAX_MS,
+  MAX_INTERVIEW_RESULTS,
   minimumRequestTimeoutMs,
   sanitizeSearchEngines,
   setCrwConfig,
@@ -34,6 +35,7 @@ interface CrwUpdateBody {
   apiKey?: string
   maxResults?: number
   curatedMaxResults?: number
+  interviewMaxResults?: number
   curatedSites?: string[]
   maxContentChars?: number
   timeoutMs?: number
@@ -62,6 +64,7 @@ interface PublicCrwConfig {
   hasApiKey: boolean
   maxResults: number
   curatedMaxResults: number
+  interviewMaxResults: number
   curatedSites: string[]
   maxContentChars: number
   timeoutMs: number
@@ -90,6 +93,15 @@ function validateConfig(config: CrwConfig): string | null {
     config.curatedMaxResults > 20
   ) {
     return 'curatedMaxResults must be an integer between 0 and 20'
+  }
+  // Floor of 0 for the same reason; a lower ceiling because it is one narrow
+  // query. See CrwConfig.interviewMaxResults.
+  if (
+    !Number.isInteger(config.interviewMaxResults) ||
+    config.interviewMaxResults < 0 ||
+    config.interviewMaxResults > MAX_INTERVIEW_RESULTS
+  ) {
+    return `interviewMaxResults must be an integer between 0 and ${MAX_INTERVIEW_RESULTS}`
   }
   // REFUSED rather than silently cleaned, unlike the stored value: somebody is
   // asking for these right now, and handing back a shorter list than they typed
@@ -175,6 +187,7 @@ function toPublicConfig(config: CrwConfig): PublicCrwConfig {
     hasApiKey: !!config.apiKey.trim(),
     maxResults: config.maxResults,
     curatedMaxResults: config.curatedMaxResults,
+    interviewMaxResults: config.interviewMaxResults,
     curatedSites: config.curatedSites,
     maxContentChars: config.maxContentChars,
     timeoutMs: config.timeoutMs,
@@ -233,6 +246,7 @@ export function registerCrwHandlers(fastify: FastifyInstance) {
           apiKey: body.apiKey === undefined ? current.apiKey : body.apiKey.trim(),
           maxResults: body.maxResults ?? current.maxResults,
           curatedMaxResults: body.curatedMaxResults ?? current.curatedMaxResults,
+          interviewMaxResults: body.interviewMaxResults ?? current.interviewMaxResults,
           curatedSites: body.curatedSites ?? current.curatedSites,
           maxContentChars: body.maxContentChars ?? current.maxContentChars,
           timeoutMs: body.timeoutMs ?? current.timeoutMs,
