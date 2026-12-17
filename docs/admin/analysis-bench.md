@@ -53,13 +53,13 @@ The columns that read the model's own section labels show a dash rather than a z
 
 ## Comparing Prompt Versions
 
-Under the model list, **Prompt versions** lists every version this build carries (currently v7 to v18, where v18 is current and v10 was a draft that never went live), with the current one ticked. Tick more than one and every ticked model answers every ticked version.
+Under the model list, **Prompt versions** lists every version this build carries (currently v7 to v19, where v19 is current and v10 was a draft that never went live), with the current one ticked. Tick more than one and every ticked model answers every ticked version.
 
 **Variants** would be listed under them: a different set of questions and rules for the **same** version, for a model that cannot hold that version's own rules. This build carries none (the `compact` variant was folded into version 16), so the list is empty. Bench rows stored with one still read as, for example, `v15 compact`.
 
 When a **draft** of the next version exists it is listed as **draft — bench only**. Only the bench can run it: the library keeps writing with the current version until the draft is promoted in a later release. This build has no draft.
 
-A new prompt version does not by itself rewrite the library. Stored analyses are rewritten only when they are older than the oldest version still considered usable (currently v17), so a v17 analysis stays as it is under v18.
+A new prompt version does not by itself rewrite the library. Stored analyses are rewritten only when they are older than the oldest version still considered usable (currently v17), so v17 and v18 analyses stay as they are under v19, which writes new titles only.
 
 - The sources are **retrieved once** and every version's prompt is built from them, so the prompts are identical down to the TASK line and differ only in their questions and rules. A difference between two answers from one model is therefore the prompt
 - The report groups each model's answers together, labels each one with its version (`deepseek-v4.1-flash · v8`, `· v9`), and puts them on adjacent rows of the signals table

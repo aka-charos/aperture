@@ -220,7 +220,41 @@ import { PROMPT_VARIANTS } from './promptVariants.js'
  * is not what "fine to drift on fact-checking" asked to loosen - it asked for
  * no NEW accuracy machinery, and this version adds none.
  */
-export const ANALYSIS_PROMPT_VERSION = 18
+/**
+ * Version 19: HOW IT READS.
+ *
+ * Six rules on the prose itself, added after version 18's and changing none of
+ * them. The questions, the spoiler line, the naming ceiling and the length rule
+ * are version 18's word for word.
+ *
+ * MEASURED ON THE OPERATOR'S OWN OFFSITE BATCH, outside the bench: two films
+ * (Paper Tiger, I Play Rocky), the same documents, two answers each from
+ * Qwen4-35B-A3B at 8 bits, version 18 against the text below.
+ *
+ *                                       18               19
+ *    em dashes an answer                6 to 9           0
+ *    "rather than" / "not X but Y"      6 to 10          0 to 3
+ *    average sentence, words            27 to 38         25 to 28
+ *    words                              703 to 880       630 to 746
+ *    contract kept, map and SOURCES     3 of 4           4 of 4
+ *
+ * THIS PUTS BACK A BAN VERSION 18 TOOK OUT, and both readings stand. 18 dropped
+ * "no rather than" because 0 of 42 rows obeyed it; those rows were one model,
+ * hemmingway-1. The same words take Qwen from eight an answer to two. On
+ * hemmingway-1 (one answer a film) they change little, 1 and 3 to 1 and 1,
+ * because its prose had few of these habits to lose. So whether a flat ban is
+ * obeyed is a fact about the MODEL, and 42 rows from one writer could not show
+ * it.
+ *
+ * WHAT IT DOES NOT FIX: accuracy. Three of the four Qwen answers still carried
+ * one invented or misattributed fact, and both Paper Tiger answers gave a scene
+ * away. Nothing here is about either.
+ *
+ * FOUR ANSWERS ON TWO FILMS IS THIN, and no series was run. The em dash and
+ * contrast counts do not overlap between the two versions, which is the
+ * argument for shipping it; the shorter length is the weaker finding.
+ */
+export const ANALYSIS_PROMPT_VERSION = 19
 
 /**
  * The oldest prompt version whose prose is still worth keeping.
@@ -244,6 +278,9 @@ export const ANALYSIS_PROMPT_VERSION = 18
  * A change to style, naming, length or emphasis is NOT one of those. Version 18
  * stops naming critics; a version-17 article that names them is still a
  * perfectly good article, so the floor stays at 17 and nothing is retired.
+ * Version 19 changes only how the prose reads, so it stays at 17 again, on the
+ * operator's call: 5,740 stored version-18 rows are kept as they are and 19
+ * writes new titles only.
  *
  * THE COST OF NOT MOVING IT: the library holds more than one kind of article at
  * once. That is survivable here and is what `title_analysis.prompt_version`
@@ -775,6 +812,29 @@ const DOCUMENTS_RULE = "Never mention the documents. \"The sources say\", \"the 
 
 const MAP_COUNT_RULE = "Count the paragraphs you have written before writing the map, and give the map one line for every one of them."
 
+/**
+ * HOW THE PROSE READS, six rules that version 19 added as one block.
+ *
+ * THEY GO LAST, after the map count, because that is the order they were
+ * measured in and because REREAD_RULE says "one of these five": it counts the
+ * five above it, so a rule inserted between them makes it wrong.
+ *
+ * SEVERAL PRINT THE PHRASING THEY BAN, against this file's own lesson that a
+ * ban which quotes its target supplies it. Kept as measured: the quoted
+ * phrasings fell instead of spreading. Re-measure before rewording one.
+ */
+const PLAIN_PROSE_RULE = "HOW IT READS MATTERS AS MUCH AS WHAT IT SAYS. Write plain, natural prose that a person would enjoy reading: whole sentences that lead into one another, varied in length, most of them between 12 and 28 words and none over 40. Never break a list into fragments with full stops, and never put three short sentences in a row."
+
+const NO_DASHES_RULE = "Use no dashes to join or interrupt a sentence. Commas, colons and full stops do that work. No asterisks around titles."
+
+const SAY_WHAT_IT_IS_RULE = "Say what a thing is and stop there. Never define it by what it is not: no \"rather than\", no \"instead of\", no \"not X but Y\", no \"less X than Y\"."
+
+const NO_TRAILING_COMMENT_RULE = "Do not hang a comment on the end of a sentence: no \"which means\", no \"which tells you\", no \"so the frame reads as\". What a choice does to a viewer gets a plain statement of its own."
+
+const PICTURE_IT_RULE = "Where a line sounds clever but gives a reader nothing to picture, replace it with the prop, the gesture, the colour or the voice that shows the point."
+
+const REREAD_RULE = "When the analysis is finished, read it once more, rewrite every sentence that breaks one of these five, and only then write the map."
+
 const RULES = [
   EARNS_ITS_PLACE_RULE,
   SPOILER_RULE,
@@ -787,6 +847,12 @@ const RULES = [
   SOURCE_VALUE_RULE,
   DOCUMENTS_RULE,
   MAP_COUNT_RULE,
+  PLAIN_PROSE_RULE,
+  NO_DASHES_RULE,
+  SAY_WHAT_IT_IS_RULE,
+  NO_TRAILING_COMMENT_RULE,
+  PICTURE_IT_RULE,
+  REREAD_RULE,
 ]
 
 /**
@@ -878,7 +944,7 @@ const CURRENT_EDITION: PromptEdition = {
  * ANALYSIS_PROMPT_VERSION, and set this back to null. Version 11 skipped the
  * draft on the operator's call: the version-10 draft was benched, and 11 is
  * what that bench asked for. Versions 12 to 15 went live without one too, and
- * so did 17.
+ * so did 17 and 19 (19 was measured on an offsite batch instead).
  *
  * FOUR THINGS THE PROCEDURE ABOVE DOES NOT SAY, each learned by a promotion.
  *

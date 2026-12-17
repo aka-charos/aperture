@@ -2970,3 +2970,30 @@ What was wrong with the header: (1) `public` on a route behind `requireAuth` all
 **Outdated translations stay up (operator's call, same day).** A biography that changes (a TMDb re-check, a media-server edit) no longer drops the reader back to English until the next run: the stored translation of the earlier text is still served, `outdated: true`, and the person page says the original has been updated, with **Show updated original**; the hover card adds a caption. Synopses and analyses keep hiding a stale translation; biographies differ because a biography's update is usually small (a death date, a new film) while the whole text in another language is what the reader came for. Consequences: the job's prune no longer deletes a replaced text's translation (the next translation overwrites it; a failure leaves it up), failures of a replaced text are still dropped, and the stored count includes outdated rows, which readers are shown. One exception: a biography now written in the reader's own language (by its alphabet) shows itself, not a translation of the text it replaced. Review fixes: Latin script proves nothing about the reader's language, so it keeps the translation (the first version used English as the fallback, so an English reader lost it to any Latin-script biography); the language is read only for an outdated row; the rule is pure (`biographyTranslationUse`); the stored decision became three-way (`storedBiographyState`: shown, none, unknown), and people whose stored answers settle that they have no biography lose their translations at the next run, while anyone not yet asked keeps them. The biography rules moved to `packages/core/src/translation/CLAUDE.md`.
 
 **Review of both features together (same day).** The translation job deletes by a list built for the refresh job, where leaving someone out is harmless; the list skipped unreadable analyses and listed without the Trails index when the build failed, so a bad run could have wiped good translations. It now reports `complete`, and the job prunes only on a complete list (warning otherwise). A complete list is reused for 15 minutes for the same scope, analyses and mentions, so a chain's two steps list once. The refresh job judged who is due by TMDb ages alone, so a media-server biography was as old as its last view and the translation job translated stale text; it now re-reads media-server records past their TTL (and takes media-server turns). Details a read no longer wants are forgotten rather than re-fetched every 90 days, decided only on credits TMDb has just answered so a failed request never discards them. The name key has one copy, in the pure `tmdb/personCachePolicy.ts`. The person page keeps "Show original" per language.
+
+## F-220
+
+**Prompt version 19: six rules on how the prose reads, for new titles only (2026-12-17).**
+
+**What prompted it.** The operator compared three local writers on an offsite batch and found the best-informed one, Qwen4-35B-A3B, hard to read: sentences of 27 to 38 words on average, six to nine em dashes and six to ten "rather than" / "not X but Y" contrasts an article. Having a second model rewrite the draft kept most of its wording (up to 91% of six-word runs) and did not repair its facts. Asking for plain prose in the prompt itself did better than any rewrite.
+
+**What was measured.** Two films (Paper Tiger, I Play Rocky), the same documents, two answers each, version 18 against the same prompt with the six rules added after the last rule. Run through the offsite runner, not the bench.
+
+| | v18 | v19 |
+| --- | --- | --- |
+| em dashes an answer | 6 to 9 | 0 |
+| "rather than"-type contrasts | 6 to 10 | 0 to 3 |
+| average sentence, words | 27 to 38 | 25 to 28 |
+| words | 703 to 880 | 630 to 746 |
+| map and SOURCES right | 3 of 4 | 4 of 4 |
+| seconds | 102 to 128 | 100 to 117 |
+
+**This puts back a ban version 18 removed, and both findings stand.** F-124 dropped "no rather than" because 0 of 42 rows obeyed it, and drew the rule that flat bans are not obeyed. All 42 rows were one model, hemmingway-1. On Qwen the same ban takes eight an answer to two. On hemmingway-1 (one answer a film) the six rules change little: contrasts 1 and 3 to 1 and 1, no em dashes before or after, sentences 26 words to 21. So "flat bans are not obeyed" is a finding about that writer, and a rule's effect has to be read on the model that will write.
+
+**What it does not fix.** Accuracy and spoilers. Three of the four Qwen answers kept one invented or misattributed fact, and both Paper Tiger answers gave a scene away; hemmingway-1 also kept naming a film stock, a festival and a distributor. Nothing in the six rules is about either.
+
+**Stored rows stay.** `ANALYSIS_STALE_BELOW` is still 17, on the operator's call. On the day there were 5,740 rows at version 18 and 42 at 17, none of which is queued, offered a rewrite or refetched on demand; 14 rows at versions 5 to 16 were already below the floor and still are. An offsite batch keeps the version it was built with, so a batch exported before the upgrade imports as version 18.
+
+**Procedure.** Version 18 archived from the built edition, the six rules read from the file the test run used, nothing retyped. All 48 earlier prompts are byte-identical before and after, and version 19's film prompt is byte-identical from its TASK line to the one tested.
+
+**Not verified.** No series was run. Four answers on two films is thin: the em dash and contrast counts do not overlap between the versions, the shorter length could be noise. The scores behind "hard to read" were one reader's, with the model known.

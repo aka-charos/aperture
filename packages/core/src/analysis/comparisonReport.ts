@@ -507,9 +507,9 @@ interface LengthCaps {
 }
 
 /**
- * The allocation versions 16 to 18 share, in the order their rule states it.
+ * The allocation versions 16 to 19 share, in the order their rule states it.
  *
- * One object, referenced three times rather than copied, because the three
+ * One object, referenced by each rather than copied, because the four
  * editions carry the identical sentence and a drifting copy would report one
  * version against another's budget.
  */
@@ -539,6 +539,8 @@ const LENGTH_CAPS: ReadonlyMap<number, LengthCaps> = new Map([
   // version-17 rows, a third ran over the 150 and the prose was not worse for
   // it. `longest-w` is still printed, and is now descriptive rather than a cap.
   [18, { words: 600, paragraphs: 8, wordsTolerance: 0.15, allocation: ALLOCATION_16 }],
+  // 19 carries 18's length rule unchanged.
+  [19, { words: 600, paragraphs: 8, wordsTolerance: 0.15, allocation: ALLOCATION_16 }],
 ])
 
 /**

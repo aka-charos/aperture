@@ -804,7 +804,7 @@ test('version 17 decides who is speaking before it reports a maker', () => {
 })
 
 /**
- * VERSION 18, THE CURRENT EDITION: THE NAMES ARE NOISE.
+ * VERSION 18, ARCHIVED: THE NAMES ARE NOISE.
  *
  * The first version drafted from LIVE ROWS rather than from a bench. 42
  * articles written under version 17 carry 83 distinct names in their reception
@@ -836,8 +836,7 @@ test('version 18 names the makers and stops naming the critics', () => {
   const currentRules = current.rules.join('\n')
   const question = (id: string) => draft.movieQuestions.find((q) => q.id === id)!.text
 
-  assert.equal(ANALYSIS_PROMPT_VERSION, 18, '18 is the current edition')
-  assert.equal(DRAFT_PROMPT_VERSION, null, 'and there is no draft above it')
+  assert.ok(ANALYSIS_PROMPT_VERSION >= 18, '18 is current or archived, never missing')
 
   // The ids are untouched, or parseParagraphMap discards every label and the
   // panel loses its headings in fifteen locales.
@@ -1031,6 +1030,41 @@ test('version 18 names the makers and stops naming the critics', () => {
   assert.ok(rulesText.includes('never a date from the making or the release'))
   assert.ok(rulesText.includes('a release or shooting date'), 'and the list still bans both')
   assert.ok(rulesText.includes('an award'))
+})
+
+/**
+ * VERSION 19, THE CURRENT EDITION: HOW IT READS.
+ *
+ * Six rules on the prose, added after version 18's and changing none of them.
+ * So what is pinned is mostly what did NOT move: the questions and the first
+ * eleven rules are 18's exactly, which is what lets a bench of the two put any
+ * difference down to the six.
+ *
+ * Both editions are read by NUMBER, for the reason the version-18 test gives.
+ */
+test('version 19 adds six prose rules to version 18 and changes nothing else', () => {
+  const edition = editionFor(19)
+  const previous = editionFor(18)
+
+  assert.equal(ANALYSIS_PROMPT_VERSION, 19, '19 is the current edition')
+  assert.equal(DRAFT_PROMPT_VERSION, null, 'and there is no draft above it')
+
+  assert.deepEqual(edition.movieQuestions, previous.movieQuestions)
+  assert.deepEqual(edition.seriesQuestions, previous.seriesQuestions)
+  assert.deepEqual(edition.rules.slice(0, previous.rules.length), previous.rules)
+
+  const style = edition.rules.slice(previous.rules.length)
+  assert.equal(style.length, 6)
+  assert.ok(style[0].includes('most of them between 12 and 28 words and none over 40'))
+  assert.ok(style[1].includes('Use no dashes to join or interrupt a sentence'))
+  assert.ok(style[2].includes('Never define it by what it is not'))
+  assert.ok(style[3].includes('Do not hang a comment on the end of a sentence'))
+  assert.ok(style[4].includes('the prop, the gesture, the colour or the voice'))
+  // "These five" counts the five before it, so it has to be the sixth and last.
+  assert.ok(style[5].includes('rewrite every sentence that breaks one of these five'))
+
+  // Shared by both media types, so none of them may name one.
+  for (const rule of style) assert.ok(!/\b(film|movie|series|episode)\b/i.test(rule), rule)
 })
 
 /**

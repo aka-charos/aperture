@@ -1,6 +1,6 @@
 # Title analysis: writer, retrieval, prompt versions, bench
 
-Loaded when working in `analysis/`. Terse rules; evidence in [F-064](../../../../docs/aperture-forensics.md#f-064), [F-116](../../../../docs/aperture-forensics.md#f-116), [F-117](../../../../docs/aperture-forensics.md#f-117), [F-122](../../../../docs/aperture-forensics.md#f-122), [F-124](../../../../docs/aperture-forensics.md#f-124), [F-143](../../../../docs/aperture-forensics.md#f-143), [F-147](../../../../docs/aperture-forensics.md#f-147), [F-168](../../../../docs/aperture-forensics.md#f-168). Read the F-entry before reverting or arguing with a rule. The long-form wording these rules were compressed from is in `git show 65962deb:CLAUDE.md`.
+Loaded when working in `analysis/`. Terse rules; evidence in [F-064](../../../../docs/aperture-forensics.md#f-064), [F-116](../../../../docs/aperture-forensics.md#f-116), [F-117](../../../../docs/aperture-forensics.md#f-117), [F-122](../../../../docs/aperture-forensics.md#f-122), [F-124](../../../../docs/aperture-forensics.md#f-124), [F-143](../../../../docs/aperture-forensics.md#f-143), [F-147](../../../../docs/aperture-forensics.md#f-147), [F-168](../../../../docs/aperture-forensics.md#f-168), [F-220](../../../../docs/aperture-forensics.md#f-220). Read the F-entry before reverting or arguing with a rule. The long-form wording these rules were compressed from is in `git show 65962deb:CLAUDE.md`.
 
 ## Writer (`generate.ts`, `mode.ts`, `structure.ts`)
 
@@ -73,6 +73,7 @@ Order: general + curated search → `dropLowValueSources` → `cleanSources` (so
 - Promotion checklist: dump all prompts (versions × media types × retrieval modes) before; archive N from the built edition; move texts span-for-span into constants; bump the version; `DRAFT_EDITION = null`; dump after — unchanged versions byte-identical. Repoint tests: version-N test → `editionFor(N)`; draft test → read by number (an `if (DRAFT_PROMPT_VERSION == null) return` guard goes vacuously green); comparison baselines → `editionFor(previous)`, never `ANALYSIS_PROMPT_VERSION`.
 - Promotion freezes the text: fix any movie/series asymmetry first (tradition, making and reception have separate texts per media type since v16) and pin both media types in tests.
 - Editing the live version in place is allowed, but `prompt_version` then can't separate rows.
+- v19 = v18 plus six prose rules, one block at the END of `RULES` (`REREAD_RULE` says "these five": insert nothing between them). The floor stays at 17: v17 and v18 rows are kept, v19 writes new titles only (operator's call, pinned in `pending.test.ts`).
 - The other 14 locales keep older `section.*` translations (`i18n:sync` never overwrites); new section keys show English until translated.
 
 ## Variants (`promptVariants.ts`)
@@ -114,7 +115,7 @@ Order: general + curated search → `dropLowValueSources` → `cleanSources` (so
 - A positional word can't be a spoiler rule (a verdict is phrased positionally); use the rule's own line: how it LANDS is a judgement, how it BEHAVES is the ending.
 - Probes: check that a hit comes back as a readable sentence (`regexp_matches` returns capture groups) and validate against a trusted signal before believing a count.
 - With `ANALYSIS_STALE_BELOW` below current, a fix can't be measured on old rows: force-rewrite titles that carry the fault and re-run the probes. A dominant critical reading that IS a film's solution is left for the checker.
-- Ceilings are obeyed, flat bans are not. Prefer a number to a prohibition.
+- Ceilings are obeyed, flat bans are not. Prefer a number to a prohibition. Measured on hemmingway-1 only: on Qwen4-35B-A3B v19's bans hold, so ask which model writes before adding or dropping one ([F-220](../../../../docs/aperture-forensics.md#f-220)).
 - Max, not floor: a floor causes padding. Words may run a little over; paragraphs may not.
 - Length follows the work, not the size of the sources.
 - A ban that quotes its target supplies it: name the shape, print no example.
