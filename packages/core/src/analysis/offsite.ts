@@ -697,6 +697,8 @@ export async function importOffsiteResults(jsonl: string): Promise<OffsiteImport
       const read = readAnalysis(result.text, result.finishReason ?? undefined, {
         mediaType: item.media_type,
         promptVersion: item.prompt_version,
+        // Offsite batches are built in retrieval mode only (grounding is refused).
+        numberedSources: true,
       })
 
       if (read.problem) {

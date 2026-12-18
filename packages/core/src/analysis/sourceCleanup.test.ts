@@ -23,6 +23,7 @@ import {
   stripSolicitationLines,
   stripPlotSections,
   stripWidgetLines,
+  markStrippedChars,
 } from './sourceCleanup.js'
 
 const menu = (count: number) =>
@@ -505,4 +506,35 @@ test('cleaning still never empties a document', () => {
   const { text, stripped } = cleanSourceText(allFurniture)
   assert.equal(text, allFurniture)
   assert.equal(stripped, 0)
+})
+
+// ---------------------------------------------------------------------------
+// markStrippedChars: the count rides on the page
+// ---------------------------------------------------------------------------
+
+type MarkedPage = { domain: string; text: string; strippedChars?: number }
+
+test('each cleaned page carries what cleaning took from it, two pages of one host apart', () => {
+  const before: MarkedPage[] = [
+    { domain: 'indiewire.com', text: 'x'.repeat(1000) },
+    { domain: 'indiewire.com', text: 'y'.repeat(500) },
+    { domain: 'a.com', text: 'z'.repeat(300) },
+  ]
+  const after: MarkedPage[] = [
+    { domain: 'indiewire.com', text: 'x'.repeat(700) },
+    { domain: 'indiewire.com', text: 'y'.repeat(450) },
+    before[2],
+  ]
+  const marked = markStrippedChars(before, after)
+  assert.equal(marked[0].strippedChars, 300)
+  assert.equal(marked[1].strippedChars, 50)
+  assert.equal(marked[2], before[2], 'an untouched page is returned as it was')
+  assert.equal('strippedChars' in marked[2], false)
+})
+
+test('lists that do not line up are returned unmarked, never mismatched', () => {
+  const before: MarkedPage[] = [{ domain: 'a.com', text: 'abc' }]
+  const after: MarkedPage[] = [{ domain: 'a.com', text: 'a' }, { domain: 'b.com', text: 'b' }]
+  const marked = markStrippedChars(before, after)
+  assert.deepEqual(marked, after)
 })

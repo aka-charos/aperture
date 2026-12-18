@@ -488,3 +488,27 @@ export function cleanSources<T extends CleanableSource>(
   })
   return { kept, cleaned }
 }
+
+/**
+ * The cleaned pages, each carrying how many characters cleaning took from it.
+ *
+ * ON THE PAGE, NOT IN A MAP BESIDE IT. The count used to sit in a map keyed by
+ * domain, which gave both pages of a host the second one's number once a host
+ * could reach the prompt twice (a review and an interview); a map keyed by the
+ * page object would silently lose every count the first time a later step
+ * returned copies. A field on the page survives both.
+ *
+ * `after` must be `cleanSources(before).kept`, which maps in order, so the two
+ * lists line up index for index. Lists that do not line up are returned
+ * unmarked rather than mismatched: a wrong count is worse than none.
+ */
+export function markStrippedChars<T extends { text: string; strippedChars?: number }>(
+  before: readonly T[],
+  after: readonly T[]
+): T[] {
+  if (before.length !== after.length) return [...after]
+  return after.map((page, i) => {
+    const stripped = before[i].text.length - page.text.length
+    return stripped > 0 ? { ...page, strippedChars: stripped } : page
+  })
+}

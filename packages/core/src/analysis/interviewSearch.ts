@@ -44,8 +44,10 @@
  *
  * PURE AND DB-FREE, like the modules around it.
  */
-import { buildSearchQuery, type AnalysisSubject } from './prompt.js'
+import { buildSearchQuery, type AnalysisSource, type AnalysisSubject } from './prompt.js'
 import { keepOnePerDomain } from './duplicateSources.js'
+import { budgetSources, type BudgetOptions } from './budget.js'
+import { MIN_SUBSTANTIVE_SOURCE_CHARS } from './sourceFloor.js'
 
 /**
  * The word that asks for interviews, in the place `RETRIEVAL_TERM` holds in the
@@ -119,4 +121,71 @@ export function keepOnePerDomainPerSearch<T extends InterviewMarkable>(
     kept: sources.filter((source) => survivors.has(source)),
     dropped: [...others.dropped, ...interviews.dropped],
   }
+}
+
+/**
+ * The hosts that appear more than once in a list of pages.
+ *
+ * Until the interview search a host reached the prompt at most once, so logs
+ * and the bench report named a page by its domain alone. Now a review and an
+ * interview can share one, and "indiewire.com 0.98" beside "indiewire.com 0.41"
+ * says nothing about which page scored what. Callers add the page's title for
+ * these hosts only, so every other line reads as it did.
+ */
+export function hostsSeenTwice(pages: readonly { domain: string }[]): Set<string> {
+  const seen = new Set<string>()
+  const twice = new Set<string>()
+  for (const page of pages) {
+    const host = page.domain.trim().toLowerCase().replace(/^www\./, '')
+    if (seen.has(host)) twice.add(host)
+    seen.add(host)
+  }
+  return twice
+}
+
+/** `domain`, plus the page's title when its host appears twice in the list. */
+export function pageLabel(
+  page: { domain: string; title?: string },
+  twice: ReadonlySet<string>
+): string {
+  const host = page.domain.trim().toLowerCase().replace(/^www\./, '')
+  if (!twice.has(host) || !page.title) return page.domain
+  const title = page.title.length > 50 ? `${page.title.slice(0, 50).trimEnd()}…` : page.title
+  return `${page.domain} "${title}"`
+}
+
+/**
+ * The character budget, with interview pages served LAST from what is left.
+ *
+ * THE RULE IT KEEPS: F-124 measured that the writer's material sits 35 to 68%
+ * into a document, so "more documents at smaller slices would cut material the
+ * model demonstrably reaches". Water-filling the interviews in with the rest
+ * would do exactly that wherever the budget binds: at the shipped 16,000
+ * characters two long interviews would shorten every review by about a
+ * quarter. So the other pages are budgeted first, exactly as they were before
+ * the interview search existed, and the interviews divide only the remainder.
+ * Where the budget is roomy (the live install reads up to 150,000 characters)
+ * they arrive whole; where it is tight they are left out, never the reviews.
+ *
+ * A remainder under `minSlice` is not offered at all: `budgetSources` keeps at
+ * least one page however small the budget, and a 300-character interview
+ * fragment would read as a document to the floor and as noise to the writer.
+ *
+ * Retrieval appends interview pages after every other page, and every filter
+ * keeps order, so the result - the others, then the interviews - is still the
+ * relevance order.
+ */
+export function budgetInterviewsLast(
+  sources: AnalysisSource[],
+  options: BudgetOptions
+): AnalysisSource[] {
+  const others = sources.filter((source) => source.interview !== true)
+  const interviews = sources.filter((source) => source.interview === true)
+  const first = budgetSources(others, options)
+  if (interviews.length === 0) return first
+  const minSlice = options.minSlice ?? MIN_SUBSTANTIVE_SOURCE_CHARS
+  const used = first.reduce((sum, source) => sum + source.text.length, 0)
+  const left = Math.max(0, Math.trunc(options.budget) - used)
+  const second = left >= minSlice ? budgetSources(interviews, { ...options, budget: left }) : []
+  return [...first, ...second]
 }

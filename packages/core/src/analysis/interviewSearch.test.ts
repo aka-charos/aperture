@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
+import { budgetSources } from './budget.js'
 import { keepOnePerDomain } from './duplicateSources.js'
 import {
   INTERVIEW_TERM,
+  budgetInterviewsLast,
   buildInterviewQuery,
+  hostsSeenTwice,
   keepOnePerDomainPerSearch,
+  pageLabel,
 } from './interviewSearch.js'
-import { buildAnalysisQuery, type AnalysisSubject } from './prompt.js'
+import { buildAnalysisQuery, type AnalysisSource, type AnalysisSubject } from './prompt.js'
 
 function subject(overrides: Partial<AnalysisSubject> = {}): AnalysisSubject {
   return {
@@ -100,4 +104,67 @@ test('without interview pages it is exactly keepOnePerDomain', () => {
     page('c.com', '5'),
   ]
   assert.deepEqual(keepOnePerDomainPerSearch(pages), keepOnePerDomain(pages))
+})
+
+const doc = (domain: string, chars: number, interview?: boolean): AnalysisSource => ({
+  title: `${domain} page`,
+  domain,
+  text: 'word '.repeat(Math.ceil(chars / 5)).slice(0, chars),
+  ...(interview ? { interview: true } : {}),
+})
+const total = (docs: AnalysisSource[]) => docs.reduce((sum, d) => sum + d.text.length, 0)
+
+/**
+ * F-124's rule: more documents at smaller slices cut material the writer
+ * reaches. Where the budget binds, the reviews must read exactly as they did
+ * before the interview search existed, and the interviews get nothing.
+ */
+test('under a binding budget the reviews are budgeted as before and interviews get nothing', () => {
+  const reviews = [doc('a.com', 9000), doc('b.com', 9000), doc('c.com', 9000)]
+  const interviews = [doc('x.com', 12000, true), doc('y.com', 12000, true)]
+  const out = budgetInterviewsLast([...reviews, ...interviews], { budget: 16000 })
+  assert.deepEqual(out, budgetSources(reviews, { budget: 16000 }))
+  assert.ok(out.every((d) => d.interview !== true))
+})
+
+test('interviews divide only what the reviews leave', () => {
+  const reviews = [doc('a.com', 5000), doc('b.com', 5000)]
+  const interviews = [doc('x.com', 20000, true), doc('y.com', 20000, true)]
+  const out = budgetInterviewsLast([...reviews, ...interviews], { budget: 30000 })
+  assert.deepEqual(out.slice(0, 2), reviews, 'the reviews arrive whole')
+  assert.equal(out.length, 4)
+  assert.ok(total(out) <= 30000, 'the budget still holds')
+  assert.ok(out.slice(2).every((d) => d.interview === true && d.text.length >= 600))
+})
+
+test('a roomy budget keeps everything whole, interviews last', () => {
+  const pages = [doc('a.com', 4000), doc('x.com', 6000, true)]
+  assert.deepEqual(budgetInterviewsLast(pages, { budget: 150000 }), pages)
+})
+
+test('a remainder under the minimum slice is not offered as a fragment', () => {
+  const reviews = [doc('a.com', 15700)]
+  const out = budgetInterviewsLast([...reviews, doc('x.com', 9000, true)], { budget: 16000 })
+  assert.deepEqual(out, reviews, '300 characters left is no interview')
+})
+
+test('with no interview pages it is exactly budgetSources', () => {
+  const pages = [doc('a.com', 9000), doc('b.com', 9000), doc('c.com', 9000)]
+  assert.deepEqual(budgetInterviewsLast(pages, { budget: 16000 }), budgetSources(pages, { budget: 16000 }))
+})
+
+test('a host seen twice is named with its title, every other host by domain alone', () => {
+  const pages = [
+    { domain: 'indiewire.com', title: "'Backrooms' Review: Kane Parsons Delivers Freaky Liminal Horror" },
+    { domain: 'www.IndieWire.com', title: 'Kane Parsons on Choosing Backrooms and A24 Over College' },
+    { domain: 'theatlantic.com', title: 'The Backrooms Director Found Hell in Empty Hallways' },
+  ]
+  const twice = hostsSeenTwice(pages)
+  assert.deepEqual([...twice], ['indiewire.com'])
+  assert.equal(pageLabel(pages[2], twice), 'theatlantic.com')
+  assert.equal(
+    pageLabel(pages[1], twice),
+    'www.IndieWire.com "Kane Parsons on Choosing Backrooms and A24 Over Co…"'
+  )
+  assert.equal(pageLabel({ domain: 'indiewire.com' }, twice), 'indiewire.com', 'no title, no label')
 })

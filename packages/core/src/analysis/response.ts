@@ -194,9 +194,15 @@ export function findResponseProblem(input: ResponseCheckInput): ResponseProblem 
  * A PROBLEM AND NOT A REPAIR, for this module's standing reason: rewriting
  * "Doc [2]" into a publication's name would mean trusting that the model's
  * number is the right page and guessing a name for the domain, which is the
- * salvage this repo has stopped doing. A retry costs one more write and the
- * next answer is ordinarily clean; three in a row leave the title pending, like
- * every other unusable answer.
+ * salvage this repo has stopped doing. Three in a row leave the title pending,
+ * like every other unusable answer.
+ *
+ * THE RETRY IS BLIND, which is only worth something from a model that samples.
+ * It resends the same prompt, as the structure retries do. Qwen4 on Basalt
+ * samples at temperature 1.0 by default, so a second answer is a fresh one; a
+ * model run greedily would write the same references again, fail all three
+ * attempts on every run, and stay pending - the retry log names what it keeps
+ * writing (`found`), so that is visible rather than silent.
  *
  * Bracketed numbers anywhere, or "doc", "document" or "source" followed by a
  * number, with or without a full stop or a "#". Up to two digits: the prompt

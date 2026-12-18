@@ -3563,7 +3563,7 @@
     "curatedMaxResultsLabel": "Extra criticism results",
     "curatedMaxResultsHelp": "A second search of film-criticism publications, added to the results above rather than taken from them. 0 switches it off.",
     "interviewMaxResultsLabel": "Extra interview results",
-    "interviewMaxResultsHelp": "A third search, for interviews with the people who made the title, so the Making section has their own words. Added to the results above, at most 8. 0 switches it off.",
+    "interviewMaxResultsHelp": "A third search, for interviews with the people who made the title, so the Making section has their own words. Added to the results above, at most {{max}}. 0 switches it off.",
     "curatedSitesLabel": "Criticism publications",
     "curatedSitesHelp": "The sites the extra search asks. Choose publications that print argued criticism — aggregators, fan wikis and generated-analysis sites return the material the analysis is meant to weigh least.",
     "curatedSitesEmpty": "No sites — the built-in list will be used.",

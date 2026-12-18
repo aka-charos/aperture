@@ -89,6 +89,11 @@ interface CrwPublicConfig {
   retrievalMode: RetrievalMode
 }
 
+/** Ranges the server decides and sends, so the card never hardcodes them. */
+interface CrwLimits {
+  interviewMaxResults?: { max: number; default: number }
+}
+
 interface Readiness {
   ready: boolean
   reason: string | null
@@ -99,8 +104,23 @@ interface TestResult {
   message: string
 }
 
-const clampInt = (raw: string, min: number, max: number, fallback: number) =>
-  Math.min(max, Math.max(min, parseInt(raw || String(fallback), 10) || fallback))
+// A typed 0 is a value, not a blank: `parseInt('0') || fallback` returned the
+// fallback, so "0 switches it off" on the criticism and interview counts could
+// never be saved. Only an unreadable entry takes the fallback.
+const clampInt = (raw: string, min: number, max: number, fallback: number) => {
+  const n = parseInt(raw, 10)
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback
+}
+
+/** The interview count to save, or nothing when the field holds no number. */
+function interviewPayload(
+  raw: string,
+  limit: { max: number; default: number } | undefined
+): { interviewMaxResults?: number } {
+  if (limit) return { interviewMaxResults: clampInt(raw, 0, limit.max, limit.default) }
+  const n = parseInt(raw, 10)
+  return Number.isFinite(n) ? { interviewMaxResults: Math.max(0, n) } : {}
+}
 
 export function CrwConfigSection() {
   const { t } = useTranslation()
@@ -121,7 +141,8 @@ export function CrwConfigSection() {
   const [showApiKey, setShowApiKey] = useState(false)
   const [maxResults, setMaxResults] = useState('6')
   const [curatedMaxResults, setCuratedMaxResults] = useState('4')
-  const [interviewMaxResults, setInterviewMaxResults] = useState('4')
+  const [interviewMaxResults, setInterviewMaxResults] = useState('')
+  const [limits, setLimits] = useState<CrwLimits>({})
   const [curatedSites, setCuratedSites] = useState<string[]>([])
   const [siteDraft, setSiteDraft] = useState('')
   const [siteError, setSiteError] = useState<string | null>(null)
@@ -146,7 +167,7 @@ export function CrwConfigSection() {
     setApiKey('')
     setMaxResults(String(c.maxResults ?? 6))
     setCuratedMaxResults(String(c.curatedMaxResults ?? 4))
-    setInterviewMaxResults(String(c.interviewMaxResults ?? 4))
+    setInterviewMaxResults(c.interviewMaxResults == null ? '' : String(c.interviewMaxResults))
     setCuratedSites(c.curatedSites ?? [])
     setSourceBudgetChars(String(c.sourceBudgetChars ?? 16000))
     setAnalysisMaxOutputTokens(String(c.analysisMaxOutputTokens ?? 8000))
@@ -166,6 +187,8 @@ export function CrwConfigSection() {
         const data = await response.json()
         applyConfig(data.config)
         setReadiness(data.readiness ?? null)
+        // Only the GET carries them; they do not change on a save.
+        setLimits(data.limits ?? {})
       }
     } catch {
       setError(t('settingsCrw.loadError'))
@@ -233,8 +256,10 @@ export function CrwConfigSection() {
     // Floor of 0: unlike maxResults, 0 is meaningful here and switches the
     // second search off.
     curatedMaxResults: clampInt(curatedMaxResults, 0, 20, 4),
-    // 0 switches the interview search off too; 8 is the server's ceiling.
-    interviewMaxResults: clampInt(interviewMaxResults, 0, 8, 4),
+    // 0 switches the interview search off too. The ceiling and default come
+    // from the server; without them the value goes as typed and the server
+    // validates it.
+    ...interviewPayload(interviewMaxResults, limits.interviewMaxResults),
     curatedSites,
     sourceBudgetChars: clampInt(sourceBudgetChars, 2000, 200000, 16000),
     // 0 is meaningful - "no ceiling" - so it skips the range rather than being
@@ -602,7 +627,9 @@ export function CrwConfigSection() {
                 setInterviewMaxResults(e.target.value)
                 markChanged()
               }}
-              helperText={t('settingsCrw.interviewMaxResultsHelp')}
+              helperText={t('settingsCrw.interviewMaxResultsHelp', {
+                max: limits.interviewMaxResults?.max ?? '',
+              })}
               sx={{ flex: '1 1 160px' }}
             />
             <TextField

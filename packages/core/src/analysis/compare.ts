@@ -455,6 +455,9 @@ async function prepareComparison(
                 dropped: retrieval.judged.dropped,
                 scores: retrieval.judged.scores.map((s) => ({
                   domain: s.domain,
+                  // So a host with two pages (a review and an interview) can be
+                  // told apart in the report; see `pageLabel`.
+                  title: s.title,
                   score: s.score,
                   kept: s.kept,
                   ...(s.url ? { url: s.url } : {}),
@@ -1361,6 +1364,8 @@ export async function importManualComparison(
     const reading = readAnalysis(result.text, result.finishReason ?? undefined, {
       mediaType: run.media_type,
       promptVersion: row.prompt_version,
+      // The bench runs in retrieval mode only (grounding is refused).
+      numberedSources: true,
     })
     const status = reading.problem ? 'unusable' : 'ok'
     await writeComparisonAnswer(

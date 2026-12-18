@@ -58,7 +58,6 @@ import { createChildLogger } from '../lib/logger.js'
 import { startStreamStallGuard, type StreamAbortReason } from '../lib/streamStall.js'
 import { recordWebSearchCall } from '../lib/webSearchUsage.js'
 import { groundingSearchCount } from '../lib/groundingSearches.js'
-import { budgetSources } from './budget.js'
 import { isBlockedPage } from './blockedPage.js'
 import {
   buildCuratedQueries,
@@ -66,13 +65,19 @@ import {
   mergeSearchResults,
   criticismNeedsRerun,
 } from './curatedSearch.js'
-import { cleanSources } from './sourceCleanup.js'
+import { cleanSources, markStrippedChars } from './sourceCleanup.js'
 import { dropLowValueSources } from './sourceQuality.js'
 import { filterSourcesByJudgment } from './judgeSources.js'
 import type { SourceJudgmentOutcome } from './sourceJudgment.js'
 import { findStructureProblem } from './structure.js'
 import { dropDuplicateContent, dropDuplicateTitles } from './duplicateSources.js'
-import { buildInterviewQuery, keepOnePerDomainPerSearch } from './interviewSearch.js'
+import {
+  budgetInterviewsLast,
+  buildInterviewQuery,
+  hostsSeenTwice,
+  keepOnePerDomainPerSearch,
+  pageLabel,
+} from './interviewSearch.js'
 import { checkModeReadiness, type RetrievalMode } from './mode.js'
 import { getAnalysisPromptVariant } from './promptSetting.js'
 import {
@@ -535,22 +540,43 @@ export async function retrieveSources(
   // is the half that is allowed to find nothing. A query that throws is logged
   // and the others are kept; crwSearch has already written the fault to
   // `api_errors` under the 'crw' provider.
+  //
+  // THE INTERVIEW SEARCH (./interviewSearch.ts) is collected here too, and when
+  // both have to be asked again they are asked TOGETHER: each waits for its
+  // slowest page, and asking them in turn paid that wait twice on exactly the
+  // titles whose first engine was already walled.
   let criticism = speculativeCriticism ? await speculativeCriticism : null
   let criticismEngine: CrwSearchEngine | null = criticism ? speculativeEngine ?? null : null
-  if (
-    criticism &&
+  let interviews = speculativeInterviews ? await speculativeInterviews : null
+  let interviewEngine: CrwSearchEngine | null = interviews ? speculativeEngine ?? null : null
+  // A const, so the closure below keeps the narrowing the throw above gave it.
+  const answeringEngine = engineUsed
+  const askAgain = (outcome: CriticismOutcome | null) =>
+    outcome !== null &&
     criticismNeedsRerun({
       askedEngine: speculativeEngine,
-      answeringEngine: engineUsed,
-      found: criticism.found.length,
+      answeringEngine,
+      found: outcome.found.length,
     })
-  ) {
+  const criticismAgain = askAgain(criticism)
+  const interviewsAgain = askAgain(interviews)
+  if (criticismAgain || interviewsAgain) {
     logger.info(
-      { title: subject.title, asked: speculativeEngine, answered: engineUsed },
-      'Asking the criticism queries again of the engine that answered'
+      {
+        title: subject.title,
+        asked: speculativeEngine,
+        answered: engineUsed,
+        criticism: criticismAgain,
+        interviews: interviewsAgain,
+      },
+      'Asking the criticism and interview queries again of the engine that answered'
     )
-    criticism = await runCriticism(engineUsed)
-    criticismEngine = engineUsed
+    ;[criticism, interviews] = await Promise.all([
+      criticismAgain ? runCriticism(answeringEngine) : Promise.resolve(criticism),
+      interviewsAgain ? runInterviews(answeringEngine) : Promise.resolve(interviews),
+    ])
+    if (criticismAgain) criticismEngine = answeringEngine
+    if (interviewsAgain) interviewEngine = answeringEngine
   }
 
   // Which results the criticism search supplied, so the sources can SAY so
@@ -596,23 +622,6 @@ export async function retrieveSources(
   // result it already was, and so `keepOnePerDomain`'s "first is best" still
   // reads relevance order within each search. Never fails the title, for the
   // criticism search's reason, and not recorded against engine health either.
-  let interviews = speculativeInterviews ? await speculativeInterviews : null
-  let interviewEngine: CrwSearchEngine | null = interviews ? speculativeEngine ?? null : null
-  if (
-    interviews &&
-    criticismNeedsRerun({
-      askedEngine: speculativeEngine,
-      answeringEngine: engineUsed,
-      found: interviews.found.length,
-    })
-  ) {
-    logger.info(
-      { title: subject.title, asked: speculativeEngine, answered: engineUsed },
-      'Asking the interview query again of the engine that answered'
-    )
-    interviews = await runInterviews(engineUsed)
-    interviewEngine = engineUsed
-  }
   // The interview results that survived the merge, BY IDENTITY: the merge keeps
   // the earlier search's object when two searches return one page, so these
   // are exactly the pages only the interview search brought.
@@ -743,7 +752,9 @@ export async function retrieveSources(
   // characters, or the slice is spent on them and no later step can recover it.
   // Both truncations above are head-first and a page puts its menu first. See
   // ./sourceCleanup.ts.
-  const { kept: trimmed, cleaned } = cleanSources(distinct)
+  const { kept: cleanedPages, cleaned } = cleanSources(distinct)
+  // The count rides on each page from here on; see `markStrippedChars`.
+  const trimmed = markStrippedChars(distinct, cleanedPages)
   const strippedChars = cleaned.reduce((sum, entry) => sum + entry.stripped, 0)
   if (cleaned.length > 0) {
     logger.info(
@@ -751,12 +762,6 @@ export async function retrieveSources(
       'Stripped site furniture and plot sections from retrieval'
     )
   }
-  // BY PAGE, NOT BY HOST: a host can reach the prompt twice now (a review and
-  // an interview), and a map keyed by domain gave both the second one's count.
-  // `cleanSources` maps in order, so `trimmed[i]` is `distinct[i]` cleaned.
-  const strippedByPage = new Map<AnalysisSource, number>(
-    trimmed.map((source, i) => [source, distinct[i].text.length - source.text.length])
-  )
 
   // A page whose text is already inside another page's, whatever it is called.
   // Runs on the CLEANED text, so two sites' furniture cannot hide that they are
@@ -780,13 +785,9 @@ export async function retrieveSources(
     shouldCancel: options.shouldCancel,
   })
 
-  const sources = budgetSources(
-    judged.sources.map((source) => {
-      const stripped = strippedByPage.get(source)
-      return stripped ? { ...source, strippedChars: stripped } : source
-    }),
-    { budget: config.sourceBudgetChars }
-  )
+  // Interview pages take only what the other pages leave of the budget, so
+  // adding them never shortens a review's slice. See `budgetInterviewsLast`.
+  const sources = budgetInterviewsLast(judged.sources, { budget: config.sourceBudgetChars })
   const retrievedChars = sources.reduce((sum, s) => sum + s.text.length, 0)
 
   // INFO, not debug. This is the line that says whether retrieval is healthy —
@@ -821,8 +822,8 @@ export async function retrieveSources(
       // the panel, while a casualty exists in this log line and nowhere else.
       // A library run writes no bench report, so this is the only record.
       judgedScores: judged.outcome?.scores.map(
-        (s) =>
-          `${s.domain} ${s.score == null ? '-' : s.score.toFixed(2)}` +
+        (s, _i, all) =>
+          `${pageLabel(s, hostsSeenTwice(all))} ${s.score == null ? '-' : s.score.toFixed(2)}` +
           (s.kept ? '' : ` DROPPED ${s.url ?? ''}`.trimEnd())
       ),
       domains: sources.map((s) => s.domain),
@@ -910,7 +911,19 @@ export interface WriteResult {
 export function readAnalysis(
   raw: string,
   finishReason: string | undefined,
-  structure: { mediaType: 'movie' | 'series'; promptVersion?: number }
+  structure: {
+    mediaType: 'movie' | 'series'
+    promptVersion?: number
+    /**
+     * Whether the prompt listed its documents as `[n] title - domain`, which is
+     * when an article citing "Doc [2]" leaks the prompt's own numbering. True
+     * for every retrieval-mode prompt (the job, the bench, an offsite import);
+     * false under grounding, whose prompt numbers nothing and whose answers the
+     * check was never measured on. REQUIRED, for `WriteOptions.mediaType`'s
+     * reason: a reader that forgot it would silently check or skip.
+     */
+    numberedSources: boolean
+  }
 ) {
   const parsed = parseAnalysisResponse(stripReasoningBlocks(raw))
   const paragraphs = parsed.text ? splitAnalysisParagraphs(parsed.text).length : 0
@@ -939,7 +952,7 @@ export function readAnalysis(
       }) ??
       // Last: an article that cites "Doc [2]" is otherwise a whole answer, so
       // the format faults above name the more basic failure when both apply.
-      findDocumentNumberProblem(parsed.text),
+      (structure.numberedSources ? findDocumentNumberProblem(parsed.text) : null),
   }
 }
 
@@ -1433,6 +1446,9 @@ export async function runWriteAttempt(
     reading = readAnalysis(response.text ?? '', response.finishReason, {
       mediaType: options.mediaType,
       ...(options.promptVersion != null && { promptVersion: options.promptVersion }),
+      // Every prompt this path sends lists retrieved documents: the job's
+      // retrieval mode and the bench, which refuses grounding.
+      numberedSources: true,
     })
 
     if (!reading.problem) break
@@ -1457,6 +1473,9 @@ export async function runWriteAttempt(
           modelId,
           generationId,
           problem: reading.problem.kind,
+          // The references themselves, so a title that leaks them on every
+          // attempt shows WHAT it keeps writing (see findDocumentNumberProblem).
+          ...(reading.problem.kind === 'document_numbers' && { found: reading.problem.found }),
           finishReason,
           ...shape,
           ...usage,
@@ -1475,6 +1494,9 @@ export async function runWriteAttempt(
           modelId,
           generationId,
           problem: reading.problem.kind,
+          // The references themselves, so a title that leaks them on every
+          // attempt shows WHAT it keeps writing (see findDocumentNumberProblem).
+          ...(reading.problem.kind === 'document_numbers' && { found: reading.problem.found }),
           finishReason,
           ...shape,
           ...usage,
@@ -1731,6 +1753,8 @@ async function writeWithGrounding(
       const reading = readAnalysis(response.text ?? '', response.finishReason, {
         mediaType: options.mediaType,
         ...(options.promptVersion != null && { promptVersion: options.promptVersion }),
+        // Grounding: the prompt carries no numbered documents.
+        numberedSources: false,
       })
       result = {
         ...reading,

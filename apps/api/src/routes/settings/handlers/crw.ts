@@ -16,6 +16,7 @@ import {
   MAX_CURATED_SITES,
   CRW_PAGE_TIMEOUT_MIN_MS,
   CRW_PAGE_TIMEOUT_MAX_MS,
+  DEFAULT_CRW_CONFIG,
   MAX_INTERVIEW_RESULTS,
   minimumRequestTimeoutMs,
   sanitizeSearchEngines,
@@ -215,6 +216,14 @@ export function registerCrwHandlers(fastify: FastifyInstance) {
           // while their fixes are on different settings pages, so the card says
           // which half is missing before anyone runs a batch.
           readiness: { ready: readiness.ready, reason: readiness.reason },
+          // Decided here and drawn by the card, which never hardcodes a range
+          // (the web bundle cannot import core). See CrwConfig.interviewMaxResults.
+          limits: {
+            interviewMaxResults: {
+              max: MAX_INTERVIEW_RESULTS,
+              default: DEFAULT_CRW_CONFIG.interviewMaxResults,
+            },
+          },
         })
       } catch (err) {
         fastify.log.error({ err }, 'Failed to get CRW config')

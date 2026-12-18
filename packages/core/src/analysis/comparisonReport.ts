@@ -31,6 +31,7 @@
  * adjacent rows. The prose is still read in full; the table is what says
  * whether a named habit went down across models, which reading cannot.
  */
+import { hostsSeenTwice, pageLabel } from './interviewSearch.js'
 import { extractPromptSources } from './prompt.js'
 import {
   measureProse,
@@ -172,7 +173,7 @@ export interface JudgedSourceReport {
    * before it was carried, which is why the renderer falls back to printing
    * the drops alone rather than claiming nothing was near the bar.
    */
-  scores?: Array<{ domain: string; score: number | null; kept: boolean; url?: string }>
+  scores?: Array<{ domain: string; score: number | null; kept: boolean; url?: string; title?: string }>
   /** A rail stopped a drop the model asked for: this retrieval was mostly noise. */
   floored: boolean
 }
@@ -222,6 +223,8 @@ export function readJudgedSourceReport(value: unknown): JudgedSourceReport | nul
           score,
           kept: s.kept === true,
           ...(typeof s.url === 'string' && s.url ? { url: s.url } : {}),
+          // Kept so a host that appears twice can be told apart (`pageLabel`).
+          ...(typeof s.title === 'string' && s.title ? { title: s.title } : {}),
         }]
       })
     : undefined
@@ -688,20 +691,21 @@ export function judgedSourcesLines(judged: JudgedSourceReport | null | undefined
  * NO URLS HERE, deliberately: the value of this block is one scannable column
  * of probabilities, and `keepOnePerDomain` means a host appears at most once in
  * a retrieval - twice since the interview search, once among its pages and once
- * among the rest - so the domain is a key into the source list below, where every
- * survivor's URL is printed, and into the dropped list above, where every
- * casualty's is.
+ * among the rest, when `pageLabel` adds the title - so the domain is a key into
+ * the source list below, where every survivor's URL is printed, and into the
+ * dropped list above, where every casualty's is.
  */
 function scoreLines(judged: JudgedSourceReport): string[] {
   const scores = judged.scores
   if (!scores || scores.length === 0) return []
   const ranked = [...scores].sort((a, b) => (a.score ?? 2) - (b.score ?? 2))
+  const twice = hostsSeenTwice(scores)
   return [
     '  What it scored every document, worst first:',
     ...ranked.map(
       (s) =>
         `    ${s.score == null ? ' not answered' : s.score.toFixed(2).padStart(13)}  ` +
-        `${s.kept ? 'kept   ' : 'dropped'}  ${s.domain}`
+        `${s.kept ? 'kept   ' : 'dropped'}  ${pageLabel(s, twice)}`
     ),
   ]
 }
