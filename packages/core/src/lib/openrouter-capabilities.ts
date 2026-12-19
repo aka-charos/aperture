@@ -17,6 +17,7 @@
 import { getSystemSetting, setSystemSetting } from '../settings/systemSettings.js'
 import { createChildLogger } from './logger.js'
 import type { ModelCapabilities } from './ai-capabilities.js'
+import { catalogReasoningEfforts } from './reasoningEffort.js'
 import { parseEndpointsResponse, pricePerMillion, type ServiceTierFacts } from './serviceTier.js'
 
 const logger = createChildLogger('openrouter-capabilities')
@@ -28,7 +29,7 @@ const CACHE_TTL_MS = 24 * 60 * 60 * 1000 // 24 hours
 const FETCH_FAILURE_RETRY_MS = 5 * 60 * 1000
 const CACHE_KEY = 'openrouter_models_cache'
 // Bump when CatalogModel gains fields so stale DB caches are refetched
-const CACHE_VERSION = 3
+const CACHE_VERSION = 4
 
 interface CatalogModel {
   id: string
@@ -90,7 +91,7 @@ async function fetchCatalog(): Promise<CatalogModel[]> {
       supported_parameters?: string[]
       context_length?: number
       pricing?: { prompt?: string; completion?: string }
-      reasoning?: { supported_efforts?: string[] }
+      reasoning?: { mandatory?: boolean; default_enabled?: boolean; supported_efforts?: string[] }
     }>
   }
 
@@ -104,9 +105,8 @@ async function fetchCatalog(): Promise<CatalogModel[]> {
       supportedParameters: Array.isArray(m.supported_parameters) ? m.supported_parameters : null,
       // Kept exactly as written. Filtering to a known set here would silently
       // drop a word a model really accepts, the first time OpenRouter adds one.
-      supportedEfforts: Array.isArray(m.reasoning?.supported_efforts)
-        ? m.reasoning.supported_efforts.filter((e): e is string => typeof e === 'string')
-        : null,
+      // An on/off model's one word is `none`.
+      supportedEfforts: catalogReasoningEfforts(m.reasoning),
       inputCostPerMillion: pricePerMillion(m.pricing?.prompt),
       outputCostPerMillion: pricePerMillion(m.pricing?.completion),
       contextLength: typeof m.context_length === 'number' ? m.context_length : null,

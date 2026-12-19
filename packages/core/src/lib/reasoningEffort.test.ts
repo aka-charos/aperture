@@ -22,6 +22,7 @@ import {
   ROLES_WITH_REASONING_EFFORT,
   isThinkingLevel,
   orderReasoningEfforts,
+  catalogReasoningEfforts,
   reasoningEffortsFor,
   resolveReasoningEffort,
   resolveReasoningOptions,
@@ -491,4 +492,15 @@ test('analysis links sends nothing to a model with no effort vocabulary', () => 
   assert.equal(analysisLinksEffort(undefined, []), undefined)
   // An unrecognised word has no rank, so it is never called the weakest.
   assert.equal(analysisLinksEffort(undefined, ['turbo']), undefined)
+})
+
+test('an on/off model offers the one word that switches its thinking off', () => {
+  assert.deepEqual(catalogReasoningEfforts({ mandatory: false, default_enabled: true }), ['none'])
+  assert.equal(catalogReasoningEfforts({ mandatory: true, default_enabled: true }), null)
+  assert.equal(catalogReasoningEfforts({ mandatory: false }), null)
+  assert.equal(catalogReasoningEfforts(undefined), null)
+  assert.deepEqual(
+    catalogReasoningEfforts({ mandatory: false, default_enabled: true, supported_efforts: ['high', 'low'] }),
+    ['high', 'low']
+  )
 })

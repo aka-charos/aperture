@@ -182,3 +182,11 @@ test('a person is refused when unsure', () => {
   assert.equal(resolveMentionedPerson(person('Murnau', 'Fritz Murnau'), people), null)
   assert.equal(resolveMentionedPerson(person('Murnau', 'Werner Murnau'), people), null)
 })
+
+test('a library title is never linked on its bare name, with neither a year nor a maker', () => {
+  const decision = decideLibraryWork(
+    { surface: 'The Vow', kind: 'film', title: 'The Vow', original: null, year: null, maker: null },
+    [{ mediaType: 'movie', id: 'x', title: 'The Vow', year: 2012, makers: ['Michael Sucsy'], tmdbId: 1 }]
+  )
+  assert.equal(decision.decision, 'ambiguous')
+})

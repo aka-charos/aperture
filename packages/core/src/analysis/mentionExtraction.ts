@@ -20,8 +20,14 @@
 import { z } from 'zod'
 import { analysisVocabulary, foldNameWords, runsOnFromName } from './personLinks.js'
 
-/** Bump when the prompt or the checks change what is extracted: every row is read again. */
-export const EXTRACTION_PROMPT_VERSION = 1
+/**
+ * Bump when the prompt, the checks or the resolution rules change what is
+ * stored: every row is read again, and its links are hidden until it is.
+ *
+ * 2: a library title is no longer linked on its bare name, and an on/off model
+ * reads with its thinking off (F-215).
+ */
+export const EXTRACTION_PROMPT_VERSION = 2
 
 export const MENTION_KINDS = ['film', 'series', 'book', 'play', 'person', 'other'] as const
 export type MentionKind = (typeof MENTION_KINDS)[number]

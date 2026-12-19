@@ -173,6 +173,28 @@ export const KNOWN_REASONING_EFFORTS = [
   'max',
 ] as const
 
+/**
+ * The effort words an OpenRouter catalogue entry declares, or null for "offer
+ * no control".
+ *
+ * A model that thinks by default, may be told not to (`mandatory: false`) and
+ * lists no levels has an on/off switch, and its one word is `none`. Read as
+ * "no control", such a model was sent nothing and thought at full length:
+ * Ling 3.0 Flash spent whole 8,000-token answers thinking (F-215). A model's
+ * own list is kept exactly as written.
+ */
+export function catalogReasoningEfforts(
+  reasoning:
+    | { mandatory?: boolean; default_enabled?: boolean; supported_efforts?: unknown }
+    | null
+    | undefined
+): string[] | null {
+  if (Array.isArray(reasoning?.supported_efforts)) {
+    return reasoning.supported_efforts.filter((e): e is string => typeof e === 'string')
+  }
+  return reasoning?.mandatory === false && reasoning.default_enabled === true ? ['none'] : null
+}
+
 /** The facts a model declares about reasoning. Structurally a `ModelMetadata`. */
 export interface ReasoningCapableModel {
   reasoningMechanism?: ReasoningMechanism

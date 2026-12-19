@@ -151,7 +151,10 @@ export function decideLibraryWork(
       return { decision: 'library', candidate: pool[0], why: 'title, no maker in the library' }
     return { decision: 'ambiguous', why: `${pool.length} titles, makers unknown` }
   }
-  if (pool.length === 1) return { decision: 'library', candidate: pool[0], why: 'title' }
+  // A bare title proves nothing: the 1946 "The Vow" matched a 2012 romance (F-215).
+  if (mention.year == null)
+    return { decision: 'ambiguous', why: 'neither a year nor a maker to check the title against' }
+  if (pool.length === 1) return { decision: 'library', candidate: pool[0], why: 'title and year' }
   return { decision: 'ambiguous', why: `${pool.length} titles and no maker to choose` }
 }
 
