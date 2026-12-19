@@ -18,7 +18,7 @@ This repository ([aka-charos/aperture](https://github.com/aka-charos/aperture)) 
 
 - Active development happens on **`dev`**. That is the branch to deploy from.
 - `main` is a plain mirror of upstream, kept identical to it. Nothing is developed there, and nothing from `dev` goes to it.
-- Images are published to **`ghcr.io/aka-charos/aperture:dev`** whenever a push to `dev` changes the application (`apps/`, `packages/`, `db/`, `docker/` or the lockfile) and passes lint and typecheck. That tag is built for **amd64 only** — see [ARM hosts](#arm-hosts).
+- Images are published to **`ghcr.io/aka-charos/aperture:dev`** whenever a push to `dev` changes the application (`apps/`, `packages/`, `db/`, `docker/`, the lockfile and root build settings, or the guide pages shown in the app) and passes lint, typecheck and the tests CI runs. A push that changes nothing in the image, such as this README, builds none. That tag is built for **amd64 only** — see [ARM hosts](#arm-hosts).
 - Version identity is two fields, not one string: `APP_VERSION` is the upstream lineage (`0.7.8`), `APP_BUILD` is the fork build (`mod.<commits>.g<sha>`). Both appear in the admin console and in `/api/health`.
 - GitHub shows this fork as hundreds of commits "behind" upstream. That counter overstates the gap, since most of it is work already here under other hashes. What is really missing is upstream's release work from v0.7.9 to v1.0.3. See [Staying in step with upstream](docs/upstream-sync.md).
 
@@ -173,7 +173,7 @@ Migrations run at startup (`RUN_MIGRATIONS_ON_START`), so an update is pull-and-
 
 ### ARM hosts
 
-`:dev` is built for **amd64 only**, which Windows on an Intel or AMD PC is. An arm64 image is produced only by a manual run of the build workflow, and the next push to `dev` replaces the tag with an amd64-only image again — so on an ARM machine (Windows on ARM, Apple Silicon, an ARM-based NAS, a Raspberry Pi) build the image yourself:
+`:dev` is built for **amd64 only**, which Windows on an Intel or AMD PC is. An arm64 image is produced only by a manual run of the build workflow, and the next push to `dev` that builds an image replaces the tag with an amd64-only one again — so on an ARM machine (Windows on ARM, Apple Silicon, an ARM-based NAS, a Raspberry Pi) build the image yourself:
 
 ```bash
 git clone -b dev https://github.com/aka-charos/aperture.git

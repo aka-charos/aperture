@@ -14,16 +14,37 @@ jobs:
   detect-changes:
     name: Detect Docker Changes
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     outputs:
       docker: ${{ steps.filter.outputs.docker }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      # Compare with the last commit of this branch whose run succeeded, not with
+      # the previous push: a push whose run failed, or that GitHub never started a
+      # run for, must still reach the image when the push after it is docs only.
+      - name: Find the last successful run
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SHA="$(gh api --method GET \
+            "repos/${GITHUB_REPOSITORY}/actions/workflows/docker-build.yml/runs" \
+            -f branch="${GITHUB_REF_NAME}" -f status=success -f per_page=1 \
+            --jq '.workflow_runs[0].head_sha // empty')"
+          echo "Last successful run: ${SHA:-none}"
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+
+      # Without a base the action compares with the default branch, main, which
+      # differs from dev in thousands of files, so every push would build.
       - name: Detect changed paths
         uses: dorny/paths-filter@v4
         id: filter
         with:
+          base: ${{ steps.base.outputs.sha || github.ref }}
           filters: |
             docker:
               - 'apps/**'
@@ -34,6 +55,14 @@ jobs:
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
+              - 'tsconfig.base.json'
+              # The in-app guides, compiled into the web bundle: the globs of
+              # apps/web/src/pages/admin/help/docs.ts and pages/guide/docs.ts.
+              - 'docs/admin/*.md'
+              - 'docs/features/**/*.md'
+              - 'docs/*/features/**/*.md'
+              - 'docs/user-guide.md'
+              - 'docs/*/user-guide.md'
 
   validate:
     name: Lint & Typecheck
