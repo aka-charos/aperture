@@ -30,30 +30,43 @@
  * SO A PAGE GOES ONLY WHEN ALL OF THIS HOLDS:
  *
  *   1. No part of any director's name is on it ({@link directorWords}).
- *   2. It is mostly in Latin letters. A Persian or Japanese page writes the
- *      name in its own script, and its silence means nothing.
+ *   2. Its prose is mostly in Latin letters. A Persian or Japanese page writes
+ *      the name in its own script, and its silence means nothing. Addresses and
+ *      tags are not prose ({@link withoutMarkup}): counted, they made a page of
+ *      ja.wikipedia.org 60% Latin, where its prose is 3%.
  *   3. It does not place itself in the film's year. When it says which film it
  *      is on - a year in its heading or ending its address, or a caption,
  *      "Silver City (Sophia Turkiewicz, Australia, 1984)" - every such year is
- *      another film's. When it says nothing, no year within one of the film's
- *      appears anywhere on it.
+ *      another's AND its text never gives the film's own year. When it says
+ *      nothing, no year within one of the film's appears in its text.
+ *
+ * Its own year does not settle it alone because that can be the REVIEW'S:
+ * Ebert's page on *The Empire Strikes Back* ends in "-1997", for the re-release,
+ * never names Kershner, and says "the film was made in 1980".
  *
  * AND ONLY WHEN SOME OTHER PAGE DOES NAME THE DIRECTOR. That is what shows the
  * library's credit is spelled the way critics spell it. Without one the test
  * says nothing and every page is kept, so a wrong or differently transliterated
  * credit can never empty a retrieval. Those same pages also teach the film's
- * other year: a page that names the director and is headed "Thirst (1949)"
- * makes 1949 this film's year too, whatever the library says.
+ * other year: a page that names the director and is headed "Thirst (1949)", or
+ * headed with no year and captions it so, makes 1949 this film's year too,
+ * whatever the library says. 104 films have three or more stored sources
+ * agreeing on a year the library does not have.
+ *
+ * FILMS ONLY, AND ONLY WITH A CREDIT IN LATIN LETTERS. Critics do not name a
+ * series' directors, and head a review with the season's year. A director
+ * stored as "Πέννυ Παναγιωτοπούλου" is named by every Greek page and by no
+ * English one, which would condemn exactly the English ones.
  *
  * WHAT IT LETS THROUGH, on purpose: a remake's review that mentions the
- * original's director (Ebert's site on the 2023 *Retribution*), a page naming
- * nobody but giving the right year, and everything about a title with no
- * director on file, which is nearly every series.
+ * original's director or its year, a page naming nobody but giving the right
+ * year, and everything about a title with no director on file.
  *
  * PURE AND DB-FREE, like ./sourceQuality.ts beside it. [F-222]
  */
 import { NAME_PARTICLES, foldNameWords } from './personLinks.js'
 import { cleanSourceText } from './sourceCleanup.js'
+import { sourcesTooThin, type RetrievedSource } from './sourceFloor.js'
 
 /** Below this share of Latin letters a page is not asked for a Latin name. */
 export const NAMESAKE_MIN_LATIN_SHARE = 0.5
@@ -76,13 +89,15 @@ export interface DroppedNamesake {
   title: string
   /** Carried because a dropped page is recorded nowhere else. */
   url?: string
+  /** Characters of text it had, so a caller can tell what dropping it cost. */
+  chars: number
   /** The years its heading, address or captions gave, when they gave any. */
   ownYears: number[]
 }
 
 /**
- * The words that count as naming a director: every part of every name, folded,
- * without particles.
+ * The words that count as naming a director: every part of every name in Latin
+ * letters, folded, without particles.
  *
  * EVERY PART, NOT THE SURNAME, because which part is the surname is not
  * knowable here ("Yang Ik-joon", "Lou Ye") and romanisation moves the other one
@@ -93,12 +108,31 @@ export function directorWords(directors: readonly string[] | null | undefined): 
   return new Set(
     (directors ?? [])
       .flatMap((name) => foldNameWords(name))
-      .filter((word) => word.length >= MIN_NAME_LETTERS && !NAME_PARTICLES.has(word))
+      .filter(
+        (word) =>
+          word.length >= MIN_NAME_LETTERS &&
+          /^\p{Script=Latin}/u.test(word) &&
+          !NAME_PARTICLES.has(word)
+      )
   )
 }
 
 const yearsIn = (text: string): number[] =>
   [...text.matchAll(/(?<!\d)(?:19|20)\d\d(?!\d)/g)].map((match) => Number(match[0]))
+
+/**
+ * A page's text with HTML tags and every link's address cut, and its words kept.
+ *
+ * AN ADDRESS IS NOT SOMETHING THE PAGE SAYS. Of ten measured pages about
+ * another film whose text seemed to give this film's year, six gave it only
+ * inside a link to a third film's review ("/reviews/sabrina-1995").
+ */
+export function withoutMarkup(text: string): string {
+  return text
+    .replace(/<[a-z/!][^<>]*>/gi, ' ')
+    .replace(/\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?:\s+"[^"]*")?\)/g, ']')
+    .replace(/\bhttps?:\/\/[^\s<>)\]]+/gi, ' ')
+}
 
 /**
  * The years a page is headed with: in its title, and ending its address
@@ -119,8 +153,7 @@ export function headingYears(page: Pick<NamesakePage, 'title' | 'url'>): number[
  */
 export function captionYears(body: string, names: readonly string[]): number[] {
   // Whitespace last: a scraped table cell can put seven spaces between the two.
-  const plain = body
-    .replace(/\]\([^()\s]*\)/g, ']')
+  const plain = withoutMarkup(body)
     .replace(/[*_[\]\\]/g, '')
     .replace(/\s+/g, ' ')
   const years = names
@@ -154,6 +187,7 @@ function latinShare(text: string): number {
 export function dropNamesakes<T extends NamesakePage>(
   sources: readonly T[],
   film: {
+    mediaType: 'movie' | 'series'
     /** Every name the film goes by, for {@link captionYears}. */
     names: readonly string[]
     year: number | null
@@ -161,37 +195,70 @@ export function dropNamesakes<T extends NamesakePage>(
   }
 ): { kept: T[]; dropped: DroppedNamesake[] } {
   const wanted = directorWords(film.directors)
-  if (wanted.size === 0 || film.year == null) return { kept: [...sources], dropped: [] }
+  if (film.mediaType !== 'movie' || wanted.size === 0 || film.year == null) {
+    return { kept: [...sources], dropped: [] }
+  }
 
   const pages = sources.map((source) => {
-    const body = cleanSourceText(source.text).text
+    const text = withoutMarkup(cleanSourceText(source.text).text)
     return {
-      body,
+      text,
       heading: headingYears(source),
+      captions: captionYears(text, film.names),
       named: foldNameWords(`${source.title}\n${source.text}`).some((word) => wanted.has(word)),
     }
   })
   if (!pages.some((page) => page.named)) return { kept: [...sources], dropped: [] }
 
-  const filmYears = [film.year, ...pages.filter((page) => page.named).flatMap((page) => page.heading)]
+  // A caption teaches only where the heading gives no year: an encyclopedia's
+  // "for the 1984 film, see Silver City (1984 film)" is a caption as well.
+  const filmYears = [
+    film.year,
+    ...pages
+      .filter((page) => page.named)
+      .flatMap((page) => (page.heading.length > 0 ? page.heading : page.captions)),
+  ]
   const isFilmYear = (year: number) =>
     filmYears.some((known) => Math.abs(known - year) <= YEAR_TOLERANCE)
 
   const dropped: DroppedNamesake[] = []
   const kept = sources.filter((source, i) => {
     const page = pages[i]
-    if (page.named || latinShare(page.body) < NAMESAKE_MIN_LATIN_SHARE) return true
-    // What it says it is about outranks what it mentions: a review of the 2019
-    // film can name 2008 in passing.
-    const own = [...new Set([...page.heading, ...captionYears(page.body, film.names)])]
-    if ((own.length > 0 ? own : yearsIn(page.body)).some(isFilmYear)) return true
+    if (page.named || latinShare(page.text) < NAMESAKE_MIN_LATIN_SHARE) return true
+    const own = [...new Set([...page.heading, ...page.captions])]
+    const said = yearsIn(page.text)
+    // With years of its own, all another's, only the film's EXACT year in its
+    // text keeps it. A year either side is too weak there: the 1984 *Silver
+    // City* is set in 1950, one off the western's 1951.
+    const ours =
+      own.length > 0
+        ? own.some(isFilmYear) || said.some((year) => filmYears.includes(year))
+        : said.some(isFilmYear)
+    if (ours) return true
     dropped.push({
       domain: source.domain,
       title: source.title,
       ...(source.url ? { url: source.url } : {}),
+      chars: page.text.length,
       ownYears: own,
     })
     return false
   })
   return { kept, dropped }
+}
+
+/**
+ * Whether dropping these pages is what left a title too thin to write from.
+ *
+ * THE QUESTION THE FLOOR CANNOT ASK. Left to it, the title would be stored as a
+ * decline, which is permanent and says only "thin sources", when what the
+ * search really found was mostly another film. `false` when the title was
+ * already too thin with them, which is an ordinary decline.
+ */
+export function namesakesLeftTooLittle(
+  left: readonly RetrievedSource[],
+  dropped: readonly DroppedNamesake[]
+): boolean {
+  if (dropped.length === 0 || !sourcesTooThin(left)) return false
+  return !sourcesTooThin([...left, ...dropped.map(({ domain, chars }) => ({ domain, chars }))])
 }

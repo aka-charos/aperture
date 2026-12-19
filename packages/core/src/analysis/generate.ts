@@ -67,7 +67,7 @@ import {
 } from './curatedSearch.js'
 import { cleanSources, markStrippedChars } from './sourceCleanup.js'
 import { dropLowValueSources } from './sourceQuality.js'
-import { dropNamesakes } from './namesakes.js'
+import { dropNamesakes, namesakesLeftTooLittle } from './namesakes.js'
 import { filterSourcesByJudgment } from './judgeSources.js'
 import type { SourceJudgmentOutcome } from './sourceJudgment.js'
 import { findStructureProblem } from './structure.js'
@@ -728,6 +728,7 @@ export async function retrieveSources(
   // first takes its host's slot from the page about this film. See
   // ./namesakes.ts.
   const { kept: sameFilm, dropped: namesakes } = dropNamesakes(worthwhile, {
+    mediaType: subject.mediaType,
     names: filmNames,
     year: subject.year,
     directors: subject.directors,
@@ -854,12 +855,19 @@ export async function retrieveSources(
     'Retrieved sources for analysis'
   )
 
+  const evidence = sources.map((s) => ({ domain: s.domain, chars: s.text.length }))
+  // THE NAMESAKE FILTER MAY NOT RETIRE A TITLE, so this is asked before the
+  // floor can store a decline, and before a model is paid to write from it.
+  if (namesakesLeftTooLittle(evidence, namesakes)) {
+    throw new NamesakeSourcesError(subject.title, sources.length, namesakes.length)
+  }
+
   return {
     sources,
     // Only when it ran: an absent outcome and an empty one say different
     // things, and the report is written to tell them apart.
     ...(judged.outcome ? { judged: judged.outcome } : {}),
-    evidence: sources.map((s) => ({ domain: s.domain, chars: s.text.length })),
+    evidence,
     retrievedChars,
   }
 }
@@ -1868,6 +1876,27 @@ export class AnalysisCancelledError extends Error {
   constructor() {
     super('Title analysis cancelled')
     this.name = 'AnalysisCancelledError'
+  }
+}
+
+/**
+ * Thrown when most of what the search found is about another film of the same
+ * name, and what is left is too little to write from.
+ *
+ * NEITHER A DECLINE NOR A FAILURE, which is why it has a class. A decline is
+ * permanent, and "the web has nothing" is not what was learned. A failure
+ * counts toward `CONSECUTIVE_FAILURE_LIMIT`, and the job meets pending titles in
+ * the same order every run: five of these together would abort it each time and
+ * blame the retrieval service. So the batches pass over it - the row stays
+ * unwritten and pending, and a later search can find more.
+ */
+export class NamesakeSourcesError extends Error {
+  constructor(title: string, left: number, dropped: number) {
+    super(
+      `Only ${left} page(s) found are about "${title}"; ${dropped} more were about another film of ` +
+        `the same name. That is too little to write from, so it stays pending.`
+    )
+    this.name = 'NamesakeSourcesError'
   }
 }
 

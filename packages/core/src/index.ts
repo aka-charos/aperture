@@ -2109,6 +2109,7 @@ export {
   decideAnalysisFloor,
   budgetSources,
   isListingDomain,
+  NamesakeSourcesError,
   analyseTitle,
   getStoredAnalysis,
   isAnalysisStale,

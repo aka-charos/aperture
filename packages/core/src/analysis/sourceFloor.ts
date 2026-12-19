@@ -137,6 +137,24 @@ export type RetrievalEvidence =
   | { mode: 'crw'; sources: RetrievedSource[] }
   | { mode: 'grounding'; chunkCount: number }
 
+/**
+ * Whether these documents are too few, or too empty, to write from.
+ *
+ * Its own function because the floor is not the only thing that must know: a
+ * filter that drops pages for being about another film has to see that it was
+ * the one to bring a title here (`NamesakeSourcesError` in ./generate.ts).
+ */
+export function sourcesTooThin(sources: readonly RetrievedSource[]): boolean {
+  const substantive = sources.filter((s) => s.chars >= MIN_SUBSTANTIVE_SOURCE_CHARS)
+  if (substantive.length < MIN_SUBSTANTIVE_SOURCES) return true
+
+  // Plenty of text, none of it writing. Whatever the model produced here came
+  // from its own pretrained knowledge dressed in retrieved cast lists, which
+  // is precisely what this module exists to stop. Not checkable under native
+  // grounding, where the domains are never disclosed.
+  return substantive.every((s) => isListingDomain(s.domain))
+}
+
 export interface FloorInput {
   /** Prose with the SOURCES line already stripped. */
   text: string
@@ -160,22 +178,8 @@ export function decideAnalysisFloor(input: FloorInput): FloorDecision {
     if (input.evidence.chunkCount < MIN_GROUNDING_CHUNKS) {
       return { store: false, reason: 'thin_sources' }
     }
-  } else {
-    const substantive = input.evidence.sources.filter(
-      (s) => s.chars >= MIN_SUBSTANTIVE_SOURCE_CHARS
-    )
-
-    if (substantive.length < MIN_SUBSTANTIVE_SOURCES) {
-      return { store: false, reason: 'thin_sources' }
-    }
-
-    // Plenty of text, none of it writing. Whatever the model produced here came
-    // from its own pretrained knowledge dressed in retrieved cast lists, which
-    // is precisely what this module exists to stop. Not checkable under native
-    // grounding, where the domains are never disclosed.
-    if (substantive.every((s) => isListingDomain(s.domain))) {
-      return { store: false, reason: 'thin_sources' }
-    }
+  } else if (sourcesTooThin(input.evidence.sources)) {
+    return { store: false, reason: 'thin_sources' }
   }
 
   // Short means the model took the exit — a correct answer about the work

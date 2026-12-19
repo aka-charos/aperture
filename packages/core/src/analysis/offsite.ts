@@ -36,6 +36,7 @@ import { getAnalysisPromptVariant } from './promptSetting.js'
 import { selectPendingTitles } from './titles.js'
 import { CONSECUTIVE_FAILURE_LIMIT, SELECT_BATCH } from './job.js'
 import {
+  NamesakeSourcesError,
   readAnalysis,
   retrieveSources,
   storeAnalysisOutcome,
@@ -253,6 +254,14 @@ async function prepareBatch(
               `UPDATE analysis_offsite_items SET status = 'retrieval_failed', error = $2 WHERE id = $1`,
               [item.id, reason]
             )
+            // Released the same way, but the retrieval service answered: it is
+            // not one of the failures in a row that stop a batch.
+            if (err instanceof NamesakeSourcesError) {
+              logger.info({ batchId, title: title.subject.title, reason }, 'Offsite title passed over')
+              if (shouldStop()) break outer
+              failed++
+              continue
+            }
             logger.warn({ err, batchId, title: title.subject.title }, 'Offsite retrieval failed')
             if (shouldStop()) break outer
             failed++

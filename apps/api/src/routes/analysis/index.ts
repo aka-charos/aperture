@@ -18,6 +18,7 @@ import { requireAuth } from '../../plugins/auth.js'
 import { viewerScope } from '../../lib/viewerScope.js'
 import { analysisProvenance } from './provenance.js'
 import {
+  NamesakeSourcesError,
   analyseTitle,
   getStoredAnalysis,
   isAnalysisStale,
@@ -188,6 +189,10 @@ function describeAnalysisFailure(err: unknown): { status: number; error: string 
       error: 'Title Analysis is not configured. Set it up in Settings > AI.',
     }
   }
+
+  // The search worked and found the wrong film, so its own words: blaming the
+  // retrieval service below would send the operator to a service that is fine.
+  if (err instanceof NamesakeSourcesError) return { status: 503, error: err.message }
 
   // This message used to blame the daily search quota unconditionally -- wrong
   // twice over. It named the wrong half of the job for a model failure, and it

@@ -27,7 +27,7 @@
  * is therefore sized as "a long overnight run", not as anyone's allowance.
  */
 import { createChildLogger } from '../lib/logger.js'
-import { AnalysisCancelledError, analyseTitle } from './generate.js'
+import { AnalysisCancelledError, NamesakeSourcesError, analyseTitle } from './generate.js'
 import { checkModeReadiness } from './mode.js'
 import { getSourceWeedingStatus } from './judgeSources.js'
 import { sourceWeedingLogLine } from '../lib/decisionModelRules.js'
@@ -272,6 +272,17 @@ export async function generateTitleAnalyses(
             report()
             return result
           }
+
+          // Not this run's fault and not a fault at all: see the class. Given
+          // back to the budget, like a cancelled title, so a few of them at
+          // the front of the queue cannot eat the run.
+          if (err instanceof NamesakeSourcesError) {
+            result.processed--
+            say('info', `⏭️ ${title.subject.title} — passed over: ${err.message}`)
+            report()
+            continue
+          }
+
           // No row was written, so this title stays pending and the NEXT run
           // picks it up — which is the entire reason a failure must not be
           // stored as a decline. `attempted` is what keeps this run finite.

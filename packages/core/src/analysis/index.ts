@@ -157,6 +157,7 @@ export {
 
 export {
   decideAnalysisFloor,
+  sourcesTooThin,
   isListingDomain,
   MIN_ANALYSIS_CHARS,
   MIN_GROUNDING_CHUNKS,
@@ -230,6 +231,7 @@ export {
   analyseTitle,
   getStoredAnalysis,
   AnalysisCancelledError,
+  NamesakeSourcesError,
   type StoredAnalysis,
   type AnalyseTitleOptions,
 } from './generate.js'
