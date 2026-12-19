@@ -122,7 +122,7 @@ function tokenize(text: string): Token[] {
 const wordsOf = (text: string): string[] => tokenize(text).map((token) => token.word)
 
 /** Lower-case words that may sit inside a capitalised name ("Lars von Trier"). */
-const PARTICLES: ReadonlySet<string> = new Set([
+export const NAME_PARTICLES: ReadonlySet<string> = new Set([
   'af', 'al', 'av', 'ben', 'bin', 'da', 'das', 'de', 'degli', 'dei', 'del', 'della', 'delle', 'dello',
   'den', 'der', 'des', 'di', 'do', 'dos', 'du', 'el', 'ibn', 'la', 'le', 'lo', 'op', 'ten', 'ter', 'van',
   'vom', 'von', 'y', 'zu', 'zum', 'zur',
@@ -395,7 +395,7 @@ function looseMatchAt(prepared: PreparedText, i: number, wanted: readonly string
       if (token.initial && parts[j][0] !== wanted[matched]) continue
     }
     const inner = j > i && matched < wanted.length - 1
-    if (!NAME_CASED.test(token.word) && !(inner && PARTICLES.has(token.word))) return 0
+    if (!NAME_CASED.test(token.word) && !(inner && NAME_PARTICLES.has(token.word))) return 0
     for (const part of parts[j]) {
       if (matched >= wanted.length || part !== wanted[matched]) return 0
       matched += 1
@@ -430,7 +430,7 @@ interface PreparedTitle {
 /** Korean and Cantonese given names romanised with a lower-case second syllable: "Joon-ho", "Kar-wai". */
 const ROMANISED_GIVEN_NAME = /^\p{Lu}\p{Ll}+-\p{Ll}+$/u
 
-const surnameKey = (word: string): string => (PARTICLES.has(word.toLowerCase()) ? word.toLowerCase() : word)
+const surnameKey = (word: string): string => (NAME_PARTICLES.has(word.toLowerCase()) ? word.toLowerCase() : word)
 
 /**
  * A surname as one key whatever case its opening particle was stored in, so
@@ -628,7 +628,7 @@ function findMentions(prepared: PreparedText, title: PreparedTitle, analysis: An
       for (let count = 4; count >= 2; count--) {
         if (i + count > tokens.length || !free(i, count) || !joinedRun(text, tokens, i, count)) continue
         const words = tokens.slice(i, i + count).map((token) => token.word)
-        if (!words.every((word, j) => NAME_CASED.test(word) || (j > 0 && j < count - 1 && PARTICLES.has(word)))) {
+        if (!words.every((word, j) => NAME_CASED.test(word) || (j > 0 && j < count - 1 && NAME_PARTICLES.has(word)))) {
           continue
         }
         const written = text.slice(tokens[i].start, tokens[i + count - 1].end)
@@ -719,7 +719,7 @@ function decidedNames(title: PreparedTitle, characters: readonly string[]): Deci
     if (!character?.trim()) continue
     characterNames.add(foldedName(character))
     for (const word of wordsOf(character)) {
-      if (PARTICLES.has(word.toLowerCase()) || word.length < 2) continue
+      if (NAME_PARTICLES.has(word.toLowerCase()) || word.length < 2) continue
       characterNames.add(foldedName(word))
     }
   }

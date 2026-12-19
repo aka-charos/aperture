@@ -3038,3 +3038,28 @@ The Drama's answer still credited the editor with a comparison to Haneke that is
 **Review fixes, same day.** A code review of the two commits found nine things; all are fixed. (1) The "Doc [n]" check ran on grounded answers too, which number nothing and were never measured; `readAnalysis` now takes a required `numberedSources`, false under grounding. (2) When the first engine was walled the criticism and interview searches were asked again one after the other; they now go out together. (3) Interview pages were water-filled into the same budget as the reviews, which F-124's rule forbids ("more documents at smaller slices would cut material the model demonstrably reaches"): `budgetInterviewsLast` budgets the other pages exactly as before and gives interviews only what is left, none under the minimum slice. On the live 150,000-character budget nothing changes; at the shipped 16,000 the interviews are left out rather than the reviews cut. (4) A host can appear twice, so the retrieval log and the bench report name such pages by title (`pageLabel`), and the stripped-character count rides on each page (`markStrippedChars`) instead of a map. (5) The settings card now takes the interview ceiling from the server instead of hardcoding 8, and its number parser turned a typed 0 into the default (`parseInt('0') || 4`), so neither the interview nor the criticism search could be switched off from the card; a 0 now saves as 0. The retry after "Doc [n]" stays blind: it helps only a model that samples, as Qwen4 does at temperature 1.0, and its log line now names the references found.
 
 **Not verified.** No series was run. The retrieval was tried on two films, the queries on three, and each film was written once. Search rankings move between runs: the YouTube share went from one in eight to two in four on the same query an hour apart.
+
+## F-222
+
+**Pages about another film of the same name are dropped before the prompt (2026-12-19).**
+
+**How it showed.** The operator asked for a check of the 39 films Qwen4 wrote on 2026-12-18. Five had been given a page about a different film: the BFI on the 2019 *Waves* for the Czech one of 2024, Ebert on the 1998 *Twilight* for György Fehér's of 1990, the BFI on the 1945 *Dead of Night* for Bob Clark's, three pages on the Indian *Kill* for Okamoto's *Kill!*, Ebert on John Sayles's *Silver City* for the western of 1951. No article used any of it, so the cost so far was budget and a host's slot, not a false fact.
+
+**Why nothing saw it.** `isOffTopic` asks whether a page names the film, which a namesake does by definition, and it skips titles under five letters (*Kill!*, *Mass*, *Z*). The decision model scored these pages 0.56 to 0.95: its question gives a title and a year, never the director, and they are good reviews. The curated search makes them likely, since an engine asked for an obscure film on twenty named sites answers with the famous one.
+
+**The obvious rule was wrong.** In the stored sources of 5,799 analyses, 539 of 39,644 pages (in 409 titles) are headed with a year more than three from the library's. A sample of 133 was fetched and sorted by hand, from each page's title, address and how often it names the director:
+
+| | pages | the right film |
+| --- | --- | --- |
+| name the film's director | 68 | 64 |
+| do not | 65 | 2, one of them a 348-character stub |
+
+The library dates a film by its release here as often as by its making (*Ikiru* 1956, *Häxan* 1929, *Show Me Love* 2003), so a year rule would have dropped 64 good pages to catch 67 bad ones. The director's name separates them.
+
+**What shipped.** `namesakes.ts` (pure, pinned), after `dropLowValueSources` and before the one-per-host cut. A page goes when no part of any director's name appears anywhere on it, it is mostly in Latin script, and the years it gives itself (heading, end of address, a caption such as "Silver City (Sophia Turkiewicz, Australia, 1984)") are all another film's; with none of those, when no year within one of the film's appears in its text. Nothing is dropped unless some other page names the director, so a credit the critics spell differently cannot empty a retrieval, and the headings of pages that do name the director add their years to the film's. The caption test came from the live trial: the 1984 *Silver City* is set in 1950, and that year in its text had passed for 1951. The job log names each dropped page with its address.
+
+**Measured as built.** Every page of the 39 films and of 40 random ones, 625 pages: 17 dropped. Checked one by one, 13 were another film and four carried no text about any (a Film Comment index stub, three Slant pages that arrived as site news); no page worth having was lost. Of 58 pages from non-English sites, none was dropped. Live, over the five affected films and *Mass*: between one and four dropped a film, none from *Mass*.
+
+**What it lets through.** A remake's review that mentions the original's director (the 2023 *Retribution*), another film of the same year (*A Woman Kills*, 1968, for *Kill!*), and anything about a title with no director on file, which is nearly every series. A director with a common first name is "named" by any page with that name in its cast. Every one of these errs toward keeping the page.
+
+**Not changed.** The decision model's question still does not name the director. Adding it would move every score, and the bar would have to be argued again.

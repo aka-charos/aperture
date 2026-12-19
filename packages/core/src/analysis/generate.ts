@@ -67,6 +67,7 @@ import {
 } from './curatedSearch.js'
 import { cleanSources, markStrippedChars } from './sourceCleanup.js'
 import { dropLowValueSources } from './sourceQuality.js'
+import { dropNamesakes } from './namesakes.js'
 import { filterSourcesByJudgment } from './judgeSources.js'
 import type { SourceJudgmentOutcome } from './sourceJudgment.js'
 import { findStructureProblem } from './structure.js'
@@ -722,12 +723,28 @@ export async function retrieveSources(
     )
   }
 
+  // Pages about another film of the same name, which every test above passes
+  // because they do name it. Before the one-per-host cut, or a namesake ranked
+  // first takes its host's slot from the page about this film. See
+  // ./namesakes.ts.
+  const { kept: sameFilm, dropped: namesakes } = dropNamesakes(worthwhile, {
+    names: filmNames,
+    year: subject.year,
+    directors: subject.directors,
+  })
+  if (namesakes.length > 0) {
+    logger.warn(
+      { title: subject.title, year: subject.year, dropped: namesakes },
+      'Dropped pages about another film of the same name'
+    )
+  }
+
   // Two pages from one host is one host. Dropped after the low-value test, so
   // the slot that survives is the best-ranked page that host offered rather
   // than whichever of its pages the search happened to rank first.
   // Counted per search: an interview may sit beside a review from the same
   // host, since they are different documents. See ./interviewSearch.ts.
-  const { kept: oneEach, dropped: sameDomain } = keepOnePerDomainPerSearch(worthwhile)
+  const { kept: oneEach, dropped: sameDomain } = keepOnePerDomainPerSearch(sameFilm)
   if (sameDomain.length > 0) {
     logger.warn(
       { title: subject.title, dropped: sameDomain.map((source) => source.domain) },
@@ -827,6 +844,7 @@ export async function retrieveSources(
           (s.kept ? '' : ` DROPPED ${s.url ?? ''}`.trimEnd())
       ),
       domains: sources.map((s) => s.domain),
+      namesakes: namesakes.length,
       // Survives the budget, which is the number that matters: a criticism
       // page found and then dropped for space is not a criticism page read.
       fromCriticism: sources.filter((s) => s.curated === true).length,
