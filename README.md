@@ -14,13 +14,13 @@ Works for **movies** and **TV series**, in **14 languages**, and shows each view
 
 ## About this fork
 
-This repository ([aka-charos/aperture](https://github.com/aka-charos/aperture)) is a fork of [dgruhin-hrizn/aperture](https://github.com/dgruhin-hrizn/aperture). It is based on upstream **v0.7.8** and carries more than eight hundred commits of features and fixes on top. Upstream has since released versions up to v1.0.2; those releases are **not** merged here, though some of their fixes and performance work have been adapted.
+This repository ([aka-charos/aperture](https://github.com/aka-charos/aperture)) is a fork of [dgruhin-hrizn/aperture](https://github.com/dgruhin-hrizn/aperture). It is based on upstream **v0.7.8** and carries more than nine hundred commits of features and fixes on top. Upstream has since released versions up to v1.0.3 (2026-11-08); those releases are **not** merged here, though some of their fixes and performance work have been adapted.
 
 - Active development happens on **`dev`**. That is the branch to deploy from.
 - `main` is a plain mirror of upstream, kept identical to it. Nothing is developed there, and nothing from `dev` goes to it.
 - Images are published to **`ghcr.io/aka-charos/aperture:dev`** whenever a push to `dev` changes the application (`apps/`, `packages/`, `db/`, `docker/` or the lockfile) and passes lint and typecheck. That tag is built for **amd64 only** — see [ARM hosts](#arm-hosts).
 - Version identity is two fields, not one string: `APP_VERSION` is the upstream lineage (`0.7.8`), `APP_BUILD` is the fork build (`mod.<commits>.g<sha>`). Both appear in the admin console and in `/api/health`.
-- GitHub shows this fork as hundreds of commits "behind" upstream. That counter overstates the gap, since most of it is work already here under other hashes. What is really missing is upstream's release work from v0.7.9 to v1.0.2. See [Staying in step with upstream](docs/upstream-sync.md).
+- GitHub shows this fork as hundreds of commits "behind" upstream. That counter overstates the gap, since most of it is work already here under other hashes. What is really missing is upstream's release work from v0.7.9 to v1.0.3. See [Staying in step with upstream](docs/upstream-sync.md).
 
 **This README is written as a delta against upstream v0.7.8**, in three layers:
 
@@ -28,12 +28,12 @@ This repository ([aka-charos/aperture](https://github.com/aka-charos/aperture)) 
 - [What this fork changes](#what-this-fork-changes) — the same ground area by area. Each section is marked **new** or **reworked**, and a reworked one opens with what upstream already had.
 - [What this fork fixes](#what-this-fork-fixes) — defects in code inherited from upstream, grouped by area.
 
-What arrived unchanged is under [Inherited from upstream](#inherited-from-upstream). The commits behind it are classified in [docs/fork-divergence.md](docs/fork-divergence.md), up to 2026-11-08. Of the 822 commits it covers:
+What arrived unchanged is under [Inherited from upstream](#inherited-from-upstream). The commits behind it are classified in [docs/fork-divergence.md](docs/fork-divergence.md), up to 2026-12-19. Of the 937 commits it covers:
 
-- **67** add something upstream had no form of.
-- **330** enhance something upstream already had.
-- **115** fix a defect in inherited code, and **60** more fixes ride inside other commits.
-- **214** fix the fork's own work.
+- **71** add something upstream had no form of.
+- **379** enhance something that already existed, in upstream or in the fork.
+- **123** fix a defect in inherited code, and **65** more such fixes ride inside other commits.
+- **262** fix the fork's own work.
 - The rest are docs, chores and measurement.
 
 ### At a glance
@@ -42,21 +42,21 @@ What arrived unchanged is under [Inherited from upstream](#inherited-from-upstre
 
 | Area                  | What the fork added                                                                                                                                                                                                                                                                                                                                     |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Title analysis**    | An optional critic-informed article per title, written from self-hosted search (fastCRW) or Google grounding, with the people and films it names linked, plus a bench that runs several models and prompt versions on byte-identical sources (including models you run by hand), offsite batches for a model on another machine, and an optional model that weeds out documents carrying nothing.  |
+| **Title analysis**    | An optional critic-informed article per title, written from self-hosted search (fastCRW) or Google grounding, with the people and films it names linked and previewed on hover, plus a bench that runs several models and prompt versions on byte-identical sources (including models you run by hand), offsite batches for a model on another machine, and an optional model that weeds out documents carrying nothing.  |
 | **Next from here**    | What to watch after a title: what is closest in feel, the people behind it weighed by your own record, its themes and studios as rows of their own, a guided walk, and a map — every suggestion with reasons you can check.                                                                                                                             |
 | **Emby home screen**  | Top Picks, each viewer's own picks, what connections recommended them and playlists they choose, as rows on every viewer's Emby home screen — placed per row type by the admin, and each viewer switches and places their own on one settings page. No duplicate items and no STRM files.                                                               |
-| **Notifications**     | Per-event notifications — Watch This, request outcomes, issue replies, new recommendations — by email and to a companion Android app (not part of this repository), chosen by each viewer; and admin-written newsletters with library title cards, sent to groups of people who opted in.                                                               |
+| **Notifications**     | Per-event notifications — Watch This, request outcomes, issue replies, new recommendations — by email and to a companion Android app (not part of this repository), chosen by each viewer; and admin-written newsletters with library title cards and a writing assistant, sent to groups of people who opted in.                                                               |
 | **Sharing**           | Admin-paired connections: see who you know watched a title, browse each other's history, and recommend a title to someone on **Watch This**, where the Sent tab shows whether they watched it.                                                                                                                                                          |
 | **Watch state**       | Watched ticks and `8/24` episode progress on posters; rating a film the server never saw play asks roughly when you watched it and marks it played.                                                                                                                                                                                                     |
 | **Requests & issues** | Problem reports filed in Seerr under the reporter's own account, with threaded replies; search-and-request inside the app; a franchise page listing what is owned, missing and announced.                                                                                                                                                               |
-| **AI**                | Web Search and Title Analysis roles; LM Studio, Unsloth Studio and Z.AI providers; reasoning-effort and sampling controls in each model's own vocabulary; fallback models and keys; a spend dashboard that measures what calls cost.                                                                                                                    |
-| **Recommender**       | Taste twins, reserved slots for stated interests and acclaimed titles, era affinity, an activity gate that skips pointless regenerations, and a job to rebuild every taste profile.                                                                                                                                                                     |
+| **AI**                | Web Search, Title Analysis and Analysis Links roles; LM Studio, Unsloth Studio and Z.AI providers; the flex tier and a pinned endpoint on OpenRouter; reasoning-effort and sampling controls in each model's own vocabulary; fallback models and keys; a spend dashboard that measures what calls cost.                                                                                                                    |
+| **Recommender**       | Taste twins, reserved slots for stated interests and acclaimed titles, era affinity, a stated lift for directors and creators you keep watching, an activity gate that skips pointless regenerations, and a job to rebuild every taste profile.                                                                                                                                                                     |
 | **Evaluation**        | An offline retrieval harness — held-out ranking against baselines, nearest-neighbour dumps, every stored embedding set measured — archived and exported as CSV.                                                                                                                                                                                         |
 | **Branding & text**   | Rename the instance, mount your own logo and favicon, set brand colours, edit any UI string where it appears on screen, in the translations editor or via CSV, restrict which languages users may pick, and a Greek locale.                                                                                                                             |
 | **Appearance**        | Light, Black and Dark, picked per browser from the app bar or Settings → Display, with every text colour checked for contrast on every surface.                                                                                                                                                                                                         |
-| **Admin & security**  | Read-only "view as user", a deployment-posture panel that checks against live traffic, runtime-editable trusted proxies, a record of every permission change, an account-drift report across the media server, LLDAP and Aperture, LLDAP email import, an SMTP connection for outgoing email, n8n, Tavily and an optional nightly IMDb ratings refresh. |
+| **Admin & security**  | Read-only "view as user", a deployment-posture panel that checks against live traffic, runtime-editable trusted proxies, a record of every permission change, an account-drift report across the media server, LLDAP and Aperture, LLDAP email import, an SMTP connection for outgoing email, API keys read from Bitwarden Secrets Manager, n8n, Tavily and an optional nightly IMDb ratings refresh. |
 | **Unified rating**    | One rating per title — IMDb with the Metacritic and Rotten Tomatoes critic scores for films, IMDb for series — shown on the title page, in Browse and on posters, and scored by the recommender, with what it is made of on hover.                                                                                                                      |
-| **Translation**       | Plot, full synopsis and critic-informed analyses machine-translated into every enabled interface language through any OpenAI-compatible endpoint, shown by default with the original one click away.                                                                                                                                                    |
+| **Translation**       | Plot, full synopsis, critic-informed analyses and the biographies of people they name, machine-translated into every enabled interface language through any OpenAI-compatible endpoint, shown by default with the original one click away.                                                                                                                                                    |
 | **Onboarding & help** | A welcome tour on first sign-in, "show me around" tours per screen, a getting-started list, first-visit tips, and the user and admin guides read inside the app (English, and Greek for the user guide).                                                                                                                                                |
 | **Decision model**    | An optional yes/no model asked whether a recommendation's evidence is a real reason for the pick, benchmarked and labelled blind in the console, plus a shadow check on written explanations. Nothing depends on it.                                                                                                                                    |
 
@@ -66,17 +66,18 @@ What arrived unchanged is under [Inherited from upstream](#inherited-from-upstre
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **AI roles & providers**   | Model picker with prices, tool-calling and reasoning badges from live catalogs; real capability detection for OpenRouter and local servers; one provider key shared across roles; provider errors logged in the provider's own words; a Chat Test that proves the model can call a tool, with a time limit so it always answers. |
 | **Embeddings**             | A 2560-wide table, a stored-sets panel showing what switching would cost, mean-centred vectors, retrieval modes where a model supports one, and a canonical text that stopped embedding nationality six times.                                                                                                                                                                                   |
-| **Recommender**            | MMR diversity, availability-adjusted genre preference, completion-weighted series, match insights on every scored title, explanations written from real data and reused when nothing the model was shown has changed, an explanations-only rerun, one-click rewrite of a single pick's explanation, and interest slots backed by a tag on the title rather than by how near it sits to a phrase. |
+| **Recommender**            | MMR diversity, availability-adjusted genre preference, completion-weighted series, match insights on every scored title, explanations written from real data and reused when nothing the model was shown has changed, an explanations-only rerun, one-click rewrite of a single pick's explanation, a Regenerate that keeps the current list until the new one is ready, favourites read as bookmarks until they are watched, and interest slots backed by a tag on the title rather than by how near it sits to a phrase. |
 | **Assistant**              | Intent routing with a grounded web search (Google, Tavily and fastCRW), a taste-profile section on every discovery answer shown as tabs of card grids, dock and full page, live status, turns saved by the server, episode search, stored analyses, what is coming next for followed shows, and limits a request states (genre, years, rating, runtime) kept on every section; Stop that ends the turn on the server and keeps what was written; up to three suggested replies under each answer; and a named title found without its "The" or with a small typo. |
-| **Discovery & requests**   | Candidates embedded and ranked by taste, a tuning panel with measured influence, requests filed as the person who made them, in-app approve/decline, and gap analysis of missing TV seasons by network.                                                                                                                                                                                          |
+| **Discovery & requests**   | Candidates embedded and ranked by taste, a tuning panel with measured influence, requests filed as the person who made them, in-app approve/decline, status filters and sorting on requests and issues, and gap analysis of missing TV seasons by network.                                                                                                                                                                                          |
 | **Watch stats & history**  | Every figure opens the titles behind it; heatmap and taste-vs-crowd sections; whole-history search; a Watcher Identity written from played titles and rewritten by the recommendation run whenever the taste profile moves.                                                                                                                                                                      |
-| **Browse, search, detail** | A searchable country filter that matches a title's country of origin, a Browse selection that lives in the URL so Back restores it, search that ignores accents and punctuation and matches original titles, detail pages that state each fact once, and collections written to Emby as Box Sets; lists that ignore a late reply to an older query and say where a page failed, with Try again; and a Search page that shows title matches while the semantic ones are on their way. |
+| **Browse, search, detail** | A searchable country filter that matches a title's country of origin, a Browse selection that lives in the URL so Back restores it, search that ignores accents and punctuation and matches original titles, detail pages that state each fact once, and collections written to Emby as Box Sets; lists that ignore a late reply to an older query and say where a page failed, with Try again; a Search page that shows title matches while the semantic ones are on their way, keeps its filters in the address and says which matching titles the library lacks; file details beside the title; and person pages that list every credited title. |
+| **Playlists & collections** | A web search per list, a minimum and maximum size, picks held to the theme the seeds share, preview picks that can become seeds, and previews that build in the background. |
 | **Dashboard & Watching**   | Titles open in the detail dialog over the page, shows that aired recently appear for viewers who were caught up, upcoming episodes only inside a two-month horizon, bigger posters, and posters that end on a whole poster.                                                                                                                                                                      |
 | **Language**               | A flag in the app bar switches the app language, recommendations follow it by default, and the login page has its own flag. The translations editor works one language at a time with untranslated counts.                                                                                                                                                                                       |
 | **User settings**          | Four tabs by subject — Recommendations, Display, Account and the Emby home screen — one card layout, and saves that cannot overtake each other.                                                                                                                                                                                                                                                  |
 | **Graphs**                 | The legend highlights connection types instead of removing lines, lists only the types the graph carries, and the layout fits itself to the view; in Explore a click opens the title in place.                                                                                                                                                                                                   |
 | **Mobile**                 | A layout pass over the shell, detail pages, dashboard, Explore, Top Picks, My Requests and Watch Stats, with touch-sized targets, and a phone first screen whose app bar, checklist and tour offer fit a narrow screen.                                                                                                                                                                          |
-| **Admin console**          | A two-level nav generated from one registry — 10 groups, 52 sections — with a ⌘⇧K palette over sections, individual settings and every job, and a Guide button on every section.                                                                                                                                                                                                                 |
+| **Admin console**          | A two-level nav generated from one registry — 10 groups, 54 sections — with a ⌘⇧K palette over sections, individual settings and jobs, and a Guide button on every section.                                                                                                                                                                                                                 |
 | **Access**                 | Access as its own switch, library access that follows the media server, permissions decided on the server, scoped API keys, an assistant permission, and accounts deleted from the media server paused and removable by an admin.                                                                                                                                                                |
 | **Jobs**                   | Weekly schedules on several weekdays, biweekly runs, cancellation that holds a slot until the work stops, a stall guard on streamed model calls, per-run caps and logs that keep their head; jobs that read the whole media server take turns; requests to it with a cap per server and a limit on a silent answer; schedules that keep their minute, with the next run worked out in the server's time zone; and chains that run jobs one after another, each starting when the one before it ends. |
 | **Legacy library output**  | STRM and symlink libraries are now one switch, off on a new install; switching it off writes nothing, and a removal job clears what was written. Recommendations are read in the app and on the Emby home screen instead.                                                                                                                                                                        |
@@ -87,10 +88,10 @@ What arrived unchanged is under [Inherited from upstream](#inherited-from-upstre
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Security**                | Any request carrying `x-internal-request: true` passed admin checks on about 163 endpoints, including the one returning the media-server API key. Session tokens were stored verbatim, API keys carried full admin authority, and an image proxy answered without a session.          |
 | **Library access**          | Every viewer saw every enabled library whatever their media-server account could open, and a pick from a hidden library was playable through their own generated library.                                                                                                             |
-| **Lost data**               | Pressing Regenerate deleted the viewer's Watcher Identities, excluded libraries and algorithm settings. A run with no picks could delete generated libraries from disk, restoring an uploaded backup always failed, and a restore that failed part-way left a half-replaced database. |
+| **Lost data**               | Pressing Regenerate deleted the viewer's Watcher Identities, excluded libraries and algorithm settings. A run with no picks could delete generated libraries from disk, restoring an uploaded backup always failed, a restore that failed part-way left a half-replaced database, and Regenerate emptied the list for as long as the run took. |
 | **Watched vs favourited**   | Favouriting a title counted as watching it in about fifteen places, from Home's tiles and Watch Stats to the assistant.                                                                                                                                                               |
 | **Recommender**             | Disliked titles still pulled the taste profile toward them, "% Match" could pass 100%, a 20% diversity setting acted as a hard sort by genre, and favourites were recommended back.                                                                                                   |
-| **Discovery & requests**    | Discover's taste term never ran, so popularity decided half the ranking, and every request was filed as the admin and auto-approved.                                                                                                                                                  |
+| **Discovery & requests**    | Discover's taste term never ran, so popularity decided half the ranking, every request was filed as the admin and auto-approved, and one whose answer Seerr lost was recorded as failed.                                                                                                                                                  |
 | **Enrichment & embeddings** | Adding an OMDb key later did nothing, OMDb's quota errors retired titles as "not found", a failed MDBList batch was stamped "no data" for good, and enriched keywords never reached the embeddings.                                                                                   |
 | **Assistant & search**      | Leaving a chat mid-turn lost the exchange, a resumed conversation never saved new turns, and searching a title with a colon returned an error shown as "No results"; a title such as *1917* or *24* broke the assistant's lookup, and Stop never stopped the model calls. |
 
@@ -192,7 +193,7 @@ Everything in this section is fork work on top of upstream v0.7.8. Each heading 
 
 Upstream had four AI roles — embeddings, chat, text generation and exploration — across nine providers, with a static model catalog and a cost estimator.
 
-- **Two more roles**, web search and title analysis, each with its own provider, model, key and options.
+- **Three more roles**, web search, title analysis and analysis links (which reads the names out of a finished analysis), each with its own provider, model, key and options.
 - **Three more providers**, LM Studio, Unsloth Studio and Z.AI (GLM), making twelve: OpenAI, Anthropic, Google, Groq, DeepSeek, OpenRouter, Z.AI, Hugging Face, Ollama, LM Studio, Unsloth Studio and any OpenAI-compatible endpoint.
   - Embeddings run on OpenAI, Google, OpenRouter, Ollama, LM Studio or an OpenAI-compatible server; the others supply the text roles.
   - LM Studio and Unsloth Studio are asked what they have installed and offer only the models that can hold the role being configured. A server that does not answer is named, with what to check, instead of showing an empty list.
@@ -206,6 +207,7 @@ Upstream had four AI roles — embeddings, chat, text generation and exploration
 - **Readable provider failures** — errors are logged with status, model and the provider's own words instead of the whole prompt, and a Z.AI address missing its API path is named as such rather than reading as a dead key.
 - **The Chat Test proves tool calling.** The assistant runs on tool calls, so the Chat role's Test asks for one, streamed, and passes only on a valid call; a model that only answers in prose fails here, with what it did instead, never in the chat. It gives up after 45 seconds of silence or 80 in all, so it always answers rather than leaving a proxy to cut it. Saving is not held up by it.
 - **OpenRouter flex tier** — read per model from its endpoint listing and offered per role; the Test button sends one real flex request and says what tier served it.
+- **OpenRouter endpoint pin** — a language role can be tied to one of the model's own endpoints, with OpenRouter's fallbacks off, so its price, quantization and data policy are the ones you get.
 - **Pacing only where there is a limit** — the call-spacing option is not offered, and not applied, for LM Studio, Unsloth Studio and Ollama.
 - **Keys stay on the server.** The settings pages receive "a key is saved" and a four-character hint, never the key; Test, model discovery and the LM Studio probe use the saved key server-side and only for the address it was saved for, so a test pointed at someone else's server cannot collect it. Secrets inside structured settings no longer appear in logs.
 - **One generator for short AI text** — playlist names, descriptions, preferences and the notes under each pick — with an output ceiling a reasoning model cannot spend entirely on thinking, and answers that arrive after a dialog closed are dropped instead of saved onto the wrong playlist.
@@ -230,9 +232,11 @@ Upstream built one taste vector per viewer, scored candidates on similarity, nov
 - **MMR diversity** replaces the genre-coverage sort, which let one Drama close Drama for the rest of the list.
 - **Reserved slots** for things the ranking will never reach on its own: **stated interests**, **taste twins** (the viewer whose history overlaps yours far more than chance), and **acclaimed titles**. Every slot count is admin-visible; there are no hidden shares underneath.
   - An interest slot is backed by a **fact on the title** — a genre or TMDb keyword that is the interest, contains it, or spells it out in parts — not by how close the title sits to the typed phrase, which measurement showed to be mostly shared wording.
-  - A twin pick shows the shared titles **nearest the pick** rather than the rarest, says how close the pick came on its own score, and names the twin only to someone they are connected to.
+  - A twin pick shows the shared titles **nearest the pick** rather than the rarest, says how close the pick came on its own score, and names the twin only to someone they are connected to. A twin keeps its slot only for titles the viewer's own ranking would not have reached.
 - **Era affinity** — decade preference measured against the viewer's own shelf (movies).
 - **Directors and creators you keep watching** lift their other titles by a stated amount (+6% by default, full at three titles you watched and liked: rated 7 or more, or finished unrated). The taste vector carries directors too, but averaged over hundreds of titles they barely moved a ranking. The insights panel shows the lift as its own step and names the titles, and the explanation is given it as a fact (except on reserved-slot picks, whose reason is something else).
+- **Novelty is off by default for films.** Among the titles competing for a place it carried several times the weight its slider showed, and film lists predicted what people watched next better without it. Series keep it, where the same test went the other way.
+- **A favourite you have not watched is a bookmark.** It counts a little less than a watched title, and only a favourite you kept after moving on, or watched again and again, earns the extra weight.
 - **Genre preference is availability-adjusted**, not volume-based: someone who hides the horror library no longer reads as horror-averse.
 - **Engagement weighting** by how much of a series was actually finished, so forty abandoned shows stop outvoting five finished ones.
 - **Activity gate** — a scheduled run skips users whose library and history have not changed enough to move a pick; a manual run always runs. Syncs no longer restamp the inputs it reads, and a deletion is seen by counting rows. A `rebuild-taste-profiles` job applies a change in how taste is computed to everyone at once.
@@ -242,6 +246,7 @@ Upstream built one taste vector per viewer, scored candidates on similarity, nov
 - **Match insights on every scored title**, not just the twenty that were picked: blended score, preference adjustment, per-term weight shares, variety, and the titles in your own history that support the pick — with a different, honest heading when the pick came from a reserved slot and the ranking is not the reason. The Quality bar says which rating it was scored on when the title's rating has moved since the run.
 - **Explanations** are written from real data (plot, keywords, directors, neighbours in your history, and the title's stored analysis where one exists) under a no-invention rule, and can be re-run on their own without re-scoring — or rewritten one at a time from the insights panel (admin).
 - **A regeneration reuses an explanation** whose inputs are unchanged — the pick's details and evidence, the viewer's taste and favourites, the AI language and the writing model — so most of a rerun no longer pays to reword picks it already had.
+- **Regenerate runs in the background.** The current list stays on screen until the new one is ready, a failed run leaves it in place and says why, and leaving the page does not stop it.
 - **The quality term scores the unified rating** (see [Watch state and ratings](#watch-state-and-ratings--new)) rather than whatever rating the media server happened to store.
 - **The AI language follows the app language by default**, so recommendations written in one language do not outlive a switch of the interface to another. A separate AI language remains available.
 - **Admin controls** for preference strength, gate thresholds, slot budgets and candidate pool size, with the pool bounded by the number of items that actually exist.
@@ -277,6 +282,8 @@ Upstream had the discovery engine for content you do not own, requests through *
   - Fetch sizes, filters and weights are admin-tunable under **Discovery tuning**, with each term's measured influence shown beside its configured share, over the whole pool and over each person's top 20, where the order is decided.
 - **Search and request from inside the app** on My Requests, with films and TV shows in separate sections and "already in your library" decided by Aperture's own tables rather than Seerr's.
 - **Requests are filed as the person who made them** — under their own Seerr account, so quotas and auto-approval follow their Seerr permissions rather than the admin's. Admins can approve or decline from the app and choose the server, quality profile and root folder; viewers get their Seerr defaults and never see server paths.
+- **A lost answer is not a failed request.** When Seerr does not answer, the request shows as *Waiting for Seerr* and is looked up there until it is known whether it was made, and one title is sent once at a time.
+- **My Requests can be filtered and sorted** by status, source, title and latest change, over the whole list. *Downloaded* (Seerr has the file) is kept apart from *In library* (you can watch it), and the Issues tab has its own filters by state and kind of problem.
 - **Report a problem** (new) with a title — video, audio, subtitles or something else, for the whole title, a season or an episode — from its detail page. Reports are real Seerr issues under the reporter's own account, so Seerr's notifications name the right person, and replies thread under each report on the **Issues** tab of My Requests.
 - **Grounded web search** as its own AI role, with Google grounding plus **Tavily** and self-hosted **fastCRW** as further sources; sources compose and fall back for one another, and free-tier grounding quota is metered per key with automatic rotation.
 - The taste brief personalises **which candidates win, never which searches run** — the profile is structurally unable to reach a search call.
@@ -298,6 +305,7 @@ Upstream had the discovery engine for content you do not own, requests through *
 - Generated on demand from a title's detail page (admins can re-run one), or by the `generate-title-analysis` job, which works through the library with a titles-per-run cap and takes an optional schedule. The on-demand request answers at once and the page polls, so a proxy with a short timeout can no longer cut it off while the analysis is still being written.
 - On the title page the analysis is a card: closed, it shows its section names, how many there are and a read time; open, one section per tab with a Read all tab, and its sources in a footer.
 - **The people and titles it names are links**, the way an encyclopedia links: people to their person pages (the title's own cast and crew by full name or surname, anyone else in the library's credits by full name or, once read, surname), films and series in the library to their title, and films and series the library lacks to TMDb's details, only when title and director agree. Works and surnames come from the `link-analysis-mentions` job, which reads each analysis once with its own Analysis links model (Text Generation while that is unset; reasoning off by default, about $0.0004 each on DeepSeek V4.1 Flash) and resolves what it lists in code. A name that could mean two people or two films stays plain text. Under a machine translation each section lists what it names as links.
+- **Hovering or clicking a name opens a preview card** over the analysis: poster, year, rating and the start of the synopsis for a title; portrait, dates, library counts and the start of the biography for a person. A button on the card goes to the page itself. A daily job (`refresh-analysis-people`) keeps the people filled in, so the card opens at once.
 - Analyses are **translated** into the enabled interface languages by [synopsis translation](#synopsis-translation--new).
 - **Analysis bench** — run one title through several models, and several prompt versions, on byte-identical retrieved sources; read the answers side by side with counts of known habits; replay a stored run against a new prompt without retrieving again. A **by-hand lane** covers a model with no API: the prompts come out as a file and the answers are pasted back.
 - **Offsite analysis** — prepare a batch of prompts here, run them with a model on another machine using the downloadable runner script, and import the answers through the same checks the library job applies. An open batch reserves its titles so the job does not write them twice.
@@ -307,7 +315,7 @@ Upstream had the discovery engine for content you do not own, requests through *
 
 - **Top Picks, each viewer's own recommendations (a films row and a series row) and playlists they choose** appear as rows on their Emby home screen. Needs Emby **4.10.0.40** or later; Jellyfin is not supported yet.
 - Rows are backed by tags on the **original library items** through Emby's API — no STRM files, no duplicate entries, nothing to rescan. The tag behind a viewer's row is a random token, never derived from who they are.
-- **Placement** per row type — top, bottom, a position, or before/after a named row — with an admin default and a per-viewer override in user settings. Rows move only when they are created or their placement changes, so a viewer's own rearranging in Emby is kept.
+- **Placement** per row type — top, bottom, a position, or before/after a named row — with an admin default and a per-viewer override in user settings. Rows move only when they are created or their placement changes, so a viewer's own rearranging in Emby is kept. Where several row types share a spot, the admin drags them into the order they should appear.
 - A playlist or collection joins its owner's home screen from its card, or from the chat's "create a playlist from these" dialog.
 - A fourth row, **recommended by friends**, holds what connections sent through Watch This (off by default).
 - **Each viewer has their own page for it** — the Emby home screen tab of their settings — to switch any row off for themselves, choose where theirs go, see a preview, and read why a row cannot reach them when it cannot.
@@ -324,7 +332,7 @@ Upstream had the discovery engine for content you do not own, requests through *
 ### Sharing between users — new
 
 - An admin **connects** two accounts from the Users page. Connections are mutual, and the other person is visible only while their account has access.
-- Connected viewers see **who they know watched a title** on its detail page, can **browse each other's watch history**, get a **row of each other's recent watches** on the dashboard, and can **recommend a title** to one another.
+- Connected viewers see **who they know watched a title**, or favourited a film, on its detail page, can **browse each other's watch history**, get a **row of each other's recent watches** on the dashboard, and can **recommend a title** to one another.
 - **Watch This** (`/watch-this`) collects the recommendations sent to you, split into movies and series, with a count in the sidebar; a title leaves on its own once you finish it. Its **Sent** tab shows each title you recommended and whether the other person has watched it, is watching it, or has not started. The page appears in the sidebar only while something has been sent either way.
 - Everything shown from someone else's activity is filtered to the libraries _you_ can open. Admins see every watcher's name; everyone else sees names only for their connections.
 
@@ -340,12 +348,15 @@ Upstream had the Watch Stats page — genres, decades, ratings, people, studios 
 
 - **Country filter** with search, multi-select and AND/OR matching that matches a title's **country of origin** by default (every co-producer on request), plus a searchable network filter and reordered content ratings. The selection lives in the URL, so Back restores it and the scroll position, and a row expanded from a grid opens the whole row.
 - **Seasons sort and filter** count seasons from the episodes the library actually holds, since Emby leaves a show's season total empty.
-- **Library search** ignores accents and punctuation, matches original titles as well as localized ones, and ranks by how much of your query a title contains. With semantic search on, title matches show first and the semantic answer replaces them when it arrives; an answer for earlier text never lands over newer results.
+- **Library search** ignores accents and punctuation, matches original titles as well as localized ones, and ranks by how much of your query a title contains. With semantic search on, title matches show first and the semantic answer replaces them when it arrives; an answer for earlier text never lands over newer results. The query and every filter live in the address, so Back and a shared link restore them.
+- **Search says what the library is missing.** For viewers who can request titles, a line under the search box counts the matching films and shows Seerr knows that nobody here has, and opens My Requests with the search filled in.
 - **Browse lists keep up with you.** A reply to an older query or filter is ignored rather than replacing the new list (or being remembered for Back), a page that fails says so where it failed, at the top or at the end of the list, with **Try again**, and posters load as you scroll.
-- **Detail pages say each thing once** — ratings and awards on the hero line, director and writer beside them, one info card below; the duplicate genre, critic-rating and awards panels are gone.
-- **Faster title pages and similar titles.** A detail page loads its parts in parallel and asks the media server for images at the size they are drawn, rather than 2–3 MB originals. Similar titles and the assistant's searches stay on the vector index while they filter, where they used to fall back to scanning every embedding (a ten-title similar list measured 1.46 s before and about a millisecond after).
+- **Detail pages say each thing once** — ratings and awards on the hero line, director and writer beside them, languages and countries on the line under those (country of origin first), one info card below; the duplicate genre, critic-rating and awards panels are gone.
+- **File details** beside a title's name: size, container, versions and subtitle languages, read live from the media server, with the folder for admins. The info card says when the server added the title, and when a series last gained episodes.
+- **Household reach** says how a title's audience compares with other titles (Niche, Familiar, Popular, Most watched). It replaces a percentage that gave away how many accounts the server has.
+- **Faster title pages and similar titles.** A detail page loads its parts in parallel and asks the media server for images at the size they are drawn, rather than 2–3 MB originals, and as WebP, about a seventh of the size of its default. A poster is kept for up to thirty days instead of one. Similar titles and the assistant's searches stay on the vector index while they filter, where they used to fall back to scanning every embedding (a ten-title similar list measured 1.46 s before and about a millisecond after).
 - **Series detail** with per-season and per-episode progress and inline episode descriptions.
-- **Person pages** gain a biography and birth/death data from the media server, group the library's titles by role, and sort by credits; a show's creator is no longer listed as its director. A film's cinematographer, composer and editor have pages with their titles too (they used to open empty). The page draws its header at once and fills in the biography and the titles as each arrives; finding a person's titles is an index lookup instead of a read of every cast in the library, which kept the page blank for several seconds.
+- **Person pages** gain a biography and birth/death data from the media server, with TMDb filling what it lacks, list a person's titles from the whole stored cast rather than the first twenty names, group them by role, and sort by credits; a show's creator is no longer listed as its director. A film's cinematographer, composer and editor have pages with their titles too (they used to open empty). The page draws its header at once and fills in the biography and the titles as each arrives; finding a person's titles is an index lookup instead of a read of every cast in the library, which kept the page blank for several seconds.
 - **Studio and network logos** come from the media server's own studio images first, with TMDb filling the gaps (networks resolved through a series they credit, since TMDb has no network search). Aperture never uploads studio images to the media server, logos show on title pages too, and the job says why a logo is missing.
 - **The dashboard** opens every title in the detail dialog over the page, numbers picks exactly as My Recommendations does, shows the synopsis when you hover a poster, shows a recently aired show to a viewer who was caught up, shows an upcoming episode only inside a two-month horizon, and draws bigger posters.
 - **Translated overviews and genre names on every title grid**, not just on the detail page.
@@ -353,7 +364,11 @@ Upstream had the Watch Stats page — genres, decades, ratings, people, studios 
 - **Poster carousels end on a whole poster**, never a slice of the next, and a mobile layout pass covers the shell, detail pages, Explore, Top Picks, My Requests and Watch Stats.
 - **Shows You Watch** includes series from watch history, with a segmented bar combining progress, availability and what is missing, and Airing/Ended tabs driven by TMDB status.
 - **Watch history** searches the whole history rather than the loaded page, with status filters and real resume bars.
-- **Collections** (new) — channels written to Emby as Box Sets, with a per-user permission to create them. Channels also build from TV series now, use their free-text preferences, can draw on titles a web search finds similar to their seeds (kept only when they are in your library), and show a preview with an AI note on each pick to approve before anything is written.
+- **Collections** (new) — channels written to Emby as Box Sets, with a per-user permission to create them.
+- **Playlists and collections are previewed before anything is written**, and the preview builds in the background. They also build from TV series now, and use their free-text preferences.
+  - Each list has its own **web search** switch. Google and fastCRW search for what the list's name, description and preferences describe, and only titles in your library are kept, marked with a badge.
+  - A **minimum and maximum size**, with a note when too few titles were found. When most seeds share a theme, picks from the library keep to it.
+  - A pick can be made a **seed** from the preview, and Regenerate then builds around it. The AI note on each pick can be switched off for a quicker preview.
 - **Cross-media connections** in the Explore graph — films to series and back. In every graph the legend highlights a connection type rather than removing lines, lists only the types that graph carries, and the layout fits itself to the view. In Explore a click opens the title in the detail dialog, and Shift+click or a long press re-centres the graph on it.
 - **Collapsible sidebar** with a hover flyout, page titles in the app bar instead of 80px of repeated heading, and a resizable assistant dock.
 - **User settings in four tabs named by subject** — Recommendations, Display, Account and Emby home screen — with one card layout throughout.
@@ -366,13 +381,13 @@ Upstream had the Watch Stats page — genres, decades, ratings, people, studios 
 - **People rows**: what the director, writers, leads and others made in a different feel, weighed by how you have answered their titles rather than by how rare the credit is; then rows for the title's themes, studios and networks.
 - **Take me somewhere** walks several steps for you, and the page keeps your trail as you follow one suggestion to the next; save it as a playlist, or switch to a map of the same suggestions.
 - Only titles you have not finished, started or rated are suggested as close in feel, from the libraries you can open; the people rows show what you have seen too, faded, and **Hide what I've seen** leaves it out.
-- A title's page has a **What next** button and an **After this** card. The earlier **Trails** page is folded into it, and old Trails links open here on the same trail.
+- A title's page shows the closest suggestions in its right column, as a list with reasons or as a map, where the Related list used to be; an admin sets how many. The earlier **Trails** page is folded into Next from here, and old Trails links open here on the same trail.
 
 ### Synopsis translation — new
 
-- Machine-translates each title's **plot and full synopsis**, and optionally its **stored film analysis**, into the interface languages enabled on the instance, so a viewer reading Aperture in Greek reads the plot in Greek.
+- Machine-translates each title's **plot and full synopsis**, and optionally its **stored film analysis** and the **biographies** of the people those analyses name, into the interface languages enabled on the instance, so a viewer reading Aperture in Greek reads the plot in Greek.
 - It is an integration, not an AI role. Any OpenAI-compatible endpoint works; the default is bilibili's free public Index-Translate service. Three jobs do the work (`translate-title-synopses`, `translate-title-analyses`, `translate-person-biographies` for the biographies of the people analyses link), all manual until you give them a schedule.
-- The detail page asks for the language it is displayed in and shows the translation by default, with **Show original** beside it. A translation is used only while the text it was made from is unchanged; rewrite a synopsis and the old translation is hidden at once.
+- The detail page asks for the language it is displayed in and shows the translation by default, with **Show original** beside it. A translation is used only while the text it was made from is unchanged; rewrite a synopsis and the old translation is hidden at once. (A biography is the exception: its older translation stays up, marked as outdated, until the next run replaces it.)
 - Each text's own language is read off its alphabet, so a plot the media server already holds in Greek is translated _into_ English for English readers instead of being sent back as "English into Greek".
 - Requests stream, so the endpoint's ten-second wait for a first byte is no longer a limit on length; a rate-limited answer is retried, a failure queues the pair last, and an analysis must come back with the same paragraph count or it is redone section by section.
 
@@ -380,6 +395,7 @@ Upstream had the Watch Stats page — genres, decades, ratings, people, studios 
 
 - An **optional, off-by-default second opinion** on why a title was recommended. A small yes/no model (any TypeSafe System One server — for example the Jev or Kev models on OpenRouter, or one you host) is asked, once per ranked pick, whether each watched title beside it is a concrete reason: the same director or creator, a franchise, a shared subject, situation, tone or style. Its answers decide the insights heading and what the explanation writer is told. When it is off, unreachable or slow, the similarity threshold decides exactly as before.
 - **Measured, not trusted.** A benchmark scores the cosine bar, a free credits rule (same director or franchise) and the model on hand-labelled pairs, and the card lists the live pairs the three disagree on to be labelled blind, so the verdict reflects your library rather than someone else's.
+- **Request limits and a fallback model.** Requests can be capped per minute and per day, which makes a free model usable, and a second model answers when the first is out of requests or failing. The benchmark always measures the first.
 - A **shadow check on the written explanations** (`check-recommendation-explanations`) asks whether an explanation presents a context-only title as the reason, claims an unsupported link or fact, or gives away a plot point. It changes nothing; the results appear on the card.
 - The same integration can be switched on to filter title-analysis sources (see [Title analysis](#title-analysis--new)).
 
@@ -406,8 +422,8 @@ Upstream had the Watch Stats page — genres, decades, ratings, people, studios 
 
 ### Admin console — rebuilt
 
-- Generated from **one registry**: 10 groups, 52 sections, with the route table, the nav and the search index all derived from the same data, so a section cannot exist in one and not the others.
-- **⌘⇧K search palette** indexing sections, more than fifty individual settings _and_ all 43 jobs, scored per word so "novelty weight" finds the slider even though neither word is its label.
+- Generated from **one registry**: 10 groups, 54 sections, with the route table, the nav and the search index all derived from the same data, so a section cannot exist in one and not the others.
+- **⌘⇧K search palette** indexing sections, more than fifty individual settings _and_ every job with a card, scored per word so "novelty weight" finds the slider even though neither word is its label.
 - **Per-section preconditions** shown as a dimmed row with a reason, rather than an unclickable tab.
 - An error boundary per section, so one broken panel cannot take the console down with it.
 - **A Guide button on every section** opens the matching admin guide pages in a drawer, and the full guide lives at `/admin/help` — the `docs/admin` pages, read inside the app.
@@ -418,9 +434,9 @@ It lives at **`/admin`**, reached from the app bar:
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Overview**        | Version, build, health, quick status                                                                                                                                              |
 | **Library**         | Media server, source libraries, file locations, gap analysis                                                                                                                      |
-| **Integrations**    | TMDB, OMDb, MDBList, Trakt, Seerr, LLDAP and the account-drift report, outgoing email (SMTP), n8n, Tavily, fastCRW, JustWatch streaming, ratings refresh                          |
+| **Integrations**    | TMDB, OMDb, MDBList, Trakt, Seerr, LLDAP and the account-drift report, outgoing email (SMTP), n8n, Tavily, fastCRW, JustWatch streaming, ratings refresh, Bitwarden secrets       |
 | **AI**              | Providers and roles, spend dashboard, cost estimate, embeddings, decision model, synopsis translation, analysis bench, offsite analysis                                           |
-| **Recommendations** | Algorithm and weights, evaluation, explanations, output format, library naming, Top Picks, Emby home rows, Shows You Watch, discovery tuning, genre strips, channel web expansion |
+| **Recommendations** | Algorithm and weights, evaluation, explanations, output format, library naming, Top Picks, Emby home rows, Shows You Watch, Next from here, discovery tuning, genre strips, channel web expansion |
 | **Appearance**      | Instance branding, theme colours, poster display, language defaults, translations editor                                                                                          |
 | **Access**          | Users (access, feature switches, connections, "view as", accounts gone from the media server), API keys, deployment posture                                                       |
 | **Communication**   | Newsletters, send groups                                                                                                                                                          |
@@ -457,6 +473,7 @@ Upstream had sessions, API keys and per-user feature switches.
 - **Account drift report** — compares the media server, LLDAP and Aperture live and says which accounts exist in one and not another, including Aperture accounts whose media-server account was deleted (which the Users page, being drawn from the media server's list, cannot show). It reports and changes nothing.
 - **Accounts deleted from the media server are paused** by the user sync — no sign-in, no API keys, no background work — and removed only when an admin chooses, after the media server is asked again.
 - **Saved credentials never travel to a typed address**: every Test button sends a stored secret only to the address it was saved for, and secrets are kept out of both the logs and the settings pages' responses.
+- **API keys can stay in Bitwarden Secrets Manager** (optional). The media server, TMDb, OMDb, MDBList, Seerr, Trakt and LLDAP credentials can each be linked to a secret in a Bitwarden project. The value is held in memory only, never written to the database or its backups.
 - A boot check warns when the backup client and the database server are on different PostgreSQL majors, and the compose files warn where they publish the database to the network.
 - Search engines told to stay away from the instance.
 
@@ -494,12 +511,14 @@ Defects in code inherited from upstream, grouped by area. Each line is something
   - The parental rating applied on only three surfaces, and the series pipeline compared ages against rating values.
 - The AI settings page, the per-provider credential routes, the n8n route and the setup snapshot sent saved API keys and header values to the browser, and structured settings (SMTP and other integration passwords included) were printed in the log on every save. Three Test buttons would send a saved admin credential to whatever server address was typed into the form.
 - The Shows You Watch list was cached in the browser for a day with no owner, and signing out did not clear it, so the next person to sign in on that browser saw the previous person's shows.
+- The watch counter on a title showed a percentage, from which anyone could work out how many accounts the server has.
 - An account deleted from the media server kept working: sign-in, API keys and background jobs all carried on, and nothing listed it.
 - The public info endpoint handed the internal media-server address to non-admins, and `/robots.txt` answered with the app shell, which crawlers read as permission to index everything.
 
 ### Data that was lost or never saved
 
 - Pressing Regenerate deleted the viewer's whole preferences row — both Watcher Identities, excluded libraries and algorithm settings — and a movie full reset deleted every series run as well.
+- Regenerate also deleted the current list before building the new one, inside a single request of several minutes. A proxy cut it off and the page called it a failure while the work went on; until it finished the page was empty, and a run that failed left nothing.
 - A recommendation run that could produce no picks was recorded as completed, which blanked the page and let the library writer delete generated libraries from disk.
 - Restoring a database from an uploaded backup always failed.
 - A restore replaced the database outside a transaction and carried on when its safety backup failed, so a failure part-way left a half-replaced database with no copy to go back to. A backup upload over the size limit was saved cut off and reported as fine.
@@ -531,6 +550,7 @@ Defects in code inherited from upstream, grouped by area. Each line is something
 - Genre preference measured volume rather than preference, so a comedy-heavy library made comedy read as beloved.
 - Titles already favourited were recommended back, and a recommendation cited itself as its own evidence at 100%.
 - Explanations went generic whenever one malformed JSON byte replaced a batch of ten with a template, and were generated and paid for with AI explanations switched off.
+- The explanation writer was told that a film played twice was "highly rewatched" and a show with six watched episodes was "binged", and repeated it to the viewer.
 - The insights panel's numbers could not add up, and it captioned distant titles as the reason for a pick.
 - Nothing ever wrote the Watcher Identity except a button, although five features — explanations, the assistant, discovery, channels and suggestion chips — read it and silently lost their personalisation without it.
 
@@ -538,6 +558,7 @@ Defects in code inherited from upstream, grouped by area. Each line is something
 
 - Discover's taste term never ran: candidate vectors were looked up in the library they had just been excluded from, so half the blend was a constant. Ratings were discarded, the job could not be cancelled and the pool grew without bound.
 - Every request the app submitted was filed as the admin and auto-approved, whatever the requester's own Seerr permissions said, and Emby users were matched to Seerr by username alone.
+- A request whose answer was lost on the way back from Seerr was recorded as failed although Seerr may have made it, which invited a duplicate.
 - Discovery kept running for viewers the media server had disabled.
 - Clicking a Discovery poster fired a request instead of opening its details. Gap analysis froze the browser on large libraries and opened owned films as if they were missing.
 
@@ -547,6 +568,7 @@ Defects in code inherited from upstream, grouped by area. Each line is something
 - Enriched keywords, awards and crew never reached the embeddings, and changing the embedded text never re-embedded anything.
 - Ratings froze on the day a title was first enriched, so recent films were systematically overrated.
 - A MDBList batch that failed was stamped as "no data", and the stamp never expired, so titles enriched in a failing pass kept no streaming providers or MDBList scores (on one library, nearly every show). A failed request now stamps nothing, and every title is asked again after 30 days, since where a title streams changes.
+- Only the first twenty names of a cast were stored, so a person's page left out every title where they were billed lower, and a cinematographer, composer or editor had an empty page.
 - Production countries were stored in three vocabularies at once, so country filters missed titles.
 - On Jellyfin, every library id came back empty, reading an item by id and updating sort names failed on a request Jellyfin refuses from an API key, and video quality was never read, so Browse's resolution filter was empty.
 - The embeddings job reported "API key is missing" while settings showed the key, OpenAI-compatible embeddings failed on their first batch, and Hugging Face was offered for embeddings it cannot produce.
@@ -557,6 +579,7 @@ Defects in code inherited from upstream, grouped by area. Each line is something
 ### Assistant and search
 
 - Library search returned an error — shown as "No results" — for any title containing a colon or ampersand, and ranked "Terminal" above "Terminator 2".
+- **View all** in the search dialog kept the old search when the Search page was already open, and a new search kept the last one's year range with nothing on screen showing it.
 - Library semantic search was silently off unless the embeddings ran on OpenAI.
 - The assistant's semantic search sorted by rating before cutting the list, so a close match was dropped for being rated low, under cards saying "closest to".
 - Assistant lookups compared English titles only, hiding about 30% of films, and its writer, director and tag filters matched nothing.
@@ -569,7 +592,7 @@ Defects in code inherited from upstream, grouped by area. Each line is something
 - A cancelled job freed its slot while still running, so a second run started beside it. The Schedule tab's enable switch reset a job to "daily at midnight", and a refused start showed nothing.
 - The server refused every source-library switch, because it expected an id the media server never uses, and the page showed no error. The libraries Aperture reads could not be changed after setup.
 - An image from a stalled media server held its browser connection open with no time limit, and a media-server answer that stalled part-way could hold a job, and its slot, forever.
-- Every save of a job's schedule reset its minute to :00.
+- Every save of a job's schedule reset its minute to :00, and the Backup page said "daily at 2:00 AM" whatever the schedule was.
 - A person, studio or franchise whose name contains % could not be opened or saved, because the name was decoded twice. Emby libraries were removed with a delete by name that Emby's current API does not document; the documented call, by the library's id, is used now.
 - Orphaned schedule rows from old job renames failed every night with "Unknown job".
 - The database purge could not run on any instance created after migration 0078.
@@ -596,7 +619,7 @@ These arrived with upstream v0.7.8. Several have been reworked since — the rew
 
 ## Jobs
 
-Everything runs as a named job with live progress, a log, cancellation and run history. Schedules are editable in **Admin → Ops → Jobs** — daily, weekly (on as many weekdays as you like), biweekly, every N hours or minutes, or manual. There are 40 in all.
+Everything runs as a named job with live progress, a log, cancellation and run history. Schedules are editable in **Admin → Ops → Jobs** — daily, weekly (on as many weekdays as you like), biweekly, every N hours or minutes, or manual. There are 44 in all.
 
 **Continuous**
 
@@ -626,6 +649,7 @@ Everything runs as a named job with live progress, a log, cancellation and run h
 | `enrich-studio-logos`            | 05:30   |
 | `sync-home-sections`             | 05:45   |
 | `generate-discovery-suggestions` | 06:00   |
+| `refresh-analysis-people`        | 06:40   |
 | `enrich-mdblist`                 | 07:00   |
 
 **Weekly (Sunday)**
@@ -635,9 +659,9 @@ Everything runs as a named job with live progress, a log, cancellation and run h
 | `generate-movie-recommendations`, `generate-series-recommendations`             | 04:00   |
 | `refresh-assistant-suggestions`, `refresh-ai-pricing`, `auto-request-top-picks` | 00:00   |
 
-**Manual by default** (`generate-title-analysis`, the two translation jobs, `refresh-library-gaps` and `refresh-series-gaps` can be given a schedule; the rest are manual only)
+**Manual by default** (`generate-title-analysis`, `link-analysis-mentions`, the three translation jobs, `refresh-library-gaps` and `refresh-series-gaps` can be given a schedule; the rest are manual only)
 
-`full-reset-movie-recommendations` · `full-reset-series-recommendations` · `rebuild-taste-profiles` · `refresh-recommendation-explanations` · `check-recommendation-explanations` · `refresh-embedding-centering` · `evaluate-recommender` · `generate-title-analysis` · `translate-title-synopses` · `translate-title-analyses` · `translate-person-biographies` · `remove-legacy-libraries` · `refresh-library-gaps` · `refresh-series-gaps`
+`full-reset-movie-recommendations` · `full-reset-series-recommendations` · `rebuild-taste-profiles` · `refresh-recommendation-explanations` · `check-recommendation-explanations` · `refresh-embedding-centering` · `evaluate-recommender` · `generate-title-analysis` · `link-analysis-mentions` · `translate-title-synopses` · `translate-title-analyses` · `translate-person-biographies` · `remove-legacy-libraries` · `refresh-library-gaps` · `refresh-series-gaps`
 
 > Jobs at the same cadence are staggered by minute offset to avoid contention. `reconcile-discovery-requests` runs ahead of the discovery run so a title declined in Seerr can return the same night, and `sync-home-sections` runs after Top Picks refresh so the home row reads that morning's list. Anything that spends money on model calls polls for cancellation between calls, not just between users. With [legacy library output](#legacy-library-output--now-a-switch) off, `sync-movie-libraries`, `sync-series-libraries` and `refresh-top-picks` still run but write nothing, and their cards say so.
 
@@ -776,6 +800,7 @@ User settings: [Recommendations](docs/features/user-settings/recommendations.md)
 [Top Picks](docs/admin/top-picks.md) ·
 [Emby home rows](docs/admin/home-rows.md) ·
 [Shows You Watch](docs/admin/shows-you-watch.md) ·
+[Next from here](docs/admin/next-from-here.md) ·
 [Discovery tuning](docs/admin/discovery-tuning.md) ·
 [Genre strips](docs/admin/genre-strips.md) ·
 [Channel web expansion](docs/admin/channels-web-expand.md)
@@ -799,6 +824,7 @@ User settings: [Recommendations](docs/features/user-settings/recommendations.md)
 **Ops** —
 [Jobs overview](docs/admin/jobs-overview.md) ·
 [Job scheduling](docs/admin/job-scheduling.md) ·
+[Job chains](docs/admin/job-chains.md) ·
 [Movie jobs](docs/admin/movie-jobs.md) ·
 [Series jobs](docs/admin/series-jobs.md) ·
 [Global jobs](docs/admin/global-jobs.md) ·
@@ -868,7 +894,7 @@ Existing verdicts are read back from `docs/fork-divergence.tsv` by commit hash, 
 
 - **Backend** — Node 24, Fastify 5, TypeScript, PostgreSQL + pgvector, raw SQL (no ORM), pino, node-cron, nodemailer
 - **Frontend** — React 18, Vite 6, MUI 6, react-router 7, i18next, assistant-ui, d3, recharts
-- **AI** — Vercel AI SDK 5 with providers for OpenAI, Anthropic, Google, Groq, DeepSeek, OpenRouter, Ollama and Hugging Face; LM Studio, Z.AI and any other OpenAI-compatible endpoint through the OpenAI-compatible provider
+- **AI** — Vercel AI SDK 5 with providers for OpenAI, Anthropic, Google, Groq, DeepSeek, OpenRouter, Ollama and Hugging Face; LM Studio, Unsloth Studio, Z.AI and any other OpenAI-compatible endpoint through the OpenAI-compatible provider
 - **Infrastructure** — Docker, pnpm workspaces, GitHub Actions. `:dev` images are amd64; arm64 is built for `main`, release tags and manual workflow runs
 
 ---

@@ -10,10 +10,10 @@ The TV Series tab (`/admin/ops/jobs`) — the series-side pipeline, including ep
 | `sync-series-watch-history` | **every hour** | Episode-level play states and progress for all users — hourly because episode data changes faster than movies |
 | `generate-series-embeddings` | every 6 h at :20 | Embeds **series and episodes** — episode vectors power the assistant's episode search |
 | `generate-series-recommendations` | **weekly, Sunday 04:00** | Score and select per-user series picks (activity gate applies to scheduled runs) |
-| `sync-series-libraries` | every 3 h at :30 | Rebuild the legacy "AI Picks - TV Series" libraries from the newest completed run. Writes nothing while legacy library output is off ([Output format](output-format.md)) |
+| `sync-series-libraries` | every 3 h at :35 | Rebuild the legacy "AI Picks - TV Series" libraries from the newest completed run. Writes nothing while legacy library output is off ([Output format](output-format.md)) |
 | `enrich-metadata` | every 6 h | TMDb+OMDb enrichment (Global tab — shared with movies) |
 
-Jobs are **not chained** — the staggering is for load-spreading, not sequencing. The one ordering rule that matters: **watch history before recommendations** (runs exclude watched episodes; the job syncs history itself as a safety net, but after a big import, run history manually first).
+On their own schedules, jobs are **not chained** — the staggering is for load-spreading, not sequencing. To run them in order, build a [job chain](job-chains.md). The one ordering rule that matters: **watch history before recommendations** (runs exclude watched episodes; the job syncs history itself as a safety net, but after a big import, run history manually first).
 
 ## Scheduled vs Manual Runs
 

@@ -6,7 +6,9 @@ This fork ([aka-charos/aperture](https://github.com/aka-charos/aperture)) tracks
 
 GitHub's ahead/behind counter compares commit identities. This fork's history split from upstream's on 2026-01-10, and upstream's work has reached `dev` as copies with different hashes, never as merges. So every upstream commit since the split counts as "behind", even when its change is already here.
 
-As of 2026-11-09 the counter reads 782 behind `upstream/main` (at v1.0.3): 636 ordinary commits plus 146 merge commits.
+As of 2026-12-19 the counter reads 782 behind `upstream/main` (at v1.0.3): 636 ordinary commits plus 146 merge commits. It has not moved since 2026-11-09, because upstream has published nothing since v1.0.3 on 2026-11-08, on `main` or on any other branch.
+
+The "ahead" figure is inflated the same way. It reads 1,623: 1,503 ordinary commits plus 120 merges. Of the 1,503, 568 are upstream's own changes under other hashes, and 935 are changes upstream does not have. [fork-divergence.md](fork-divergence.md) describes those one by one; it counts 937, because two PostgreSQL client fixes were cherry-picked from upstream unchanged.
 
 ## The real gap
 
@@ -17,7 +19,7 @@ git fetch upstream
 git cherry -v dev upstream/main
 ```
 
-A `-` line is a change already on `dev`; a `+` line is not. On 2026-11-09, **568 of the 636 were `-` and 68 were `+`**. The gap was eight commits on 2026-10-17; upstream's run to v1.0.0 added 49, v1.0.1 to v1.0.2 ten more, and v1.0.3 the last one. None of the 57 has been merged as is. A read-through on 2026-11-06 of these and the two `upstream/dev` commits below sorted them as 10 already covered, 1 to cherry-pick, 8 to adapt and 40 to skip. The first five items from that list are listed under "Taken in part" below.
+A `-` line is a change already on `dev`; a `+` line is not. On 2026-12-19, **568 of the 636 were `-` and 68 were `+`**, the same as on 2026-11-09. The gap was eight commits on 2026-10-17; upstream's run to v1.0.0 added 49, v1.0.1 to v1.0.2 ten more, and v1.0.3 the last one. None of the 68 has been merged as is. A read-through on 2026-11-06 of the 57 that existed by then, and two more that were only on `upstream/dev`, sorted them as 10 already covered, 1 to cherry-pick, 8 to adapt and 40 to skip. The first five items from that list are listed under "Taken in part" below.
 
 From upstream's v0.7.9 and v0.7.10 releases of 2026-09-18 (8 commits):
 
@@ -66,17 +68,21 @@ From upstream's v1.0.3 of 2026-11-08 (1 commit):
 - **From v0.8.0-dev.8.1 (`49ab0c8f`):** the assistant finds a named title without its leading article or with a small typo, title matches ranked before synopsis matches. Built on this fork's library-search keys (`0178`, `aperture_search_key`, trigram indexes) rather than upstream's inline SQL, for both `searchContent` and `getContentDetails`, which also now compares films and shows and reads the viewer's scope in SQL (`helpers/titleSearch.ts`). Its single-result phone card targets Encore's own card component and was not taken.
 - **Read and not taken, v0.8.0-dev.8.2 to v1.0.2:** Encore's card actions (`7102ec9d`) and phone layouts (`706116c9`), the 1.0.0 welcome-tour redesign (`a9505a99`), its phone layout pass over upstream's own shell (`a37f3aa1`) and the Play Iris artwork (`fadea8d2`), and the response styles of `b0b0f684`. Each targets Encore or upstream's own components; this fork has its own onboarding, layout and per-model reasoning settings.
 - **From v0.8.0-dev.8.3 (`52b74472`):** the Chat role's Test asks for one streamed tool call and passes only on a valid one (`lib/chatToolTest.ts`), for every provider, Test only (upstream also gates Save, for OpenAI-compatible). Not taken: its live OpenAI model list (OpenAI-compatible and LM Studio already list live models here), Encore's release schedule and relative release windows, and v0.8.0-dev.8.2's Encore card actions.
-- **Adapted, from 1.0.1 (`7dbcd1e2`):** a request whose answer Seerr lost is no longer recorded as failed. One title is checked and sent at a time, the POST has a time limit, and an unanswered request is looked up among the title's requests in Seerr, for TV by season too. Upstream's own fix covers films only, holds a Postgres advisory lock for the whole call, and checks Seerr's movie state before sending, which was not taken ([F-193](aperture-forensics.md#f-193)). Still open from `7dbcd1e2`: starter picks from ratings and interests for a viewer with no watch history, and Similar titles following the hide-watched setting. Still open from its CI: a smoke test of each built image before publishing.
+- **Adapted, from 1.0.1 (`7dbcd1e2`):** a request whose answer Seerr lost is no longer recorded as failed. One title is checked and sent at a time, the POST has a time limit, and an unanswered request is looked up among the title's requests in Seerr, for TV by season too. Upstream's own fix covers films only, holds a Postgres advisory lock for the whole call, and checks Seerr's movie state before sending, which was not taken ([F-193](aperture-forensics.md#f-193)). Still open from `7dbcd1e2`: starter picks from ratings and interests for a viewer with no watch history. No longer open: Similar titles following the hide-watched setting. The title page's Related list, which it was for, gave way to Next from here ([F-199](aperture-forensics.md#f-199)), which never suggests a title the viewer has finished or started. Still open from its CI: a smoke test of each built image before publishing.
 - **Read and not taken, v1.0.3 (`5e3dca1b`):** all of it targets Encore and upstream's own shell. The assistant here already floats as a dock or dialog over the page (`AssistantChatSurface`) and already renames and deletes chats. Its delete bug was never here: `useAssistantChat.ts` sends its DELETE with no body and no `Content-Type`, and the one web DELETE that sets a JSON `Content-Type` (custom models, `AIFunctionCard.tsx`) sends a body.
 
 ## Why not merge
 
-Merging `main` into `dev` would zero the counter but conflicts in 583 files (a dry run on 2026-11-06), and `dev` is this fork's real main line and is never overwritten. Upstream changes come in one at a time:
+Merging `main` into `dev` would zero the counter but conflicts in 636 files (a dry run on 2026-12-19; 583 on 2026-11-06), and `dev` is this fork's real main line and is never overwritten. Upstream changes come in one at a time:
 
 ```bash
 git cherry-pick -x <commit>
 ```
 
-Then adapt the result to the fork's conventions before pushing. The counter will keep growing as upstream commits; `git cherry` is the number to watch.
+Then adapt the result to the fork's conventions before pushing. The counter will keep growing as upstream commits; `git cherry` is the number to watch. The conflict count can be repeated without touching the working tree:
+
+```bash
+git merge-tree --write-tree --name-only --no-messages dev upstream/main | tail -n +2 | wc -l
+```
 
 See also [fork-divergence.md](fork-divergence.md), which classifies every commit this fork carries over upstream.

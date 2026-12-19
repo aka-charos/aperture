@@ -20,7 +20,7 @@ The ratings job runs deliberately ahead of the recommendation run, so a regenera
 | `sync-home-sections` | daily 05:45 | Write the [Emby home rows](home-rows.md): Top Picks, each viewer's recommendations, what connections recommended them, and chosen playlists. Saving the home rows page runs it straight away |
 | `auto-request-top-picks` | weekly, Sunday 00:00 | Optionally auto-request missing popular titles via Seerr (per-media switches + a per-run cap) |
 | `refresh-top-picks` | daily 05:00 | Rewrite the legacy [Top Picks](top-picks.md) libraries, collections and playlists. Does nothing while legacy library output is off; the Top Picks list itself is computed when asked for |
-| `sync-movie-libraries` / `sync-series-libraries` | every 3 h (staggered :20/:30) | Rebuild the legacy AI Picks libraries (cards live on the media-type tabs). While legacy output is off they write nothing, and only remove a frozen library its owner may no longer fully open |
+| `sync-movie-libraries` / `sync-series-libraries` | every 3 h (staggered :20/:35) | Rebuild the legacy AI Picks libraries (cards live on the media-type tabs). While legacy output is off they write nothing, and only remove a frozen library its owner may no longer fully open |
 | `remove-legacy-libraries` | manual | Delete every library legacy output made, with its folders and the Top Picks collection and playlist. Only runs while legacy output is switched off ([Output format](output-format.md)) |
 
 ## Discovery & Suggestions
@@ -65,7 +65,7 @@ A title analysis takes roughly one to three minutes, so size the per-run limit t
 | Job | Default schedule | What it does |
 |-----|------------------|--------------|
 | `sync-trakt-ratings` | every 6 h at :30 | One-way Trakt → Aperture rating import for connected users (push on rate is immediate) |
-| `sync-watching-favorites` | hourly at :30 | Two-way reconcile of [Shows You Watch](shows-you-watch.md) with media-server favorites |
+| `sync-watching-favorites` | hourly at :50 | Two-way reconcile of [Shows You Watch](shows-you-watch.md) with media-server favorites |
 | `sync-lldap-emails` | daily 03:15 | Import emails from [LLDAP](lldap.md) by username match |
 | `send-notification-emails` | every 15 min | Email each user who switched email notifications on one message listing what is new for them ([Outgoing email](smtp.md#who-receives-email)) |
 | `sync-users` | every 30 min | User import from the media server (new users, email/admin status) |

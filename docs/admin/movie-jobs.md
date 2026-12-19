@@ -13,7 +13,7 @@ The Movies tab (`/admin/ops/jobs`) — the movie-side pipeline from sync to shel
 | `sync-movie-libraries` | every 3 h at :20 | Rebuild the legacy "AI Picks - Movies" libraries from the newest completed run. Writes nothing while legacy library output is off ([Output format](output-format.md)) |
 | `enrich-metadata` | every 6 h | TMDb+OMDb enrichment (Global tab — shared with series) |
 
-Jobs are **not chained** — schedules overlap deliberately and each job claims its own slot (a second start of the *same* job is refused with 409). The one ordering-sensitive case: **watch history before recommendations**, because runs exclude what you've watched. The recommendation job syncs history itself as a safety net, but after a big import, run history manually first.
+On their own schedules, jobs are **not chained** — schedules overlap deliberately and each job claims its own slot (a second start of the *same* job is refused with 409). To run them in order, build a [job chain](job-chains.md). The one ordering-sensitive case: **watch history before recommendations**, because runs exclude what you've watched. The recommendation job syncs history itself as a safety net, but after a big import, run history manually first.
 
 ## Scheduled vs Manual Runs
 

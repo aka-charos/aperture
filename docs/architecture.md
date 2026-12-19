@@ -103,7 +103,7 @@ A scheduled run skips viewers whose inputs have not changed (the activity gate);
 
 Embeddings are stored per model in one table per width (256 to 4096 dimensions), so switching model keeps the old set beside the new one. Movies and series are embedded separately; episodes optionally, for the assistant's episode search. Each movie and series vector also has a mean-centred copy, which taste profiles are built from and candidates are retrieved against. Queries whose other side is a fresh embedding of text (custom interests, semantic search) and the evidence lookup stay on the raw vectors, since nothing centred that text.
 
-Several features read the same vectors: the recommender, similar titles on a detail page, the Explore graph and graph playlists, semantic search, the assistant, discovery scoring and Next from here. A nearest-neighbour query that filters its results afterwards (by library scope, watch status or country) goes through one helper that keeps the index walking until the filter is satisfied.
+Several features read the same vectors: the recommender, the Explore graph and graph playlists, semantic search, the assistant, discovery scoring and Next from here. A nearest-neighbour query that filters its results afterwards (by library scope, watch status or country) goes through one helper that keeps the index walking until the filter is satisfied.
 
 ---
 
@@ -151,10 +151,11 @@ The web side (`apps/web/src/components/assistant/`) renders the stream with assi
 
 All background work runs as a named job with live progress, a log, cancellation and run history:
 
-- **Catalog**: `apps/api/src/routes/jobs/definitions.ts` lists the 43 jobs.
+- **Catalog**: `apps/api/src/routes/jobs/definitions.ts` lists the 44 jobs.
 - **Execution**: `apps/api/src/routes/jobs/executor.ts` maps each job to its core function.
 - **Scheduling**: `apps/api/src/lib/scheduler.ts` (node-cron) reads the `job_config` table, seeded from `JOB_SCHEDULE_DEFAULTS` in core. Schedules are daily, weekly on chosen weekdays, biweekly, every N hours or minutes, or manual.
 - **Progress**: in memory and streamed over SSE (core `jobs/progress.ts`); finished runs in `job_runs`.
+- **Chains**: `apps/api/src/routes/jobs/chains/` runs jobs one after another, each step an ordinary run of its job, on the chain's own schedule.
 
 See [Jobs overview](admin/jobs-overview.md) and [Job scheduling](admin/job-scheduling.md) for what each job does and when it runs.
 
@@ -170,14 +171,14 @@ PostgreSQL with pgvector. Migrations are numbered SQL files in `db/migrations/`,
 - `watch_history`, `user_ratings`, `user_watching_series`: what each viewer watched, rated and follows
 - `user_taste_profiles`, `user_preferences`, `user_settings`: taste vectors, the Watcher Identity and settings
 - `recommendation_runs`, `recommendation_candidates`, `recommendation_evidence`, `recommendation_config`: recommender runs and configuration
-- `title_analysis`, `title_translations`: analyses and their translations
+- `title_analysis`, `title_analysis_mentions`, `title_translations`, `person_translations`: analyses, what they name, and the translations of synopses, analyses and biographies
 - `discovery_*`, `gap_analysis_*`: discovery and gap analysis
 - `channels`, `graph_playlists`: playlists and collections
 - `home_sections_*`: Emby home rows
 - `user_connections`, `social_recommendations`: connections and Watch This
 - `user_notification_preferences`, `app_devices`, `newsletters`, `newsletter_groups`, `newsletter_deliveries`: notifications and newsletters
 - `assistant_conversations`, `assistant_messages`: the assistant
-- `job_config`, `job_runs`: jobs
+- `job_config`, `job_runs`, `job_chains`, `job_chain_runs`: jobs and job chains
 - `system_settings`: every integration and instance setting
 
 [`CLAUDE.md`](../CLAUDE.md) lists every table with the feature that owns it.
