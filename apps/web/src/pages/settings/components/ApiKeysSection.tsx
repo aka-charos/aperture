@@ -41,6 +41,7 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import CheckIcon from '@mui/icons-material/Check'
 import WarningIcon from '@mui/icons-material/Warning'
 import BlockIcon from '@mui/icons-material/Block'
+import { adminDateTime } from '@/lib/adminFormat'
 
 /**
  * The scope vocabulary, copied by hand rather than imported: the web bundle
@@ -212,13 +213,7 @@ export function ApiKeysSection() {
 
   const formatDate = (dateString: string | null) => {
     if (!dateString) return '—'
-    return new Date(dateString).toLocaleDateString(undefined, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
+    return adminDateTime(dateString)
   }
 
   const getKeyStatus = (key: ApiKey): { status: 'revoked' | 'expired' | 'active'; color: 'success' | 'warning' | 'error' } => {

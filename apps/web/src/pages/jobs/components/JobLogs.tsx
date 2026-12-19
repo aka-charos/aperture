@@ -5,6 +5,7 @@ import ErrorIcon from '@mui/icons-material/Error'
 import WarningIcon from '@mui/icons-material/Warning'
 import InfoIcon from '@mui/icons-material/Info'
 import type { LogEntry } from '../types'
+import { adminTime } from '@/lib/adminFormat'
 
 interface JobLogsProps {
   logs: LogEntry[]
@@ -71,7 +72,7 @@ export function JobLogs({ logs, containerRef }: JobLogsProps) {
                     color="text.disabled"
                     sx={{ minWidth: 70 }}
                   >
-                    {new Date(log.timestamp).toLocaleTimeString()}
+                    {adminTime(log.timestamp, 'seconds')}
                   </Typography>
                   <Typography
                     variant="body2"

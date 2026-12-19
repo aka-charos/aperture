@@ -40,6 +40,7 @@ import {
 } from '@mui/icons-material'
 
 import { RunnerDownloadButton } from '../analysisRunner/RunnerDownloadButton'
+import { adminDateTime } from '@/lib/adminFormat'
 
 interface BatchCounts {
   pending: number
@@ -132,7 +133,7 @@ const commandExample = (runnerFileName: string) =>
   `node ${runnerFileName} <batch file>.jsonl --model <model id>`
 
 export default function OffsiteAnalysisRoute() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
 
   const [batches, setBatches] = useState<BatchSummary[]>([])
   // Decided by the server and null until it answers: the limits and the runner's
@@ -152,8 +153,6 @@ export default function OffsiteAnalysisRoute() {
   const [importResult, setImportResult] = useState<ImportSummary | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement | null>(null)
-
-  const formatDate = (iso: string) => new Date(iso).toLocaleString(i18n.language)
 
   const loadBatches = useCallback(async () => {
     const res = await fetch('/api/analysis-offsite/batches', { credentials: 'include' })
@@ -469,7 +468,7 @@ export default function OffsiteAnalysisRoute() {
               >
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
                   <Typography variant="body2" fontWeight={600}>
-                    {formatDate(batch.createdAt)}
+                    {adminDateTime(batch.createdAt)}
                   </Typography>
                   <Chip
                     size="small"
@@ -530,10 +529,10 @@ export default function OffsiteAnalysisRoute() {
 
                 <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.75 }}>
                   {batch.open
-                    ? t('offsiteAnalysis.reservedUntil', { date: formatDate(batch.expiresAt) })
+                    ? t('offsiteAnalysis.reservedUntil', { date: adminDateTime(batch.expiresAt) })
                     : t('offsiteAnalysis.released')}
                   {batch.lastImportAt
-                    ? ' · ' + t('offsiteAnalysis.lastImport', { date: formatDate(batch.lastImportAt) })
+                    ? ' · ' + t('offsiteAnalysis.lastImport', { date: adminDateTime(batch.lastImportAt) })
                     : ''}
                 </Typography>
                 {batch.error && (

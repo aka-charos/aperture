@@ -23,6 +23,7 @@ import PsychologyIcon from '@mui/icons-material/Psychology'
 import PersonIcon from '@mui/icons-material/Person'
 import SmartToyIcon from '@mui/icons-material/SmartToy'
 import type { PurgeStats } from '../types'
+import { ADMIN_LOCALE } from '@/lib/adminFormat'
 
 interface DatabaseSectionProps {
   purgeStats: PurgeStats | null
@@ -44,7 +45,7 @@ function StatRow({ label, value }: { label: string; value: number }) {
         {label}
       </Typography>
       <Typography variant="body2" fontWeight={600}>
-        {value.toLocaleString()}
+        {value.toLocaleString(ADMIN_LOCALE)}
       </Typography>
     </Box>
   )

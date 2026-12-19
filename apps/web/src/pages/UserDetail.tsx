@@ -39,6 +39,7 @@ import EmailIcon from '@mui/icons-material/Email'
 import { MoviePoster, getProxiedImageUrl, FALLBACK_POSTER_URL } from '@aperture/ui'
 import { Breadcrumbs } from '@/components/Breadcrumbs'
 import { useGenreLabel } from '@/lib/genreLabel'
+import { adminDate, adminDateTime } from '@/lib/adminFormat'
 
 interface User {
   id: string
@@ -721,7 +722,7 @@ function PermissionHistoryCard({ userId }: { userId: string }) {
                   <TableRow key={change.id}>
                     <TableCell>
                       <Typography variant="body2" color="text.secondary">
-                        {new Date(change.createdAt).toLocaleString()}
+                        {adminDateTime(change.createdAt)}
                       </Typography>
                     </TableCell>
                     <TableCell>
@@ -817,7 +818,7 @@ function WatchHistoryTab({ userId }: { userId: string }) {
     if (diffDays < 7) return t('admin.userDetail.dateDaysAgo', { count: diffDays })
     if (diffDays < 30) return t('admin.userDetail.dateWeeksAgo', { count: Math.floor(diffDays / 7) })
     if (diffDays < 365) return t('admin.userDetail.dateMonthsAgo', { count: Math.floor(diffDays / 30) })
-    return date.toLocaleDateString()
+    return adminDate(date)
   }
 
   if (loading && history.length === 0) {
@@ -1143,7 +1144,7 @@ export function UserDetailPage() {
         {t('admin.userDetail.joinedLine', {
           username: user.username,
           provider: user.provider,
-          joined: new Date(user.created_at).toLocaleDateString(),
+          joined: adminDate(user.created_at),
         })}
       </Typography>
 

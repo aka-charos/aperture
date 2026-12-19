@@ -21,6 +21,7 @@ import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import SaveIcon from '@mui/icons-material/Save'
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline'
 import type { RecommendationConfig, MediaTypeConfig, AuthorWeightRange } from '../types'
+import { ADMIN_LOCALE } from '@/lib/adminFormat'
 
 type HelpSettingKey =
   | 'maxCandidates'
@@ -230,8 +231,8 @@ function MediaTypeCard({
               {t('settingsRecAlgo.maxCandidatesLabel')}{' '}
               <strong>
                 {effectiveMaxCandidates >= candidateCeiling
-                  ? t('settingsRecAlgo.maxCandidatesAll', { total: candidateCeiling.toLocaleString() })
-                  : effectiveMaxCandidates.toLocaleString()}
+                  ? t('settingsRecAlgo.maxCandidatesAll', { total: candidateCeiling.toLocaleString(ADMIN_LOCALE) })
+                  : effectiveMaxCandidates.toLocaleString(ADMIN_LOCALE)}
               </strong>
             </Typography>
             <HelpIcon settingKey="maxCandidates" />
@@ -244,7 +245,7 @@ function MediaTypeCard({
             step={candidateCeiling > 5000 ? 100 : 10}
             size="small"
             marks={[
-              { value: candidateFloor, label: candidateFloor.toLocaleString() },
+              { value: candidateFloor, label: candidateFloor.toLocaleString(ADMIN_LOCALE) },
               { value: candidateCeiling, label: t('settingsRecAlgo.maxCandidatesAllShort') },
             ]}
           />
@@ -641,7 +642,7 @@ function MediaTypeCard({
                   <HelpIcon settingKey="acclaimedMinVotes" />
                 </Box>
                 <Typography variant="body2" color="primary" fontWeight={600}>
-                  {config.acclaimedMinVotes.toLocaleString()}
+                  {config.acclaimedMinVotes.toLocaleString(ADMIN_LOCALE)}
                 </Typography>
               </Box>
               <Slider

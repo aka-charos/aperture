@@ -24,6 +24,7 @@ import type {
   AIModelOption,
   AIFunction,
 } from '../types'
+import { adminTime } from '@/lib/adminFormat'
 
 export function useSetupWizard(): SetupWizardContext {
   const { t } = useTranslation()
@@ -243,14 +244,14 @@ export function useSetupWizard(): SetupWizardContext {
           for (const job of initialJobs) {
             const lastRun = lastRuns[job.id]
             if (lastRun) {
-              const completedAt = new Date(lastRun.completedAt).toLocaleTimeString()
+              const completedAt = adminTime(lastRun.completedAt, 'seconds')
               const statusIcon = lastRun.status === 'completed' ? '✓' : '✗'
               restoredLogs.push(`[${completedAt}] ${statusIcon} ${job.name}: ${lastRun.status}`)
               
               // Add any logs from the run
               if (lastRun.logs && Array.isArray(lastRun.logs)) {
                 for (const log of lastRun.logs.slice(-10)) { // Last 10 logs per job
-                  const time = new Date(log.timestamp).toLocaleTimeString()
+                  const time = adminTime(log.timestamp, 'seconds')
                   const levelIcon = log.level === 'error' ? '✗' : log.level === 'warn' ? '⚠' : '•'
                   restoredLogs.push(`  [${time}] ${levelIcon} ${log.message}`)
                 }
@@ -762,7 +763,7 @@ export function useSetupWizard(): SetupWizardContext {
     )
     setJobLogs((l) => [
       ...l,
-      `[${new Date().toLocaleTimeString()}] ${t('setup.jobs.startingLogLine', { name: job.name })}`,
+      `[${adminTime(new Date(), 'seconds')}] ${t('setup.jobs.startingLogLine', { name: job.name })}`,
     ])
 
     // Use setup-specific endpoint that doesn't require auth (only works before setup is complete)
@@ -773,7 +774,7 @@ export function useSetupWizard(): SetupWizardContext {
       setJobsProgress((prev) =>
         prev.map((j, i) => (i === jobIndex ? { ...j, status: 'failed' as const, error: errorMsg } : j))
       )
-      setJobLogs((l) => [...l, `[${new Date().toLocaleTimeString()}] ✗ ERROR: ${errorMsg}`])
+      setJobLogs((l) => [...l, `[${adminTime(new Date(), 'seconds')}] ✗ ERROR: ${errorMsg}`])
       throw new Error(errorMsg)
     }
 
@@ -826,7 +827,7 @@ export function useSetupWizard(): SetupWizardContext {
           lastLogIndexRef.current = newLogsCount
 
           const formattedLogs = newLogs.map((log: { timestamp: string; level: string; message: string }) => {
-            const time = new Date(log.timestamp).toLocaleTimeString()
+            const time = adminTime(log.timestamp, 'seconds')
             const levelIcon =
               log.level === 'error' ? '✗' : log.level === 'warn' ? '⚠' : log.level === 'debug' ? '○' : '•'
             return `[${time}] ${levelIcon} ${log.message}`
@@ -844,7 +845,7 @@ export function useSetupWizard(): SetupWizardContext {
           setJobsProgress((prev) =>
             prev.map((j, i) => (i === jobIndex ? { ...j, status: 'failed' as const, error: errorMsg } : j))
           )
-          setJobLogs((l) => [...l, `[${new Date().toLocaleTimeString()}] ✗ FAILED: ${errorMsg}`])
+          setJobLogs((l) => [...l, `[${adminTime(new Date(), 'seconds')}] ✗ FAILED: ${errorMsg}`])
           throw new Error(`${job.name} failed: ${errorMsg}`)
         }
 
@@ -872,7 +873,7 @@ export function useSetupWizard(): SetupWizardContext {
         )
         setJobLogs((l) => [
           ...l,
-          `[${new Date().toLocaleTimeString()}] ✓ Completed: ${job.name}${summary ? ` (${summary})` : ''}`,
+          `[${adminTime(new Date(), 'seconds')}] ✓ Completed: ${job.name}${summary ? ` (${summary})` : ''}`,
         ])
         return
       }
@@ -895,20 +896,20 @@ export function useSetupWizard(): SetupWizardContext {
     setCurrentJobIndex(-1)
     setRunningJobs(true)
     setError('')
-    setJobLogs([`[${new Date().toLocaleTimeString()}] ${t('setup.jobs.logStartingBatch')}`])
+    setJobLogs([`[${adminTime(new Date(), 'seconds')}] ${t('setup.jobs.logStartingBatch')}`])
 
     try {
       for (let i = 0; i < initialJobs.length; i++) {
         await runJobAndWait(i, initialJobs)
       }
-      setJobLogs((l) => [...l, `[${new Date().toLocaleTimeString()}] ${t('setup.jobs.logAllComplete')}`])
+      setJobLogs((l) => [...l, `[${adminTime(new Date(), 'seconds')}] ${t('setup.jobs.logAllComplete')}`])
       await updateProgress({ completedStep: 'initialJobs' })
       goToStep('complete')
     } catch (err) {
       setError(err instanceof Error ? err.message : t('setup.jobs.errRunInitial'))
       setJobLogs((l) => [
         ...l,
-        `[${new Date().toLocaleTimeString()}] ${t('setup.jobs.logSetupFailed', {
+        `[${adminTime(new Date(), 'seconds')}] ${t('setup.jobs.logSetupFailed', {
           message: err instanceof Error ? err.message : t('setup.jobs.unknownError'),
         })}`,
       ])
@@ -930,7 +931,7 @@ export function useSetupWizard(): SetupWizardContext {
     const job = jobsProgress[jobIndex]
     setRunningJobs(true)
     setError('')
-    setJobLogs((l) => [...l, `[${new Date().toLocaleTimeString()}] Re-running: ${job.name}...`])
+    setJobLogs((l) => [...l, `[${adminTime(new Date(), 'seconds')}] Re-running: ${job.name}...`])
 
     // Reset this job's status to pending first
     setJobsProgress((prev) =>
@@ -942,10 +943,10 @@ export function useSetupWizard(): SetupWizardContext {
 
     try {
       await runJobAndWait(jobIndex, jobsForRunner)
-      setJobLogs((l) => [...l, `[${new Date().toLocaleTimeString()}] ✓ Re-run complete: ${job.name}`])
+      setJobLogs((l) => [...l, `[${adminTime(new Date(), 'seconds')}] ✓ Re-run complete: ${job.name}`])
     } catch (err) {
       setError(err instanceof Error ? err.message : `Failed to re-run ${job.name}`)
-      setJobLogs((l) => [...l, `[${new Date().toLocaleTimeString()}] ✗ Re-run failed: ${err instanceof Error ? err.message : 'Unknown error'}`])
+      setJobLogs((l) => [...l, `[${adminTime(new Date(), 'seconds')}] ✗ Re-run failed: ${err instanceof Error ? err.message : 'Unknown error'}`])
     } finally {
       setRunningJobs(false)
       setCurrentJobIndex(-1)

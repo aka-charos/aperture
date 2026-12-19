@@ -2,6 +2,7 @@ import { Alert, Box, Card, CardContent, Chip, FormControlLabel, Switch, Typograp
 import TrendingUpIcon from '@mui/icons-material/TrendingUp'
 import { useTranslation } from 'react-i18next'
 import type { TopPicksConfig } from './types'
+import { adminDateTime } from '@/lib/adminFormat'
 export interface TopPicksHeaderCardProps { config: TopPicksConfig; error: string | null; success: string | null; setError: (v: string | null) => void; setSuccess: (v: string | null) => void; updateConfig: (u: Partial<TopPicksConfig>) => void }
 export function TopPicksHeaderCard({ config, error, success, setError, setSuccess, updateConfig }: TopPicksHeaderCardProps) { const { t } = useTranslation(); return (      <Card sx={{ backgroundColor: 'background.paper', borderRadius: 2 }}>
         <CardContent>
@@ -47,7 +48,7 @@ export function TopPicksHeaderCard({ config, error, success, setError, setSucces
           {config.lastRefreshedAt && (
             <Chip
               label={t('topPicksAdmin.lastRefreshed', {
-                datetime: new Date(config.lastRefreshedAt).toLocaleString(),
+                datetime: adminDateTime(config.lastRefreshedAt),
               })}
               size="small"
               variant="outlined"

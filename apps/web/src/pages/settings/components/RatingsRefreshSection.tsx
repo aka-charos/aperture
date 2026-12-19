@@ -30,6 +30,7 @@ import {
 } from '@mui/material'
 import StarHalfIcon from '@mui/icons-material/StarHalf'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
+import { adminDateTime } from '@/lib/adminFormat'
 
 interface RatingsConfig {
   imdbDataset: boolean
@@ -115,7 +116,7 @@ export function RatingsRefreshSection() {
   // Absent rather than zero when the job has never run, so "not yet" and "ran
   // and found nothing" cannot render the same way.
   const lastRun = coverage?.lastRefreshedAt
-    ? new Date(coverage.lastRefreshedAt).toLocaleString(i18n.language)
+    ? adminDateTime(coverage.lastRefreshedAt)
     : null
 
   return (

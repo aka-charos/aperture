@@ -58,6 +58,7 @@ import {
   type SeriesGapShow,
   type SeriesRequestItem,
 } from './seriesListing'
+import { adminDateTime } from '@/lib/adminFormat'
 
 const TMDB_IMG = 'https://image.tmdb.org/t/p/w500'
 const BULK_CONFIRM_THRESHOLD = 5
@@ -402,7 +403,7 @@ export function SeriesGapPanel() {
     const when = new Date(r.completedAt || r.startedAt)
     const { value, unit } = relativeTimeParts(when, new Date())
     return t('admin.gaps.scannedAt', {
-      when: when.toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }),
+      when: adminDateTime(when),
       relative: new Intl.RelativeTimeFormat(i18n.language, { numeric: 'auto' }).format(value, unit),
     })
   }

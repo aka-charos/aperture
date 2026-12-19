@@ -2,6 +2,7 @@ import { Box, Chip, Tooltip, Typography } from '@mui/material'
 import PhoneAndroidIcon from '@mui/icons-material/PhoneAndroid'
 import { useTranslation } from 'react-i18next'
 import type { NotificationReach } from './useNotificationReach'
+import { adminDateTime } from '@/lib/adminFormat'
 
 /**
  * One account's phones and how notifications reach it, for the App column. A
@@ -34,7 +35,7 @@ export function NotificationReachCell({ reach }: { reach: NotificationReach | un
           {[
             device.model ?? t('admin.usersPage.notifyPhone'),
             device.appVersion,
-            t('admin.usersPage.notifyLastSeen', { when: new Date(device.lastSeenAt).toLocaleString() }),
+            t('admin.usersPage.notifyLastSeen', { when: adminDateTime(device.lastSeenAt) }),
             device.signedOut
               ? t('admin.usersPage.notifySignedOut')
               : device.notificationsAllowed

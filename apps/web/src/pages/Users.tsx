@@ -64,6 +64,7 @@ import PhoneAndroidIcon from '@mui/icons-material/PhoneAndroid'
 import { usePageHeader } from '@/hooks/usePageHeader'
 import { useAuth } from '@/hooks/useAuth'
 import { useLegacyLibraryOutput } from '@/hooks/legacyLibraryOutput'
+import { adminDateTime } from '@/lib/adminFormat'
 
 interface ProviderUser {
   providerUserId: string
@@ -92,12 +93,12 @@ interface ProviderUser {
   lastLoginAt: string | null
 }
 
-/** Renders a compact, locale-aware date+time — same convention as the Jobs history dialog. */
+/** A date and time as the rest of the console writes it, or null for none. */
 function formatTimestamp(value?: string | null): string | null {
   if (!value) return null
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return null
-  return date.toLocaleString()
+  return adminDateTime(date)
 }
 
 /** 'default' is the existing enabled/imported/name grouping below — not a real ascending/descending field. */

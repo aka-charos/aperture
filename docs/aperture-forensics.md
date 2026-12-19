@@ -1248,7 +1248,7 @@ Fixed in passing: the series pipeline's parental filter compared **ages** (18/14
 
 **Rejected.** Passing the role's effort through (`max` would lengthen every call); raising each budget again (that is what 600 was); `none`/`minimal` as the floor.
 
-**Still open.** The Watcher Identity refuses only an EMPTY generation, so an answer cut off at its 16,000 ceiling with a few hundred visible tokens is stored as-is. `describeAiFailure` does not unwrap `RetryError`, so a quota error that exhausted the SDK's retries skips `api_errors`. The name, description and preferences prompts say "movies" for series-only playlists, and wrapping quotes are not stripped from descriptions and preferences. `pages/Channels.tsx` is dead and holds a fourth copy of these calls. A failed Save in `usePlaylistsData.handleSubmit` shows nothing.
+**Still open.** The Watcher Identity refuses only an EMPTY generation, so an answer cut off at its 16,000 ceiling with a few hundred visible tokens is stored as-is. `describeAiFailure` does not unwrap `RetryError`, so a quota error that exhausted the SDK's retries skips `api_errors`. The name, description and preferences prompts say "movies" for series-only playlists, and wrapping quotes are not stripped from descriptions and preferences. A failed Save in `usePlaylistsData.handleSubmit` shows nothing.
 
 ## F-138
 
@@ -3094,3 +3094,10 @@ The library dates a film by its release here as often as by its making (*Ikiru* 
 **Not changed.** The app bar and sidebar around the console keep the app's language. Titles, plots and genre names in admin previews are library data and still follow the app where a shared provider supplies them. Overrides someone saved for admin strings in other languages stay in `i18n_overrides`, unread (eight rows on the operator's instance, all one sentence of the setup wizard); the editor no longer lists them.
 
 **Checked** in the built app against a mock API, as an admin in Greek and in Arabic: the console, its dialogs, the language menu, the text editor on an admin and on a viewer string, and the setup wizard. Not checked on the live instance.
+
+**Two things it broke, fixed the same day.**
+
+- *Saved English wording was lost on reload for an admin whose app is not in English.* `config.ts` fetched `/api/i18n/overrides/<lng>` for the app's language only, which used to be the language the console was drawn in. Now `en` is always loaded too. `englishOnly.test.ts` had merged the strings itself, so it could not see that nothing fetched them; `overridesLoading.test.ts` goes through the real start-up with a stubbed `fetch`.
+- *Dates came in two opposite orders.* The few screens formatting with `i18n.language` turned US month-first ("12/5/2026" for 5 December) while 39 other calls named no language and followed the browser ("5/12/2026, 3:30 μ.μ."). One formatter now spells the month, `lib/adminFormat.ts`, and numbers, which had the same mix (6.693 beside 6,693), name their locale. The test scans every admin surface for a call that names none.
+
+**Then, the viewers' side of the catalogue.** 89 Greek strings that were still English, or still said what an older English said, were written by hand: the whole "How your recommendations are made" guide, the assistant's upcoming-episode and analysis cards, the problem report. Five English sentences of that guide no longer matched the code and were corrected first (Discovery is off for films by default, Quality never counted votes, a taste twin is named to a connection, the weights). What is left identical in both files is names. 142 viewer strings nothing reads were deleted in all 14 languages, with the pages 98 of them belonged to (`pages/Home.tsx`, `pages/Channels.tsx`). A static search for unused keys reports `playlists.*` and `collections.*` wrongly: one dialog serves both through `pt(key)`.

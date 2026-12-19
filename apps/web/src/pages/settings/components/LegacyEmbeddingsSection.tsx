@@ -18,6 +18,7 @@ import {
 import DeleteForeverIcon from '@mui/icons-material/DeleteForever'
 import StorageIcon from '@mui/icons-material/Storage'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
+import { ADMIN_LOCALE } from '@/lib/adminFormat'
 
 interface LegacyInfo {
   exists: boolean
@@ -68,7 +69,7 @@ export function LegacyEmbeddingsSection() {
       const data = await res.json()
       setSuccess(
         t('settingsLegacyEmbeddings.deleteSuccess', {
-          count: data.totalRowsDeleted.toLocaleString(),
+          count: data.totalRowsDeleted.toLocaleString(ADMIN_LOCALE),
         }),
       )
       setLegacyInfo(null)
@@ -120,7 +121,7 @@ export function LegacyEmbeddingsSection() {
                   key={tbl.name}
                   label={t('settingsLegacyEmbeddings.tableRows', {
                     name: tbl.name,
-                    count: tbl.rowCount.toLocaleString(),
+                    count: tbl.rowCount.toLocaleString(ADMIN_LOCALE),
                   })}
                   size="small"
                   variant="outlined"
@@ -132,7 +133,7 @@ export function LegacyEmbeddingsSection() {
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mt: 2 }}>
               <Typography variant="body2" color="text.secondary">
                 {t('settingsLegacyEmbeddings.totalLine', {
-                  rows: legacyInfo?.totalRows.toLocaleString() ?? '0',
+                  rows: legacyInfo?.totalRows.toLocaleString(ADMIN_LOCALE) ?? '0',
                   mb: estimatedSizeMB.toFixed(1),
                 })}
               </Typography>
@@ -167,7 +168,7 @@ export function LegacyEmbeddingsSection() {
                 <li key={tbl.name}>
                   {t('settingsLegacyEmbeddings.tableRows', {
                     name: tbl.name,
-                    count: tbl.rowCount.toLocaleString(),
+                    count: tbl.rowCount.toLocaleString(ADMIN_LOCALE),
                   })}
                 </li>
               ))}

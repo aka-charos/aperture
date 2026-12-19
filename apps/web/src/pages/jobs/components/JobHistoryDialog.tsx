@@ -30,6 +30,7 @@ import ExpandLessIcon from '@mui/icons-material/ExpandLess'
 import { formatDurationMs } from '@/lib/formatDuration'
 import { formatJobName } from '../constants'
 import type { JobRunRecord, LogEntry } from '../types'
+import { ADMIN_LOCALE, adminDateTime, adminTime } from '@/lib/adminFormat'
 
 interface JobHistoryDialogProps {
   open: boolean
@@ -39,7 +40,7 @@ interface JobHistoryDialogProps {
 
 function formatDate(dateString: string): string {
   const date = new Date(dateString)
-  return date.toLocaleString()
+  return adminDateTime(date)
 }
 
 function getStatusIcon(status: string): React.ReactElement | undefined {
@@ -199,7 +200,7 @@ export function JobHistoryDialog({ open, jobName, onClose }: JobHistoryDialogPro
                         <TableCell>
                           {run.items_total > 0 ? (
                             <Typography variant="body2">
-                              {run.items_processed.toLocaleString()} / {run.items_total.toLocaleString()}
+                              {run.items_processed.toLocaleString(ADMIN_LOCALE)} / {run.items_total.toLocaleString(ADMIN_LOCALE)}
                             </Typography>
                           ) : (
                             <Typography variant="body2" color="text.secondary">
@@ -265,7 +266,7 @@ export function JobHistoryDialog({ open, jobName, onClose }: JobHistoryDialogPro
                                       component="span"
                                       sx={{ color: 'text.disabled', mr: 1, fontSize: 'inherit' }}
                                     >
-                                      {new Date(log.timestamp).toLocaleTimeString()}
+                                      {adminTime(log.timestamp, 'seconds')}
                                     </Typography>
                                     {log.message}
                                   </Box>

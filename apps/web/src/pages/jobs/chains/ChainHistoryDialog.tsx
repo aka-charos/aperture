@@ -17,6 +17,7 @@ import { formatJobDurationMsOrDash, formatJobName } from '../constants'
 import { RUN_CHIP_COLOR, TONE_CHIP_COLOR, stepTone } from './chainView'
 import type { ChainRun, JobChain } from './types'
 import type { UseJobChainsReturn } from './useJobChains'
+import { adminDateTime } from '@/lib/adminFormat'
 
 /** How often the dialog reads again while the newest run is still going. */
 const HISTORY_POLL_MS = 4000
@@ -28,7 +29,7 @@ interface ChainHistoryDialogProps {
 }
 
 export function ChainHistoryDialog({ chain, fetchRuns, onClose }: ChainHistoryDialogProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const [runs, setRuns] = useState<ChainRun[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -56,9 +57,6 @@ export function ChainHistoryDialog({ chain, fetchRuns, onClose }: ChainHistoryDi
       if (timer) clearTimeout(timer)
     }
   }, [chain, fetchRuns])
-
-  const when = (iso: string) =>
-    new Date(iso).toLocaleString(i18n.language, { dateStyle: 'medium', timeStyle: 'short' })
 
   return (
     <Dialog open={chain != null} onClose={onClose} maxWidth="md" fullWidth>
@@ -89,7 +87,7 @@ export function ChainHistoryDialog({ chain, fetchRuns, onClose }: ChainHistoryDi
                     color={RUN_CHIP_COLOR[run.status]}
                     label={t(`admin.jobsPage.chains.runStatus.${run.status}`)}
                   />
-                  <Typography variant="body2">{when(run.startedAt)}</Typography>
+                  <Typography variant="body2">{adminDateTime(run.startedAt)}</Typography>
                   <Typography variant="body2" color="text.secondary">
                     {t(`admin.jobsPage.chains.trigger.${run.trigger}`)}
                     {' · '}

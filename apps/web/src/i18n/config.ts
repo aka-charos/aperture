@@ -111,7 +111,9 @@ export function mergeLoadedStrings(lng: string, strings: object): boolean {
 // (GET /api/i18n/overrides/:lng → I18N_OVERRIDES_DIR/overrides.<lng>.json).
 // These deep-merge on top of everything above, so operators can customize UI
 // strings via a Docker volume without rebuilding the image. Applied per-locale,
-// lazily, the first time a locale becomes active.
+// lazily, the first time a locale becomes active. English always, whatever the
+// app's language: the admin side reads it (englishOnly.ts), and so does every
+// string a language has no translation for.
 const runtimeOverridesApplied = new Set<string>()
 
 async function applyRuntimeOverrides(rawLng: string | undefined): Promise<void> {
@@ -142,6 +144,7 @@ void i18nInit.then(() => {
     document.documentElement.lang = i18n.language
     document.documentElement.dir = isRtlLocale(i18n.language) ? 'rtl' : 'ltr'
   }
+  void applyRuntimeOverrides('en')
   void applyRuntimeOverrides(i18n.language)
 })
 

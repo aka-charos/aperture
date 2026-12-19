@@ -5,6 +5,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import ErrorIcon from '@mui/icons-material/Error'
 import CancelIcon from '@mui/icons-material/Cancel'
 import type { JobProgress } from '../types'
+import { ADMIN_LOCALE } from '@/lib/adminFormat'
 
 interface JobResultProps {
   progress: JobProgress
@@ -85,7 +86,7 @@ export function JobResult({ progress }: JobResultProps) {
                   {key.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase())}
                 </Typography>
                 <Typography variant="body2" fontWeight={600}>
-                  {typeof value === 'number' ? value.toLocaleString() : String(value)}
+                  {typeof value === 'number' ? value.toLocaleString(ADMIN_LOCALE) : String(value)}
                 </Typography>
               </Box>
             )

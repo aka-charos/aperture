@@ -21,6 +21,7 @@ import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import SaveIcon from '@mui/icons-material/Save'
 import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted'
+import { ADMIN_LOCALE } from '@/lib/adminFormat'
 
 interface MDBListConfig {
   configured: boolean
@@ -212,7 +213,7 @@ export function MDBListConfigSection() {
               <strong>{t('settingsMdblist.testStatusLabel')}</strong>{' '}
               {testResult.patronStatus || t('settingsMdblist.freeTier')} •{' '}
               <strong>{t('settingsMdblist.testApiRequestsLabel')}</strong>{' '}
-              {testResult.apiRequestsCount.toLocaleString()}/{testResult.apiRequests.toLocaleString()}
+              {testResult.apiRequestsCount.toLocaleString(ADMIN_LOCALE)}/{testResult.apiRequests.toLocaleString(ADMIN_LOCALE)}
             </Typography>
           </Alert>
         )}

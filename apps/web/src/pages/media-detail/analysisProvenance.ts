@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next'
 import { formatDurationMs } from '../../lib/formatDuration'
+import { ADMIN_LOCALE, adminDateTime } from '@/lib/adminFormat'
 
 /**
  * What produced the stored row: which model wrote it, which retrieval mode fed
@@ -49,12 +50,12 @@ export function describeProvenance(
   }
   if (p.retrievedChars != null) {
     parts.push(
-      t('adminInline.analysis.retrievedChars', { chars: p.retrievedChars.toLocaleString() })
+      t('adminInline.analysis.retrievedChars', { chars: p.retrievedChars.toLocaleString(ADMIN_LOCALE) })
     )
   }
   parts.push(t('adminInline.analysis.promptVersion', { version: p.promptVersion }))
   const time = describeTime(p, t)
   if (time) parts.push(time)
-  if (data.analyzedAt) parts.push(new Date(data.analyzedAt).toLocaleString())
+  if (data.analyzedAt) parts.push(adminDateTime(data.analyzedAt))
   return parts.join(' · ')
 }

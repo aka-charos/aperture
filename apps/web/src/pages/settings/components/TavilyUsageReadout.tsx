@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, IconButton, LinearProgress, Tooltip, Typography, alpha } from '@mui/material'
 import { Refresh as RefreshIcon } from '@mui/icons-material'
+import { ADMIN_LOCALE } from '@/lib/adminFormat'
 
 interface CreditFigures {
   used: number | null
@@ -46,8 +47,8 @@ function CreditRow({ label, figures }: { label: string; figures: CreditFigures }
     used == null
       ? t('settingsTavily.creditsNotReported')
       : limit == null
-        ? t('settingsTavily.creditsNoLimit', { used: used.toLocaleString() })
-        : `${used.toLocaleString()} / ${limit.toLocaleString()}`
+        ? t('settingsTavily.creditsNoLimit', { used: used.toLocaleString(ADMIN_LOCALE) })
+        : `${used.toLocaleString(ADMIN_LOCALE)} / ${limit.toLocaleString(ADMIN_LOCALE)}`
   return (
     <Box sx={{ mb: 1 }}>
       <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1, mb: 0.25 }}>

@@ -30,6 +30,7 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber'
 import ErrorIcon from '@mui/icons-material/Error'
 import InfoIcon from '@mui/icons-material/Info'
 import OpenInNewIcon from '@mui/icons-material/OpenInNew'
+import { adminDateTime } from '@/lib/adminFormat'
 
 interface ApiError {
   id: string
@@ -114,7 +115,7 @@ export function ApiErrorAlert({
         return t('apiError.resetInHours', { count: diffHours })
       }
 
-      return t('apiError.resetAt', { when: resetDate.toLocaleString() })
+      return t('apiError.resetAt', { when: adminDateTime(resetDate) })
     },
     [t]
   )
@@ -122,7 +123,7 @@ export function ApiErrorAlert({
   // When the failure happened matters: an alert lingers until it is dismissed or a connection test
   // clears it, so without this a days-old failure reads as a live one.
   const formatDetectedTime = useCallback(
-    (createdAt: string) => t('apiError.detectedAt', { when: new Date(createdAt).toLocaleString() }),
+    (createdAt: string) => t('apiError.detectedAt', { when: adminDateTime(createdAt) }),
     [t]
   )
 

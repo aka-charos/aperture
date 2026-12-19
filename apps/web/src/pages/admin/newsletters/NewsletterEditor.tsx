@@ -51,6 +51,7 @@ import { NewsletterBodyEditor } from './NewsletterBodyEditor'
 import { StatusChip } from './StatusChip'
 import { keepPageOnChunkFailure } from '../../../lib/staleChunk'
 import { titleIdsIn, type EditorNode, type NewsletterAssistantHost } from './assistant/assistantParts'
+import { adminDateTime } from '@/lib/adminFormat'
 
 // Loaded when first opened. Held against a chunk reload: the editor may hold
 // unsaved work (lib/staleChunk.ts).
@@ -400,7 +401,7 @@ export function NewsletterEditor({
         <Alert severity="success">
           {t('admin.newsletters.editor.sentSummary', {
             sent: newsletter.sentCount,
-            date: newsletter.sentAt ? new Date(newsletter.sentAt).toLocaleString() : '',
+            date: newsletter.sentAt ? adminDateTime(newsletter.sentAt) : '',
           })}
         </Alert>
       )}

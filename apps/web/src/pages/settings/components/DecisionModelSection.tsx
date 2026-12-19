@@ -56,6 +56,7 @@ import { jobConsoleLink } from '@/pages/jobs/registry'
 import { DecisionModelBenchmarkResults, type BenchmarkResult } from './DecisionModelBenchmark'
 import { DecisionModelLabelling } from './DecisionModelLabelling'
 import { DecisionModelExplanations } from './DecisionModelExplanations'
+import { ADMIN_LOCALE, adminTime } from '@/lib/adminFormat'
 
 type Source = 'openrouter' | 'custom'
 
@@ -695,8 +696,8 @@ export function DecisionModelSection() {
               helperText={
                 config?.requestsToday != null && (config.requestsPerDay ?? 0) > 0
                   ? t('settingsDecisionModel.perDayUsed', {
-                      used: config.requestsToday.toLocaleString(),
-                      limit: (config.requestsPerDay ?? 0).toLocaleString(),
+                      used: config.requestsToday.toLocaleString(ADMIN_LOCALE),
+                      limit: (config.requestsPerDay ?? 0).toLocaleString(ADMIN_LOCALE),
                     })
                   : t('settingsDecisionModel.perDayHelp')
               }
@@ -752,7 +753,7 @@ export function DecisionModelSection() {
                   : 'settingsDecisionModel.heldOutFallback',
                 {
                   model: held.model,
-                  time: new Date(held.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  time: adminTime(held.until),
                   reason: held.reason,
                 }
               )}
@@ -807,7 +808,7 @@ export function DecisionModelSection() {
                       model: testResult.sourceFilter.model,
                       documents: testResult.sourceFilter.documents,
                       answered: testResult.sourceFilter.answered,
-                      chars: testResult.sourceFilter.excerptChars.toLocaleString(),
+                      chars: testResult.sourceFilter.excerptChars.toLocaleString(ADMIN_LOCALE),
                       article:
                         testResult.sourceFilter.article == null
                           ? '—'

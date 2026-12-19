@@ -31,6 +31,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline'
 import KeyIcon from '@mui/icons-material/Key'
 import RefreshIcon from '@mui/icons-material/Refresh'
+import { adminDateTime } from '@/lib/adminFormat'
 
 type BindingState = 'ok' | 'missing' | 'ambiguous' | 'empty' | 'unreachable'
 
@@ -61,7 +62,7 @@ interface Overview {
 }
 
 export function BitwardenSecretsSection() {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const [overview, setOverview] = useState<Overview | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -130,7 +131,7 @@ export function BitwardenSecretsSection() {
 
   const status = overview?.status ?? null
   const failure = status?.lastFailure ?? null
-  const lastRead = status?.fetchedAt ? new Date(status.fetchedAt).toLocaleString(i18n.language) : null
+  const lastRead = status?.fetchedAt ? adminDateTime(status.fetchedAt) : null
 
   return (
     <Card>

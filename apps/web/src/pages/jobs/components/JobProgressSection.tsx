@@ -6,6 +6,7 @@ import ExpandLessIcon from '@mui/icons-material/ExpandLess'
 import { getElapsedTime } from '../constants'
 import { JobLogs } from './JobLogs'
 import type { JobProgress } from '../types'
+import { ADMIN_LOCALE } from '@/lib/adminFormat'
 
 interface JobProgressSectionProps {
   progress: JobProgress
@@ -82,14 +83,14 @@ export function JobProgressSection({
           {progress.itemsTotal > 0 ? (
             <Typography variant="caption" color="text.secondary">
               {t('admin.jobsPage.ui.progressItemsPair', {
-                processed: progress.itemsProcessed.toLocaleString(),
-                total: progress.itemsTotal.toLocaleString(),
+                processed: progress.itemsProcessed.toLocaleString(ADMIN_LOCALE),
+                total: progress.itemsTotal.toLocaleString(ADMIN_LOCALE),
               })}
             </Typography>
           ) : progress.itemsProcessed > 0 ? (
             <Typography variant="caption" color="text.secondary">
               {t('admin.jobsPage.ui.progressItemsSingle', {
-                count: progress.itemsProcessed.toLocaleString(),
+                count: progress.itemsProcessed.toLocaleString(ADMIN_LOCALE),
               })}
             </Typography>
           ) : null}

@@ -29,6 +29,7 @@ import {
   Storage as StorageIcon,
   LiveTv as LiveTvIcon,
 } from '@mui/icons-material'
+import { ADMIN_LOCALE, adminDate } from '@/lib/adminFormat'
 
 interface EmbeddingSetPending {
   movies: number
@@ -193,8 +194,8 @@ function EmbeddingSetsManager() {
     if (!set.firstGeneratedAt) return null
     const first = new Date(set.firstGeneratedAt)
     const last = set.lastGeneratedAt ? new Date(set.lastGeneratedAt) : first
-    const firstText = first.toLocaleDateString()
-    const lastText = last.toLocaleDateString()
+    const firstText = adminDate(first)
+    const lastText = adminDate(last)
     return firstText === lastText
       ? t('settingsAiSetup.generatedOn', { date: firstText })
       : t('settingsAiSetup.generatedRange', { first: firstText, last: lastText })
@@ -207,7 +208,7 @@ function EmbeddingSetsManager() {
     // No `count` key: passing one sends i18next down the plural-resolution path
     // for a string that has no plural forms defined.
     return t('settingsAiSetup.setPending', {
-      formatted: (set.pending?.total ?? 0).toLocaleString(),
+      formatted: (set.pending?.total ?? 0).toLocaleString(ADMIN_LOCALE),
     })
   }
 
@@ -294,11 +295,11 @@ function EmbeddingSetsManager() {
                   <Typography variant="caption" color="text.secondary" display="block">
                     {t('settingsAiSetup.statsLine', {
                       dimensions: set.dimensions,
-                      movies: set.movieCount.toLocaleString(),
-                      movieTotal: report.library.movies.toLocaleString(),
-                      series: set.seriesCount.toLocaleString(),
-                      seriesTotal: report.library.series.toLocaleString(),
-                      episodes: set.episodeCount.toLocaleString(),
+                      movies: set.movieCount.toLocaleString(ADMIN_LOCALE),
+                      movieTotal: report.library.movies.toLocaleString(ADMIN_LOCALE),
+                      series: set.seriesCount.toLocaleString(ADMIN_LOCALE),
+                      seriesTotal: report.library.series.toLocaleString(ADMIN_LOCALE),
+                      episodes: set.episodeCount.toLocaleString(ADMIN_LOCALE),
                     })}
                   </Typography>
                   {generatedLabel(set) && (
@@ -309,9 +310,9 @@ function EmbeddingSetsManager() {
                   {set.status === 'incomplete' && set.pending && (
                     <Typography variant="caption" color="warning.main" display="block">
                       {t('settingsAiSetup.pendingBreakdown', {
-                        movies: set.pending.movies.toLocaleString(),
-                        series: set.pending.series.toLocaleString(),
-                        episodes: set.pending.episodes.toLocaleString(),
+                        movies: set.pending.movies.toLocaleString(ADMIN_LOCALE),
+                        series: set.pending.series.toLocaleString(ADMIN_LOCALE),
+                        episodes: set.pending.episodes.toLocaleString(ADMIN_LOCALE),
                       })}
                     </Typography>
                   )}
@@ -486,8 +487,8 @@ function EpisodeEmbeddingsCard() {
 
         <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1 }}>
           {t('settingsAiSetup.episodeEmbeddingsStats', {
-            stored: state.storedCount.toLocaleString(),
-            total: state.episodeCount.toLocaleString(),
+            stored: state.storedCount.toLocaleString(ADMIN_LOCALE),
+            total: state.episodeCount.toLocaleString(ADMIN_LOCALE),
           })}
         </Typography>
 

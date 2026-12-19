@@ -56,6 +56,7 @@ import RefreshIcon from '@mui/icons-material/Refresh'
 import AccountBalanceWalletIcon from '@mui/icons-material/AccountBalanceWallet'
 
 import { PROVIDER_INFO, type ProviderType } from '../../../components/aiProviderInfo'
+import { ADMIN_LOCALE, adminDateTime } from '@/lib/adminFormat'
 
 // ============================================================================
 // Types (mirror /api/inference/*)
@@ -194,12 +195,12 @@ function formatAxisUsd(value: number | string): string {
 }
 
 function formatTokens(value: number): string {
-  return value.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 })
+  return value.toLocaleString(ADMIN_LOCALE, { notation: 'compact', maximumFractionDigits: 1 })
 }
 
 function formatTime(iso: string): string {
   const date = new Date(iso)
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString()
+  return Number.isNaN(date.getTime()) ? '' : adminDateTime(date)
 }
 
 function formatLatency(ms: number | null): string {
@@ -310,7 +311,7 @@ function BreakdownTable({
                   />
                 )}
               </TableCell>
-              <TableCell align="right">{row.calls.toLocaleString()}</TableCell>
+              <TableCell align="right">{row.calls.toLocaleString(ADMIN_LOCALE)}</TableCell>
               <TableCell align="right">{formatTokens(row.totalTokens)}</TableCell>
               <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                 {isEstimated?.(row.key) ? formatEstimatedUsd(row.cost) : formatUsd(row.cost)}
@@ -527,7 +528,7 @@ export function InferenceDashboardSection() {
                 <StatTile label={t('inferenceDashboard.todaySpend')} value={formatUsd(today.cost)} />
                 <StatTile
                   label={t('inferenceDashboard.calls')}
-                  value={win.calls.toLocaleString()}
+                  value={win.calls.toLocaleString(ADMIN_LOCALE)}
                   caption={t('inferenceDashboard.avgPerCall', { amount: formatUsd(avgCost) })}
                 />
                 <StatTile

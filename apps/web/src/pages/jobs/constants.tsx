@@ -33,6 +33,7 @@ import TranslateIcon from '@mui/icons-material/Translate'
 import LinkIcon from '@mui/icons-material/Link'
 import { JOB_DISPLAY_NAME_KEYS, titleCaseJobName } from './registry'
 import { getAppName } from '@/lib/branding'
+import { adminDate } from '@/lib/adminFormat'
 
 // The catalogue itself is pure data and lives in ./registry, so the settings
 // search can read it without pulling in these icons. Import it from there
@@ -162,7 +163,7 @@ export function formatRelativePastTime(dateString: string, t: TFunction): string
   const diffDay = Math.floor(diffHour / 24)
 
   if (diffDay > 7) {
-    return date.toLocaleDateString()
+    return adminDate(date)
   }
   if (diffDay > 0) {
     return t('admin.jobsPage.ui.timeDaysAgo', { count: diffDay })

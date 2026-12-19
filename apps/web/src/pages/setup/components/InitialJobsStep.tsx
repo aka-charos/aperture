@@ -34,6 +34,7 @@ import { useTranslation } from 'react-i18next'
 import type { SetupWizardContext, JobProgress } from '../types'
 
 import { WAITING_MESSAGES } from '../constants/waitingMessages'
+import { ADMIN_LOCALE } from '@/lib/adminFormat'
 
 interface InitialJobsStepProps {
   wizard: SetupWizardContext
@@ -306,8 +307,8 @@ export function InitialJobsStep({ wizard }: InitialJobsStepProps) {
               {totalItems > 0 && (
                 <Typography variant="caption" color="text.secondary">
                   {t('setup.initialJobsStep.itemsProcessedLine', {
-                    processed: totalItemsProcessed.toLocaleString(),
-                    total: totalItems.toLocaleString(),
+                    processed: totalItemsProcessed.toLocaleString(ADMIN_LOCALE),
+                    total: totalItems.toLocaleString(ADMIN_LOCALE),
                   })}
                 </Typography>
               )}

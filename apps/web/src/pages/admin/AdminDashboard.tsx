@@ -21,6 +21,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import WarningIcon from '@mui/icons-material/Warning'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import { usePageHeader } from '@/hooks/usePageHeader'
+import { ADMIN_LOCALE } from '@/lib/adminFormat'
 
 interface HealthResponse {
   ok: boolean
@@ -246,7 +247,7 @@ function StatRow({ label, value }: { label: string; value: number }) {
         {label}
       </Typography>
       <Typography variant="body2" fontWeight={600}>
-        {value.toLocaleString()}
+        {value.toLocaleString(ADMIN_LOCALE)}
       </Typography>
     </Box>
   )

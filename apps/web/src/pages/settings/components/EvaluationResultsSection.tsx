@@ -22,6 +22,7 @@ import AssessmentIcon from '@mui/icons-material/Assessment'
 import DownloadIcon from '@mui/icons-material/Download'
 import TableChartIcon from '@mui/icons-material/TableChart'
 import HubIcon from '@mui/icons-material/Hub'
+import { ADMIN_LOCALE, adminDateTime } from '@/lib/adminFormat'
 
 interface EvaluationRun {
   id: string
@@ -153,7 +154,7 @@ export function EvaluationResultsSection() {
                   {runs.map((run) => (
                     <TableRow key={run.id}>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                        {new Date(run.createdAt).toLocaleString()}
+                        {adminDateTime(run.createdAt)}
                       </TableCell>
                       <TableCell>
                         <Typography
@@ -163,7 +164,7 @@ export function EvaluationResultsSection() {
                           {run.model}
                         </Typography>
                       </TableCell>
-                      <TableCell align="right">{run.poolSize.toLocaleString()}</TableCell>
+                      <TableCell align="right">{run.poolSize.toLocaleString(ADMIN_LOCALE)}</TableCell>
                       <TableCell align="right">{run.qualifiedUsers}</TableCell>
                       <TableCell align="right">
                         {run.usedDefaultSeeds

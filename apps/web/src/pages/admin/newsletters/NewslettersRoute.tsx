@@ -24,6 +24,7 @@ import GroupsIcon from '@mui/icons-material/Groups'
 import { api, EMPTY_DOC, type Newsletter, type NewsletterGroup, type NewsletterOptions } from './api'
 import { NewsletterEditor } from './NewsletterEditor'
 import { StatusChip } from './StatusChip'
+import { adminDateTime } from '@/lib/adminFormat'
 
 /**
  * The newsletters: a list, and one open in the editor. Which one is open is the
@@ -176,7 +177,7 @@ export default function NewslettersRoute() {
                         )}
                       </Stack>
                     </TableCell>
-                    <TableCell>{new Date(newsletter.updatedAt).toLocaleString()}</TableCell>
+                    <TableCell>{adminDateTime(newsletter.updatedAt)}</TableCell>
                     <TableCell align="right" onClick={(event) => event.stopPropagation()}>
                       {newsletter.status !== 'sending' && (
                         <Tooltip title={t('admin.common.delete')}>

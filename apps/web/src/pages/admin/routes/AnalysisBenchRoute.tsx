@@ -56,6 +56,7 @@ import { useLibraryTitleSearch, type LibrarySearchHit } from '@/hooks/useLibrary
 import { RunnerDownloadButton } from '../analysisRunner/RunnerDownloadButton'
 import { benchFileName, benchRunCommands, outstandingLabels } from '../analysisRunner/commands'
 import { downloadToFile } from '../analysisRunner/downloadToFile'
+import { ADMIN_LOCALE, adminDateTime } from '@/lib/adminFormat'
 
 type SearchHit = LibrarySearchHit
 
@@ -938,12 +939,12 @@ export default function AnalysisBenchRoute() {
             {runPrompts.length > 1
               ? t('adminAnalysisBench.controlVersions', {
                   count: run.sources.length,
-                  chars: run.retrievedChars.toLocaleString(),
+                  chars: run.retrievedChars.toLocaleString(ADMIN_LOCALE),
                   versions: runPrompts.join(', '),
                 })
               : t('adminAnalysisBench.control', {
                   count: run.sources.length,
-                  chars: run.retrievedChars.toLocaleString(),
+                  chars: run.retrievedChars.toLocaleString(ADMIN_LOCALE),
                   version: run.promptVersion,
                 })}
           </Typography>
@@ -1027,7 +1028,7 @@ export default function AnalysisBenchRoute() {
                     t('adminAnalysisBench.runSummary', {
                       count: summary.modelCount,
                       status: summary.status,
-                      when: new Date(summary.startedAt).toLocaleString(),
+                      when: adminDateTime(summary.startedAt),
                     }),
                     summary.promptVersions && summary.promptVersions.length > 1
                       ? t('adminAnalysisBench.promptVersionsShort', {

@@ -32,6 +32,7 @@ import MovieIcon from '@mui/icons-material/Movie'
 import TvIcon from '@mui/icons-material/Tv'
 import WarningIcon from '@mui/icons-material/Warning'
 import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary'
+import { adminTime } from '@/lib/adminFormat'
 
 interface MissingPosterItem {
   id: string
@@ -543,7 +544,7 @@ export function PosterRepairSection() {
               <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto' }}>
                 {scannedAt &&
                   t('topPicksAdmin.posterRepair.scannedAt', {
-                    time: new Date(scannedAt).toLocaleTimeString(),
+                    time: adminTime(scannedAt, 'seconds'),
                   })}
               </Typography>
             </Box>

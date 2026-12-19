@@ -48,6 +48,7 @@ import ErrorIcon from '@mui/icons-material/Error'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import ExpandLessIcon from '@mui/icons-material/ExpandLess'
 import CancelIcon from '@mui/icons-material/Cancel'
+import { adminDateTime } from '@/lib/adminFormat'
 
 /** Must match server / restore API expectation */
 const RESTORE_CONFIRM_WORD = 'RESTORE'
@@ -509,7 +510,7 @@ export function BackupSection() {
   }
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleString()
+    return adminDateTime(dateString)
   }
 
   const backupDetailLabel =

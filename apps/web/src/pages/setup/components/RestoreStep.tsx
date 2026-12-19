@@ -29,6 +29,7 @@ import AddIcon from '@mui/icons-material/Add'
 import { useTranslation } from 'react-i18next'
 import type { SetupWizardContext } from '../types'
 import { useBackupJobProgress, type JobFinishedReason, type JobProgress } from '../../settings/hooks/useBackupJobProgress'
+import { adminDateTime } from '@/lib/adminFormat'
 
 interface BackupInfo {
   filename: string
@@ -211,7 +212,7 @@ export function RestoreStep({ wizard }: RestoreStepProps) {
   }
 
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleString()
+    return adminDateTime(dateString)
   }
 
   return (

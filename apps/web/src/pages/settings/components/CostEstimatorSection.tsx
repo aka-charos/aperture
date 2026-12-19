@@ -26,6 +26,7 @@ import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
 import ChatIcon from '@mui/icons-material/Chat'
 import ComputerIcon from '@mui/icons-material/Computer'
 import CloudIcon from '@mui/icons-material/Cloud'
+import { ADMIN_LOCALE } from '@/lib/adminFormat'
 
 // ============================================================================
 // Types
@@ -639,9 +640,9 @@ export function CostEstimatorSection() {
             </Box>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2 }}>
               {t('settingsCostEstimator.initialCaptionPending', {
-                movies: costInputs?.library.totalMovies.toLocaleString() ?? '0',
-                series: costInputs?.library.totalSeries.toLocaleString() ?? '0',
-                episodes: costInputs?.library.totalEpisodes.toLocaleString() ?? '0',
+                movies: costInputs?.library.totalMovies.toLocaleString(ADMIN_LOCALE) ?? '0',
+                series: costInputs?.library.totalSeries.toLocaleString(ADMIN_LOCALE) ?? '0',
+                episodes: costInputs?.library.totalEpisodes.toLocaleString(ADMIN_LOCALE) ?? '0',
               })}
             </Typography>
 
@@ -671,7 +672,7 @@ export function CostEstimatorSection() {
                     oneTimeCosts.map((item) => (
                       <TableRow key={item.categoryKey}>
                         <TableCell>{cat(item.categoryKey)}</TableCell>
-                        <TableCell align="right">{item.count.toLocaleString()}</TableCell>
+                        <TableCell align="right">{item.count.toLocaleString(ADMIN_LOCALE)}</TableCell>
                         <TableCell align="right">
                           {renderCost(pricing?.embeddings, item.cost, 2)}
                         </TableCell>
@@ -743,7 +744,7 @@ export function CostEstimatorSection() {
                   {weeklyTextGenCosts.map((item) => (
                     <TableRow key={item.categoryKey}>
                       <TableCell>{cat(item.categoryKey)}</TableCell>
-                      <TableCell align="right">{item.calls.toLocaleString()}</TableCell>
+                      <TableCell align="right">{item.calls.toLocaleString(ADMIN_LOCALE)}</TableCell>
                       <TableCell align="right">
                         {renderCost(pricing?.textGeneration, item.cost, 4)}
                       </TableCell>

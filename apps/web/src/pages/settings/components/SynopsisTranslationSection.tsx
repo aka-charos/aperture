@@ -59,6 +59,7 @@ import VisibilityIcon from '@mui/icons-material/Visibility'
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import { jobConsoleLink } from '@/pages/jobs/registry'
+import { ADMIN_LOCALE } from '@/lib/adminFormat'
 
 type PromptStyle = 'index-translate' | 'instruction'
 
@@ -476,9 +477,9 @@ export function SynopsisTranslationSection() {
                       <Chip size="small" sx={{ ml: 1 }} label={t('settingsSynopsisTranslation.notTarget')} />
                     )}
                   </TableCell>
-                  <TableCell align="right">{row.pendingMovies.toLocaleString()}</TableCell>
-                  <TableCell align="right">{row.pendingSeries.toLocaleString()}</TableCell>
-                  <TableCell align="right">{row.stored.toLocaleString()}</TableCell>
+                  <TableCell align="right">{row.pendingMovies.toLocaleString(ADMIN_LOCALE)}</TableCell>
+                  <TableCell align="right">{row.pendingSeries.toLocaleString(ADMIN_LOCALE)}</TableCell>
+                  <TableCell align="right">{row.stored.toLocaleString(ADMIN_LOCALE)}</TableCell>
                   <TableCell align="right">
                     {row.stored > 0 && (
                       <Tooltip title={t('settingsSynopsisTranslation.clearLanguage', { language: label(row.language) })}>
@@ -546,7 +547,7 @@ export function SynopsisTranslationSection() {
                       <Chip size="small" sx={{ ml: 1 }} label={t('settingsSynopsisTranslation.notTarget')} />
                     )}
                   </TableCell>
-                  <TableCell align="right">{row.stored.toLocaleString()}</TableCell>
+                  <TableCell align="right">{row.stored.toLocaleString(ADMIN_LOCALE)}</TableCell>
                   <TableCell align="right">
                     <Tooltip title={t('settingsSynopsisTranslation.clearLanguage', { language: label(row.language) })}>
                       <IconButton

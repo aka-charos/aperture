@@ -19,6 +19,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Chip, IconButton, LinearProgress, Tooltip, Typography, alpha } from '@mui/material'
 import { Refresh as RefreshIcon, WarningAmber as WarningAmberIcon } from '@mui/icons-material'
+import { ADMIN_LOCALE, adminTime } from '@/lib/adminFormat'
 
 interface UsageWindow {
   requests: number
@@ -92,7 +93,7 @@ function formatTime(iso: string | null): string {
   const date = new Date(iso)
   return Number.isNaN(date.getTime())
     ? ''
-    : date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+    : adminTime(date)
 }
 
 /**
@@ -144,8 +145,8 @@ function UsageBar({
         <Box sx={{ flex: 1 }} />
         <Typography variant="caption" sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>
           {limit
-            ? `${used.toLocaleString()} / ${limit.toLocaleString()}`
-            : used.toLocaleString()}
+            ? `${used.toLocaleString(ADMIN_LOCALE)} / ${limit.toLocaleString(ADMIN_LOCALE)}`
+            : used.toLocaleString(ADMIN_LOCALE)}
         </Typography>
       </Box>
       {limit != null && (
@@ -217,8 +218,8 @@ export function WebSearchUsagePanel({ role = 'webSearch' }: { role?: string } = 
     day.searches == null
       ? undefined
       : t('webSearchUsage.searchesDetail', {
-          requests: day.requests.toLocaleString(),
-          searches: day.searches.toLocaleString(),
+          requests: day.requests.toLocaleString(ADMIN_LOCALE),
+          searches: day.searches.toLocaleString(ADMIN_LOCALE),
         })
 
   return (
@@ -278,7 +279,7 @@ export function WebSearchUsagePanel({ role = 'webSearch' }: { role?: string } = 
         limits?.groundingRpd != null && (
           <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 1.5 }}>
             {t('webSearchUsage.groundingAllowance', {
-              limit: limits.groundingRpd.toLocaleString(),
+              limit: limits.groundingRpd.toLocaleString(ADMIN_LOCALE),
             })}
           </Typography>
         )
