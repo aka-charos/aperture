@@ -24,7 +24,9 @@ import { normalizePersonNameKey } from '../tmdb/person.js'
 import { personInView, viewFor, viewIfBuilt } from '../trails/index.js'
 import { linkSections, type PersonLinkContext } from './personLinks.js'
 import { attachLinks, type AnalysisLink, type StripItem, type VisibleMention } from './mentionLinks.js'
+import { EXTRACTION_PROMPT_VERSION, OLDEST_SHOWN_PROMPT_VERSION } from './mentionExtraction.js'
 import { loadAnalysisMentions } from './mentionsLoad.js'
+import { unshownReadsSql } from './mentionsPending.js'
 import type { ParagraphMap } from './paragraphMap.js'
 import { buildAnalysisSegments, type AnalysisSegment } from './segments.js'
 
@@ -147,9 +149,11 @@ export interface AnalysisLinkedPeople {
   /** Analyses whose people were listed. */
   analyses: number
   /**
-   * Every analysis in scope was read AND the Trails index was there to read
-   * them with. Anything that DELETES by this list (people missing from it)
-   * must act only on a complete one: a partial list leaves people out.
+   * Every analysis in scope was read, the Trails index was there to read them
+   * with, AND no analysis is waiting to have its mentions read again (people
+   * named only by surname are known from those alone). Anything that DELETES
+   * by this list (people missing from it) must act only on a complete one: a
+   * partial list leaves people out.
    */
   complete: boolean
   cancelled: boolean
@@ -170,9 +174,11 @@ export interface AnalysisLinkedPeople {
  * analysis of a title outside the scope is not a failure: no reader there sees
  * it. `shouldCancel` is polled before each analysis is read.
  *
- * A complete listing is kept for {@link LISTING_REUSE_MS} for the same scope
- * and the same stored analyses and mentions, so the two jobs run back to back
- * in a chain list once.
+ * A listing that read everything there was to read is kept for
+ * {@link LISTING_REUSE_MS} for the same scope and the same stored analyses and
+ * mentions, so the two jobs run back to back in a chain list once. Analyses
+ * waiting for a re-read make it incomplete, not unkept: a re-read changes the
+ * key.
  */
 export async function analysisLinkedPeople(
   scope: LibraryScope,
@@ -182,8 +188,8 @@ export async function analysisLinkedPeople(
   if (lastListing && lastListing.key === key && Date.now() - lastListing.at < LISTING_REUSE_MS) {
     return { ...lastListing.result, names: [...lastListing.result.names] }
   }
-  const result = await listAnalysisLinkedPeople(scope, options)
-  if (result.complete && !result.cancelled) {
+  const { readAll, ...result } = await listAnalysisLinkedPeople(scope, options)
+  if (readAll) {
     lastListing = { key, at: Date.now(), result: { ...result, names: [...result.names] } }
   }
   return result
@@ -216,7 +222,10 @@ async function analysesFingerprint(): Promise<string> {
 async function listAnalysisLinkedPeople(
   scope: LibraryScope,
   options: { shouldCancel?: () => boolean }
-): Promise<AnalysisLinkedPeople> {
+): Promise<AnalysisLinkedPeople & { readAll: boolean }> {
+  // Asked before and after: an analysis rewritten, or read again, while the
+  // rest are being listed shows up in one of the two.
+  const unshownBefore = await unshownReads()
   let indexBuilt = true
   await viewFor(scope).catch((err: unknown) => {
     indexBuilt = false
@@ -280,7 +289,18 @@ async function listAnalysisLinkedPeople(
       if (key && !names.has(key)) names.set(key, name)
     }
   }
-  return { names: [...names.values()], analyses, complete: indexBuilt && failed === 0 && !cancelled, cancelled }
+  const readAll = indexBuilt && failed === 0 && !cancelled
+  const complete = readAll && unshownBefore === 0 && (await unshownReads()) === 0
+  return { names: [...names.values()], analyses, complete, cancelled, readAll }
+}
+
+/** Analyses read once whose mentions cannot be shown until they are read again. */
+async function unshownReads(): Promise<number> {
+  const result = await query<{ n: number }>(unshownReadsSql(), [
+    OLDEST_SHOWN_PROMPT_VERSION,
+    EXTRACTION_PROMPT_VERSION,
+  ])
+  return result.rows[0]?.n ?? 0
 }
 
 /** Analyses read at once while listing their people. */

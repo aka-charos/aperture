@@ -22,12 +22,21 @@ import { analysisVocabulary, foldNameWords, runsOnFromName } from './personLinks
 
 /**
  * Bump when the prompt, the checks or the resolution rules change what is
- * stored: every row is read again, and its links are hidden until it is.
+ * stored: every row is read again. Its links stay up until it is, unless
+ * {@link OLDEST_SHOWN_PROMPT_VERSION} moves with it.
  *
- * 2: a library title is no longer linked on its bare name, and an on/off model
+ * 2: a library title is no longer linked on its bare name, a person the
+ * analysis names in full is left to the people links, and an on/off model
  * reads with its thinking off (F-215).
  */
 export const EXTRACTION_PROMPT_VERSION = 2
+
+/**
+ * The oldest version whose rows are still shown while they wait to be read
+ * again. Move it only when older rows are wrong enough that no link is better:
+ * it hides every one of them until the job has worked through the library.
+ */
+export const OLDEST_SHOWN_PROMPT_VERSION = 1
 
 export const MENTION_KINDS = ['film', 'series', 'book', 'play', 'person', 'other'] as const
 export type MentionKind = (typeof MENTION_KINDS)[number]
@@ -155,8 +164,25 @@ export function textFallbackAfter(error: { isProviderError: boolean; status?: nu
   return error.status === 400 || error.status === 422
 }
 
+/**
+ * The list without a work repeated with nothing to check it by. A model may
+ * name a film twice and give its year or maker once; the entry without either
+ * resolves to nothing (`decideLibraryWork`), and one surface that is both a
+ * film and nothing links neither (`unambiguousMentions`). Only the same kind
+ * under the same surface and title is a repeat: a book of that name still
+ * makes the surface ambiguous.
+ */
+export function withoutFactlessRepeats(mentions: readonly ExtractedMention[]): ExtractedMention[] {
+  const isWork = (m: ExtractedMention) => m.kind === 'film' || m.kind === 'series'
+  const hasFacts = (m: ExtractedMention) => m.year != null || m.maker != null
+  const key = (m: ExtractedMention) =>
+    JSON.stringify([m.kind, foldTitle(m.surface), foldTitle(m.title ?? m.surface)])
+  const known = new Set(mentions.filter((m) => isWork(m) && hasFacts(m)).map(key))
+  return mentions.filter((m) => !isWork(m) || hasFacts(m) || !known.has(key(m)))
+}
+
 /** Why a mention was kept or dropped. */
-export type MentionCheck = 'kept' | 'not-in-text' | 'self' | 'subject-name' | 'runs-on'
+export type MentionCheck = 'kept' | 'not-in-text' | 'self' | 'subject-name' | 'full-name' | 'runs-on'
 
 export interface CheckedMention extends ExtractedMention {
   check: MentionCheck
@@ -225,10 +251,27 @@ function writtenAsSubject(mention: ExtractedMention, subject: ExtractionSubject)
 }
 
 /**
+ * A person the analysis names in full: first name and surname both written.
+ * The prompt asks for these to be left out, and a model reading with its
+ * thinking off lists them anyway. They belong to the people links
+ * (`./personLinks.ts`), which link a full name only when it is the title's own
+ * credit or two library titles share it. Linked from here, any one credit of
+ * that name would do, and a critic or a reporter lands on a bit player (F-215).
+ * A surname of several words ("De Sica") carries no first name and is kept.
+ */
+function writtenInFull(mention: ExtractedMention): boolean {
+  const full = foldNameWords(mention.title ?? '')
+  if (full.length < 2) return false
+  const written = foldNameWords(mention.surface)
+  return written.length >= 2 && written.includes(full[0]) && written.includes(full[full.length - 1])
+}
+
+/**
  * Each mention checked against the text: found word for word, neither the
- * subject nor written with its name, and written at least once other than as
- * part of a longer capitalised name ("United Airlines Flight 93" is the
- * flight, not the film "Flight 93"; "Alien Resurrection" is not "Alien").
+ * subject nor written with its name, not a person named in full, and written
+ * at least once other than as part of a longer capitalised name ("United
+ * Airlines Flight 93" is the flight, not the film "Flight 93"; "Alien
+ * Resurrection" is not "Alien").
  */
 export function checkMentions(
   analysisText: string,
@@ -242,6 +285,7 @@ export function checkMentions(
     if (isSubject(mention, subject)) return { ...mention, check: 'self' as const }
     if (mention.kind !== 'person' && writtenAsSubject(mention, subject))
       return { ...mention, check: 'subject-name' as const }
+    if (mention.kind === 'person' && writtenInFull(mention)) return { ...mention, check: 'full-name' as const }
     // Dropped only when every occurrence is part of a longer name: a surname
     // first written inside the full name is still the mention further on.
     if (found.every(({ start, end }) => runsOn(start, end))) return { ...mention, check: 'runs-on' as const }

@@ -2,9 +2,10 @@
  * The stored mentions of one analysis that this viewer may see linked: the
  * read the analysis routes make before laying links (`./mentionLinks.ts`).
  *
- * Only a row read from the analysis as it stands counts (same text hash, same
- * extraction prompt version): a rewritten analysis shows people links alone
- * until the job reads it again. A surface two different things share is
+ * Only a row read from the analysis as it stands counts (same text hash): a
+ * rewritten analysis shows people links alone until the job reads it again. A
+ * row read under an older prompt version still counts until it is read again,
+ * down to OLDEST_SHOWN_PROMPT_VERSION. A surface two different things share is
  * dropped first (`unambiguousMentions`), before scope, so a mention this
  * viewer cannot open never lets another take its place.
  *
@@ -25,8 +26,8 @@
 import { query } from '../lib/db.js'
 import { createChildLogger } from '../lib/logger.js'
 import { libraryScopeSql, type LibraryScope } from '../lib/libraryScope.js'
-import { analysisSourceSql } from '../translation/pending.js'
-import { EXTRACTION_PROMPT_VERSION } from './mentionExtraction.js'
+import { EXTRACTION_PROMPT_VERSION, OLDEST_SHOWN_PROMPT_VERSION } from './mentionExtraction.js'
+import { shownMentionsSql } from './mentionsPending.js'
 import { unambiguousMentions, type VisibleMention } from './mentionLinks.js'
 import type { MentionTarget, ResolvedMention, WorkMediaType } from './workResolution.js'
 
@@ -98,9 +99,8 @@ export async function loadAnalysisMentions(
          FROM title_analysis_mentions m
          JOIN title_analysis ta ON ta.media_type = m.media_type AND ta.media_id = m.media_id
         WHERE m.media_type = $1 AND m.media_id = $2
-          AND m.prompt_version = $3
-          AND m.source_hash = md5(${analysisSourceSql('ta')})`,
-      [mediaType, mediaId, EXTRACTION_PROMPT_VERSION]
+          AND ${shownMentionsSql('$3::int', '$4::int')}`,
+      [mediaType, mediaId, OLDEST_SHOWN_PROMPT_VERSION, EXTRACTION_PROMPT_VERSION]
     )
     const stored = unambiguousMentions(result.rows[0]?.mentions ?? [])
     if (stored.length === 0) return []

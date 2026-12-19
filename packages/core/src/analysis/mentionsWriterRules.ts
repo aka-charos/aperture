@@ -27,6 +27,24 @@ export function chooseMentionsModel<C extends { reasoningEffort?: string }>(
   return null
 }
 
+/**
+ * Nothing is being sent about thinking, and only because OpenRouter's
+ * catalogue could not be read. The model is resolved once per run, so going on
+ * would read the whole run at the provider's default, often its deepest
+ * thinking, which is what cut reads off (F-215). A catalogue that was read and
+ * lists no level is an answer, and the run goes on.
+ */
+export function thinkingIsUnknown(facts: {
+  provider: string
+  effort: string | undefined
+  catalogReadable: boolean
+}): boolean {
+  return facts.provider === 'openrouter' && !facts.effort && !facts.catalogReadable
+}
+
+export const THINKING_UNKNOWN =
+  "OpenRouter's model list could not be read, so this run cannot tell how to switch the model's thinking off. No analysis was read; run the job again in a few minutes."
+
 /** Where to look when five reads in a row fail. */
 export function mentionsRoleLabel(role: MentionsRole): string {
   return role === 'analysisLinks'

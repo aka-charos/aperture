@@ -33,10 +33,11 @@ import {
   extractionPrompt,
   readExtraction,
   textFallbackAfter,
+  withoutFactlessRepeats,
   type ExtractedMention,
   type ExtractionSubject,
 } from './mentionExtraction.js'
-import { pendingMentionsSql, titleMakersSql } from './mentionsPending.js'
+import { pendingMentionsSql, storeFailureSql, titleMakersSql } from './mentionsPending.js'
 import {
   buildPersonIndex,
   chooseTmdbWork,
@@ -319,7 +320,7 @@ export async function resolveAnalysisMentions(
     year: row.year,
     makers: row.makers ?? [],
   }
-  const checked = checkMentions(row.text, subject, mentions)
+  const checked = checkMentions(row.text, subject, withoutFactlessRepeats(mentions))
   const kept = checked.filter((m) => m.check === 'kept')
   const candidates = await libraryCandidates(kept)
   const people = kept.some((m) => m.kind === 'person') ? await loadPersonIndex() : null
@@ -395,22 +396,14 @@ async function storeRead(
 }
 
 async function storeFailure(row: PendingRow, failure: string, model: string): Promise<void> {
-  await query(
-    `INSERT INTO title_analysis_mentions (media_type, media_id, source_hash, prompt_version, mentions, model, failed_at, failure, attempts)
-     VALUES ($1, $2, $3, $4, NULL, $5, NOW(), $6, 1)
-     ON CONFLICT (media_type, media_id) DO UPDATE SET
-       source_hash = EXCLUDED.source_hash, prompt_version = EXCLUDED.prompt_version, mentions = NULL,
-       model = EXCLUDED.model, failed_at = NOW(), failure = EXCLUDED.failure,
-       attempts = title_analysis_mentions.attempts + 1`,
-    [
-      row.media_type,
-      row.media_id,
-      row.hash,
-      EXTRACTION_PROMPT_VERSION,
-      model,
-      failure.slice(0, 500),
-    ]
-  )
+  await query(storeFailureSql(), [
+    row.media_type,
+    row.media_id,
+    row.hash,
+    EXTRACTION_PROMPT_VERSION,
+    model,
+    failure.slice(0, 500),
+  ])
 }
 
 // ---------------------------------------------------------------- refresh
@@ -505,7 +498,7 @@ export async function linkAnalysisMentions(
     Math.max(1, options.maxTitles ?? DEFAULT_MAX_MENTION_TITLES_PER_RUN)
   )
   const notes = [
-    writer.effort ? `reasoning ${writer.effort}` : null,
+    writer.effort ? `reasoning ${writer.effort}` : 'no reasoning level sent: none is listed for this model',
     writer.role === 'textGeneration' ? 'borrowed from Text Generation: Analysis links is not set' : null,
   ].filter(Boolean)
   log(

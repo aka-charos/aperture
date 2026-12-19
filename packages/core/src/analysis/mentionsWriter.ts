@@ -12,8 +12,14 @@ import type { JSONValue, LanguageModel } from 'ai'
 import { createChildLogger } from '../lib/logger.js'
 import { getFunctionConfig, getRoleLanguageModel } from '../lib/ai-provider.js'
 import { analysisLinksEffort } from '../lib/reasoningEffort.js'
+import { isOpenRouterCatalogReadable } from '../lib/openrouter-capabilities.js'
 import { resolveWriterReasoning } from '../lib/shortText.js'
-import { chooseMentionsModel, type MentionsRole } from './mentionsWriterRules.js'
+import {
+  THINKING_UNKNOWN,
+  chooseMentionsModel,
+  thinkingIsUnknown,
+  type MentionsRole,
+} from './mentionsWriterRules.js'
 
 const logger = createChildLogger('analysis-mentions-writer')
 
@@ -55,6 +61,16 @@ export async function getMentionsWriter(): Promise<MentionsWriter> {
     },
     'analysis links'
   )
+  if (
+    !reasoning.effort &&
+    thinkingIsUnknown({
+      provider: config.provider,
+      effort: reasoning.effort,
+      catalogReadable: await isOpenRouterCatalogReadable(),
+    })
+  ) {
+    throw new Error(THINKING_UNKNOWN)
+  }
 
   return { role, provider: config.provider, modelId: config.model, model, ...reasoning }
 }

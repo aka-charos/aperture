@@ -212,6 +212,16 @@ export async function getOpenRouterModelCapabilities(
   }
 }
 
+/**
+ * Whether OpenRouter's catalogue can be read now, from the network or a stored
+ * copy. Every lookup here answers null both for a model the catalogue does not
+ * list and for a catalogue nobody could read; a caller for whom those differ
+ * (a long run that would think at full length) asks this.
+ */
+export async function isOpenRouterCatalogReadable(): Promise<boolean> {
+  return (await getCatalog()) !== null
+}
+
 export interface OpenRouterModelInfo {
   /** USD per 1M tokens; null when the catalog has no published price */
   inputCostPerMillion: number | null

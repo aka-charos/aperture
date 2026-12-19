@@ -7,6 +7,7 @@ import {
   findSurface,
   readExtraction,
   textFallbackAfter,
+  withoutFactlessRepeats,
   type ExtractedMention,
   type ExtractionSubject,
 } from './mentionExtraction.js'
@@ -116,6 +117,37 @@ test('a surname first written inside the full name is still kept for its later u
   const text = 'Sabrina Ferilli plays the mayor. Later Ferilli steals the film.'
   const person = { ...film('Ferilli'), kind: 'person' as const, title: 'Sabrina Ferilli' }
   assert.equal(checkMentions(text, subject('Omicidio all’Italiana', 2017), [person])[0].check, 'kept')
+})
+
+test('a person named in full is left to the people links; a surname, of one word or two, is kept', () => {
+  const text =
+    'Film scholar Linda Williams compares it with Peckinpah, with De Sica and with F.W. Murnau. Karla Coronado stars.'
+  const person = (surface: string, title: string) => ({ ...film(surface), kind: 'person' as const, title })
+  const check = (surface: string, title: string) =>
+    checkMentions(text, subject('Straw Dogs', 1971), [person(surface, title)])[0].check
+  assert.equal(check('Linda Williams', 'Linda Williams'), 'full-name')
+  assert.equal(check('F.W. Murnau', 'F.W. Murnau'), 'full-name')
+  // A middle name the analysis leaves out is still the full name.
+  assert.equal(check('Karla Coronado', 'Karla Rodríguez Coronado'), 'full-name')
+  assert.equal(check('Peckinpah', 'Sam Peckinpah'), 'kept')
+  assert.equal(check('De Sica', 'Vittorio De Sica'), 'kept')
+})
+
+test('a film listed twice, once with nothing to check it by, is one mention', () => {
+  const known = film('The Matrix', { year: 1999, maker: 'Lana Wachowski' })
+  const bare = film('The Matrix')
+  assert.deepEqual(withoutFactlessRepeats([bare, known]), [known])
+  // Alone, or beside another title, kind or surface, it stays.
+  assert.deepEqual(withoutFactlessRepeats([bare]), [bare])
+  const novel = { ...film('Solaris'), kind: 'book' as const }
+  const solaris = film('Solaris', { year: 1972 })
+  assert.deepEqual(withoutFactlessRepeats([novel, solaris]), [novel, solaris])
+  const series = { ...film('Fargo'), kind: 'series' as const }
+  const fargo = film('Fargo', { year: 1996 })
+  assert.deepEqual(withoutFactlessRepeats([series, fargo]), [series, fargo])
+  // Two with facts may be two films: both stay, and the surface links neither.
+  const remake = film('Solaris', { year: 2002 })
+  assert.deepEqual(withoutFactlessRepeats([solaris, remake]), [solaris, remake])
 })
 
 test('a title that opens a longer title is dropped there ("Alien Resurrection" is not "Alien")', () => {

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chooseMentionsModel, mentionsRoleLabel } from './mentionsWriterRules.js'
+import { chooseMentionsModel, mentionsRoleLabel, thinkingIsUnknown } from './mentionsWriterRules.js'
 
 const own = { model: 'deepseek/deepseek-v4.1-flash', reasoningEffort: ' None ' }
 const textGeneration = { model: 'prose-model', reasoningEffort: 'max' }
@@ -27,6 +27,16 @@ test('a config saved before the role existed reads as unset', () => {
 
 test('neither role set means no model', () => {
   assert.equal(chooseMentionsModel(null, null), null)
+})
+
+test('a run stops rather than think at full length because the model list could not be read', () => {
+  const ling = { provider: 'openrouter', effort: undefined, catalogReadable: false }
+  assert.equal(thinkingIsUnknown(ling), true)
+  // Read, and no level listed: that is the model's answer.
+  assert.equal(thinkingIsUnknown({ ...ling, catalogReadable: true }), false)
+  assert.equal(thinkingIsUnknown({ ...ling, effort: 'none' }), false)
+  // Other providers do not depend on OpenRouter's list.
+  assert.equal(thinkingIsUnknown({ ...ling, provider: 'google' }), false)
 })
 
 test('the failure message names the role the job used', () => {
