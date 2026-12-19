@@ -31,7 +31,7 @@ import DownloadIcon from '@mui/icons-material/Download'
 import UploadFileIcon from '@mui/icons-material/UploadFile'
 import { useTranslation } from 'react-i18next'
 import { PageHeading } from '@/components/PageHeading'
-import { keyAudience, namespaceAudience, type StringAudience } from '@/i18n/audience'
+import { keyAudience, keyExistsIn, namespaceAudience, type StringAudience } from '@/i18n/audience'
 import { useTranslationCatalog } from './useTranslationCatalog'
 import { EditKeyDialog } from './EditKeyDialog'
 import { CsvImportDialog } from './CsvImportDialog'
@@ -87,6 +87,11 @@ export function TranslationsPage() {
     if (linkedQuery === null) return
     setSearch(linkedQuery)
     setPage(0)
+    // An admin key is not on any language's list, so a remembered language
+    // would leave the page it was linked to empty.
+    const forAdmins = keyAudience(linkedQuery) === 'admin'
+    setAudience((current) => (forAdmins ? 'admin' : current === 'admin' ? AUDIENCE_ALL : current))
+    setNamespace(NAMESPACE_ALL)
   }, [linkedQuery])
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [importOpen, setImportOpen] = useState(false)
@@ -95,9 +100,11 @@ export function TranslationsPage() {
 
   // English is the default column already, so it is not a language to pick.
   const languageOptions = useMemo(() => locales.filter((l) => l.code !== 'en'), [locales])
+  // Admin strings are in English only, so there is no language to work in.
+  const englishOnly = audience === 'admin'
   // A remembered language this instance no longer offers reads as "all",
   // rather than a Select whose value is absent from its options (blank).
-  const languageLocale = languageOptions.find((l) => l.code === storedLanguage) ?? null
+  const languageLocale = englishOnly ? null : (languageOptions.find((l) => l.code === storedLanguage) ?? null)
   const language = languageLocale?.code ?? null
 
   // The text is read through a ref, so the list re-forms when a FILTER
@@ -141,8 +148,13 @@ export function TranslationsPage() {
   // whose value is absent from its options renders blank, and the next thing
   // the reader does is wonder which namespace they are looking at.
   const visibleNamespaces = useMemo(
-    () => (audience === AUDIENCE_ALL ? namespaces : namespaces.filter((ns) => namespaceAudience(ns) === audience)),
-    [namespaces, audience]
+    () =>
+      namespaces.filter(
+        (ns) =>
+          (audience === AUDIENCE_ALL || namespaceAudience(ns) === audience) &&
+          (language === null || keyExistsIn(ns, language))
+      ),
+    [namespaces, audience, language]
   )
 
   // The keys the untranslated counts are taken over: the audience and the
@@ -153,9 +165,10 @@ export function TranslationsPage() {
       keys.filter(
         (key) =>
           (audience === AUDIENCE_ALL || keyAudience(key) === audience) &&
+          (language === null || keyExistsIn(key, language)) &&
           (namespace === NAMESPACE_ALL || key.startsWith(`${namespace}.`))
       ),
-    [keys, audience, namespace]
+    [keys, audience, namespace, language]
   )
 
   // Live, unlike the list: each save lowers the count straight away. Only
@@ -181,8 +194,10 @@ export function TranslationsPage() {
     [filteredKeys, page, rowsPerPage]
   )
 
+  /** The languages a key has text in: all of them, or English alone for an admin string. */
+  const localesOf = (key: string) => locales.filter((locale) => keyExistsIn(key, locale.code))
   const overrideCountFor = (key: string) =>
-    locales.reduce((count, locale) => count + (overrides[locale.code]?.[key] !== undefined ? 1 : 0), 0)
+    localesOf(key).filter((locale) => overrides[locale.code]?.[key] !== undefined).length
 
   // Exports what the table is showing, not the whole catalogue — the point
   // of the audience filter is being able to hand a translator the strings a
@@ -264,7 +279,7 @@ export function TranslationsPage() {
             ))}
           </Select>
         </FormControl>
-        <FormControl size="small" sx={{ minWidth: 180 }}>
+        <FormControl size="small" sx={{ minWidth: 180 }} disabled={englishOnly}>
           <InputLabel id="translations-language-label">{t('admin.translationsPage.languageLabel')}</InputLabel>
           <Select
             labelId="translations-language-label"
@@ -275,7 +290,7 @@ export function TranslationsPage() {
             // The menu carries a count per language; the closed box names one.
             renderValue={(value) =>
               value === LANGUAGE_ALL
-                ? t('admin.translationsPage.languageAll')
+                ? t(englishOnly ? 'admin.translationsPage.languageEnglish' : 'admin.translationsPage.languageAll')
                 : `${languageLocale?.label ?? value} (${value})`
             }
             onChange={(e) => {
@@ -283,6 +298,8 @@ export function TranslationsPage() {
               setStoredLanguage(code)
               storeLanguage(code)
               if (code === LANGUAGE_ALL) setOnlyUntranslated(false)
+              // Its namespace is no longer among the options: nothing in it is translated.
+              else if (namespaceAudience(namespace) === 'admin') setNamespace(NAMESPACE_ALL)
               setPage(0)
             }}
           >
@@ -446,7 +463,7 @@ export function TranslationsPage() {
                       ) : (
                         <TableCell align="center">
                           {count > 0 ? (
-                            <Chip size="small" color="primary" label={`${count}/${locales.length}`} />
+                            <Chip size="small" color="primary" label={`${count}/${localesOf(key).length}`} />
                           ) : (
                             <Typography variant="caption" color="text.secondary">
                               —

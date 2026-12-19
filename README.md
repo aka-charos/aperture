@@ -448,6 +448,7 @@ It lives at **`/admin`**, reached from the app bar:
 - **Rename the instance** — the name reaches every locale and the browser tab from the first byte.
 - **Mount your own logo and favicon** (`BRANDING_DIR`) and set the two brand colours from the UI.
 - **Edit any UI string** in the app or via CSV round-trip, or drop `overrides.<lng>.json` into `I18N_OVERRIDES_DIR` to customize text without rebuilding the image. The editor works one language at a time, with an inline column and a live count of what is still untranslated.
+- **The admin console is in English only** — the console, the setup wizard and the admin-only controls inside other pages no longer follow the app language, so a new setting needs no translating. Every string is filed by who can see it, checked key by key by a test.
 - **Edit text where it appears** — an app-bar toggle (admins, not on a phone) outlines each string as you point at it; click it to reword it in English beside one other language, and it changes in place. A panel lists every string on the current screen.
 - **Language allowlists** — choose which UI and AI languages users may pick, and the default for each.
 - **A language flag in the app bar** switches the app language; the login page has its own, saved to the account at sign-in.
@@ -856,7 +857,7 @@ pnpm db:migrate     # apply migrations
 pnpm db:status      # show migration state
 ```
 
-Propagate new English strings to the other 13 locales:
+Propagate new English strings to the other 13 locales (viewer strings only; the admin console is in English):
 
 ```bash
 pnpm --filter @aperture/web i18n:sync

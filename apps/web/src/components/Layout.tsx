@@ -75,6 +75,8 @@ import { USER_SETTINGS_TAB_KEYS } from '@/pages/UserSettings/tabHelpers'
 import { useAppName, useLogoUrl } from '@/lib/branding'
 import { useTranslation } from 'react-i18next'
 import { applyEffectiveUiLanguage } from '@/i18n/syncUiLanguage'
+import { EnglishOnly } from './EnglishOnly'
+import { useAdminT } from '@/i18n/englishOnly'
 import { PageErrorBoundary } from './PageErrorBoundary'
 import { PageLoading } from './PageLoading'
 
@@ -200,6 +202,7 @@ function AdminSearchGate({ children }: { children: React.ReactNode }) {
 
 function AppShell() {
   const { t, i18n } = useTranslation()
+  const adminT = useAdminT()
   // Alt text can't go through a translation the way the visible wordmark does.
   const appName = useAppName()
   const logoUrl = useLogoUrl()
@@ -680,7 +683,9 @@ function AppShell() {
             the way out cannot be missing from a page that forgot to add it.
             Above the toolbar rather than inside it: the toolbar's contents are
             about the page, and this is about who you currently are. */}
-        <ImpersonationBanner />
+        <EnglishOnly>
+          <ImpersonationBanner />
+        </EnglishOnly>
 
         <Toolbar sx={{ minHeight: { xs: APP_BAR_HEIGHT.xs, sm: APP_BAR_HEIGHT.sm }, gap: { xs: 0.5, sm: 0 } }}>
           {/* Mobile: Hamburger on left */}
@@ -739,23 +744,26 @@ function AppShell() {
           <AppBarPageHeading />
           <Box sx={{ flexGrow: 1 }} />
 
-          {/* Running Jobs Widget (admin only). Deliberately not folded into
-              the admin button: it is a live progress bar, and a badge showing a
-              count cannot say the same thing. It renders nothing at rest, so
-              there is one control here unless work is actually running. */}
-          <RunningJobsWidget />
+          {/* An admin's own controls, in English like the console they open. */}
+          <EnglishOnly>
+            {/* Running Jobs Widget (admin only). Deliberately not folded into
+                the admin button: it is a live progress bar, and a badge showing a
+                count cannot say the same thing. It renders nothing at rest, so
+                there is one control here unless work is actually running. */}
+            <RunningJobsWidget />
 
-          {/* Administration */}
-          {user?.isAdmin && <AdminMenuButton />}
+            {/* Administration */}
+            {user?.isAdmin && <AdminMenuButton />}
 
-          {/* Inline text editing: click any string on screen to reword it, in
-              English and one other language, without the Translations page.
-              Not on a phone, where the bar has no room for it. */}
-          {canEditText && (
-            <Box sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>
-              <InlineEditButton />
-            </Box>
-          )}
+            {/* Inline text editing: click any string on screen to reword it, in
+                English and one other language, without the Translations page.
+                Not on a phone, where the bar has no room for it. */}
+            {canEditText && (
+              <Box sx={{ display: { xs: 'none', sm: 'inline-flex' } }}>
+                <InlineEditButton />
+              </Box>
+            )}
+          </EnglishOnly>
 
           {/* Global Search */}
           <GlobalSearch />
@@ -807,7 +815,7 @@ function AppShell() {
                     {user.displayName || user.username}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
-                    {user.isAdmin ? t('nav.roleLabelAdmin') : t('nav.roleLabelUser')}
+                    {user.isAdmin ? adminT('adminInline.accountRole') : t('nav.roleLabelUser')}
                   </Typography>
                 </Box>
                 <Divider />
@@ -964,10 +972,12 @@ function AppShell() {
       <WelcomeStarter />
       <TourOverlay />
 
-      {/* Exploration Config Modal - prompts admins to configure new AI provider */}
-      <ExplorationConfigModal />
+      <EnglishOnly>
+        {/* Exploration Config Modal - prompts admins to configure new AI provider */}
+        <ExplorationConfigModal />
 
-      <InlineEditGate canEdit={canEditText} />
+        <InlineEditGate canEdit={canEditText} />
+      </EnglishOnly>
     </Box>
   )
 }

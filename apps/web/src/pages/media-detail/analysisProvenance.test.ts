@@ -5,13 +5,13 @@ import { describeProvenance, type AnalysisProvenance } from './analysisProvenanc
 import { formatDurationMs } from '../../lib/formatDuration'
 
 const STRINGS: Record<string, string> = {
-  'common.duration.ms': '{{ms}}ms',
-  'common.duration.sec': '{{sec}}s',
-  'common.duration.minSec': '{{min}}m {{sec}}s',
-  'common.duration.hrMin': '{{hr}}h {{min}}m',
-  'mediaDetail.analysis.admin.timeTaken': 'took {{total}} (writing {{writing}})',
-  'mediaDetail.analysis.admin.writingTime': 'writing {{writing}}',
-  'mediaDetail.analysis.admin.promptVersion': 'prompt v{{version}}',
+  'jobsUi.duration.ms': '{{ms}}ms',
+  'jobsUi.duration.sec': '{{sec}}s',
+  'jobsUi.duration.minSec': '{{min}}m {{sec}}s',
+  'jobsUi.duration.hrMin': '{{hr}}h {{min}}m',
+  'adminInline.analysis.timeTaken': 'took {{total}} (writing {{writing}})',
+  'adminInline.analysis.writingTime': 'writing {{writing}}',
+  'adminInline.analysis.promptVersion': 'prompt v{{version}}',
 }
 
 const t = ((key: string, values: Record<string, unknown> = {}) =>

@@ -1,31 +1,33 @@
 /**
- * Who each translation namespace is written for.
+ * Who each translation namespace is written for, and so which languages it has.
  *
- * The catalogue is one flat file under one i18next namespace, so nothing in
- * the format records who ever sees a given string. That is fine for
- * rendering and wrong for everything else: a translation batch cannot be
- * ordered viewer-first, and the Translations editor can only offer a flat
- * list of every namespace in the file.
+ * **Admin strings exist in English only.** Whoever runs an instance reads
+ * English, and keeping half the catalogue in 14 languages for one or two people
+ * was not worth its upkeep. Viewer strings are translated. So this list decides
+ * what a locale file holds, what the Translations editor offers per language, and
+ * what `i18n:sync` copies.
  *
- * The split is declared here rather than read off the key prefix, because
- * the prefix does not carry it. CONVENTIONS.md asks for `admin.` or
- * `settingsSection.`; `settingsSection` exists nowhere in the repo, and what
- * actually emerged is thirty-odd `settings<Thing>` namespaces plus `jobsUi`,
- * `topPicksAdmin`, `inferenceDashboard`, `runningJobs`, `setup` and others.
- * There is no prefix that selects them.
+ * The question a namespace answers is **"can someone who is not an admin ever see
+ * this string?"**, not "is it about administration". `admin` means nobody else
+ * sees it; `user` is everything else, and does NOT mean "only viewers see it": the
+ * console draws plenty of `user` strings (`common.save`, the section titles it
+ * shares with the app). Those stay translated for viewers, and the console draws
+ * them in English like the rest of itself, because it is mounted inside
+ * `components/EnglishOnly.tsx`.
  *
- * The question a namespace answers here is **"can someone who is not an
- * admin ever see this string?"** — not "is it about administration". So
- * `admin` means *no non-admin surface reads it*, which is a strong,
- * checkable property; `user` is its complement and deliberately does NOT
- * mean "only viewers see it". The admin console legitimately labels user
- * features (the nav registry reuses the watching, dashboard and playlists
- * namespaces for section titles) and the common namespace is read from both
- * sides — those are viewer-reachable strings, so they are `user`.
+ * Where an admin string may be drawn:
  *
- * `audience.test.ts` re-derives both lists from the source tree and fails on
- * drift in either direction, so this is a pinned measurement rather than a
- * list anyone has to maintain by hand.
+ * - on an admin surface (below), mounted under `EnglishOnly`;
+ * - one by one inside a page everybody opens, behind an admin check, through
+ *   `useAdminT` (`englishOnly.ts`). Those live in `adminInline`.
+ *
+ * The split is declared here rather than read off the key prefix, because the
+ * prefix does not carry it: thirty-odd `settings<Thing>` namespaces, `jobsUi`,
+ * `topPicksAdmin`, `setup` and others are all admin-only.
+ *
+ * `audience.test.ts` re-derives all of it from the source tree, key by key, and
+ * fails on drift in either direction, so this is a pinned measurement rather than
+ * a list anyone has to maintain by hand.
  */
 
 export type StringAudience = 'admin' | 'user'
@@ -43,11 +45,12 @@ export type StringAudience = 'admin' | 'user'
  * - The `AI*` components and `WebSearchUsagePanel` are the provider-setup
  *   cards, rendered by the settings and setup wizards only.
  * - `ImageUpload` is reachable only from those same two places.
- * - `RunningJobsWidget` and `ExplorationConfigModal` are mounted by
- *   `Layout.tsx`, which every viewer renders, but both return null unless
- *   `user.isAdmin` — so the file's location says nothing and the gate inside
- *   it decides. This is the one class of entry that cannot be derived from
- *   the tree, and the reason this list is written down.
+ * - `RunningJobsWidget`, `ExplorationConfigModal`, `ImpersonationBanner` and
+ *   `RequestSeerrOptionsDialog` are mounted by pages every viewer renders, but
+ *   return null for anyone but an admin, and `analysisProvenance` formats a
+ *   field only admins are sent — so the file's location says nothing and the
+ *   gate inside it decides. This is the one class of entry that cannot be
+ *   derived from the tree, and the reason this list is written down.
  */
 export const ADMIN_SURFACE_PATHS: readonly string[] = [
   'pages/admin/',
@@ -64,38 +67,51 @@ export const ADMIN_SURFACE_PATHS: readonly string[] = [
   'components/AIFallbackModels.tsx',
   'components/AIFunctionCard.tsx',
   'components/AISetupCardGrid.tsx',
+  'components/ApiErrorAlert.tsx',
   // Drawn only on the Title Analysis card and the fastCRW card, both admin pages.
   'components/SourceWeedingNote.tsx',
   'components/aiProviderInfo.ts',
   'components/WebSearchUsagePanel.tsx',
   'components/ImageUpload.tsx',
   'components/ExplorationConfigModal.tsx',
+  'components/ImpersonationBanner.tsx',
+  'components/MediaServerTypeMismatchAlert.tsx',
+  // Where a request is filed: a viewer's goes straight through, without it.
+  'components/RequestSeerrOptionsDialog.tsx',
   'components/RunningJobsWidget.tsx',
   // Inline text editing: Layout renders its button and gate only for admins.
   'components/inlineEdit/',
   'hooks/AdminSearchProvider.tsx',
   'hooks/useAdminSearch.ts',
+  // Job run times, and the admin line under a film analysis.
+  'lib/formatDuration.ts',
+  'pages/media-detail/analysisProvenance.ts',
 ]
 
 /**
- * Namespaces read only from the surfaces above. Sorted; keep it that way so
- * the diff when one moves is one line.
+ * Namespaces only an admin ever sees, held in English alone. Sorted; keep it that
+ * way so the diff when one moves is one line.
  */
 export const ADMIN_ONLY_NAMESPACES: readonly string[] = [
   'admin',
   'adminAnalysisBench',
-  'offsiteAnalysis',
   'adminDocs',
+  'adminInline',
   'adminNav',
   'aiFunctionCard',
+  'apiError',
   'explorationConfig',
   'imageUpload',
-  'inlineEdit',
+  'impersonation',
   'inferenceDashboard',
+  'inlineEdit',
   'jobsUi',
   'language',
   'legacyLibraryOutput',
+  'mediaServerTypeMismatch',
+  'offsiteAnalysis',
   'runningJobs',
+  'seerrRequest',
   'settingsAccountDrift',
   'settingsAiExplanation',
   'settingsAiSetup',
@@ -153,6 +169,11 @@ export function namespaceAudience(namespace: string): StringAudience {
 /** Audience of a full dotted key — the namespace is its first segment. */
 export function keyAudience(key: string): StringAudience {
   return namespaceAudience(key.split('.')[0])
+}
+
+/** Whether a key has text in this language at all: an admin string has English only. */
+export function keyExistsIn(key: string, locale: string): boolean {
+  return locale === 'en' || keyAudience(key) === 'user'
 }
 
 /**

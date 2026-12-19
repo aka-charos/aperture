@@ -20,6 +20,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import OpenInNewIcon from '@mui/icons-material/OpenInNew'
+import { keyExistsIn } from '@/i18n/audience'
 import { applyLiveString } from '@/i18n/inlineEdit/store'
 import type { RenderedString } from '@/i18n/inlineEdit/textIndex'
 import { LocaleFlag } from '@/components/LocaleFlag'
@@ -56,11 +57,15 @@ interface InlineStringEditorProps {
  */
 export function InlineStringEditor({ matches, compareLocale, catalog, texts, localeLabel, onClose }: InlineStringEditorProps) {
   const t = useEditorT()
-  const locales = compareLocale ? ['en', compareLocale] : ['en']
+  // An admin string has no other language to show beside its English.
+  const localesFor = (forKey: string) =>
+    compareLocale && keyExistsIn(forKey, compareLocale) ? ['en', compareLocale] : ['en']
   const { defaults, overrides, saveOverride } = catalog
 
-  const draftsFor = (forKey: string) => Object.fromEntries(locales.map((locale) => [locale, texts.current(locale, forKey)]))
+  const draftsFor = (forKey: string) =>
+    Object.fromEntries(localesFor(forKey).map((locale) => [locale, texts.current(locale, forKey)]))
   const [key, setKey] = useState(matches[0].key)
+  const locales = localesFor(key)
   // Filled synchronously, here and on switching key, so no render ever
   // compares one key's drafts against another key's saved text. Not
   // refreshed from later catalog updates, which would wipe what is typed.
@@ -145,7 +150,7 @@ export function InlineStringEditor({ matches, compareLocale, catalog, texts, loc
       onClose={() => {
         if (!dirty) onClose()
       }}
-      maxWidth={compareLocale ? 'md' : 'sm'}
+      maxWidth={locales.length > 1 ? 'md' : 'sm'}
       fullWidth
       // The layer's click capture ignores anything inside this.
       data-inline-edit-ui
@@ -230,7 +235,7 @@ export function InlineStringEditor({ matches, compareLocale, catalog, texts, loc
                   minRows={2}
                   maxRows={10}
                   size="small"
-                  autoFocus={locale === (compareLocale ?? 'en')}
+                  autoFocus={locale === locales[locales.length - 1]}
                   value={draft}
                   placeholder={bundled}
                   onChange={(e) => setDrafts((prev) => ({ ...prev, [locale]: e.target.value }))}

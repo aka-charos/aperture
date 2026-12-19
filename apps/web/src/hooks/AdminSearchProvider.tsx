@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { AdminSearchContext } from './admin-search-context'
 import { AdminSearchPalette } from '@/components/AdminSearchPalette'
+import { EnglishOnly } from '@/components/EnglishOnly'
 import { matchSearchShortcut } from '@/lib/searchShortcut'
 
 /**
@@ -35,8 +36,11 @@ export function AdminSearchProvider({ children }: { children: ReactNode }) {
 
   return (
     <AdminSearchContext.Provider value={value}>
+      {/* The whole app, in the person's own language; only the palette is the admin's. */}
       {children}
-      <AdminSearchPalette open={isOpen} onClose={close} />
+      <EnglishOnly>
+        <AdminSearchPalette open={isOpen} onClose={close} />
+      </EnglishOnly>
     </AdminSearchContext.Provider>
   )
 }

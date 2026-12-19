@@ -3065,3 +3065,30 @@ The library dates a film by its release here as often as by its making (*Ikiru* 
 **Review fixes, same day.** A review of the commit found the rule could lose a right page, in five ways, and a title. (1) A page's own year can be the review's: Ebert's page on *The Empire Strikes Back* ends in "-1997", never names Kershner, says "made in 1980", and was dropped in the sample above. The film's exact year in the text now keeps a page. Exact, because one year off is what let the 1984 *Silver City* pass; and in the TEXT, because six of ten wrong pages that seemed to give the film's year gave it only inside a link to a third film's review. Two remakes of the sample's 65 pages get through for it. (2) The film's real year was learned from headings only; a page that names the director and has no year in its heading now teaches the year it captions the film with. 104 films have three or more stored sources agreeing on a year the library does not have. (3) 26 films credit their director in Greek letters alone, which every Greek page matches and no English one; only a Latin credit is looked for now. (4) Link addresses and inline drawings counted as Latin prose: ja.wikipedia.org on *Kill!* went from 60% to 3% without them, and no measured page now lies between 27% and 72%. (5) A series with a director on file lost reviews of its later seasons; series are not filtered. (6) Drops that left a title under the floor would have stored a permanent "thin sources" decline. Retrieval now throws `NamesakeSourcesError`, and the job and the offsite batches pass over the title: it stays pending, uses none of the run's budget, and is not one of the five failures in a row that stop a run, since the queue brings the same titles to the front every time. Re-measured: the same 17 pages of 625, still no right one among them.
 
 **Not changed.** The decision model's question still does not name the director. Adding it would move every score, and the bar would have to be argued again.
+
+## F-223
+
+**The admin console is in English only, and every string is filed by who can see it (2026-12-19).**
+
+**Why.** The operator's call: translating the console meant keeping more than half the catalogue (3,869 of 6,677 strings, once filed correctly) in 14 languages for the one or two people per instance who open it, and anyone who runs an instance reads English.
+
+**What the existing split was worth.** `audience.ts` had filed whole namespaces as admin or user-facing since 2026-09-05, with a test that re-derived it. Re-measured key by key over the parsed source and the real import graph, not by file name:
+
+- Filed admin, read by a viewer's screen: **none** of 3,789. Nothing a viewer reads would have turned English.
+- Filed user-facing, read only by admin screens: **21** (the integration error alert, the media-server type warning). The test could not see them, because the file that read them was not on its list of admin paths and nothing checked that the list was complete.
+- Filed user-facing and drawn in a viewer's page behind an admin check: **50**, across the request options dialog, the impersonation banner, approve and decline, the analysis re-run line, the explanation rewrite, the file's folder, the discovery job notice, two one-line notes, the role label, and a home-row label. A file-level test cannot see these by design.
+- The `breadcrumb` namespace, 21 strings in 14 languages, was drawn by nobody: its one automatic caller was `/settings`, a single segment, where the component returns null. Deleted, with the automatic mode. The same component ignored `currentLabel` whenever it was given `items`, so a user's own page never showed their name at the end of the trail; it does now.
+
+**How it is enforced.** The test parses every file. A mention counts as an admin's when the file is an admin surface (unreachable from `main.tsx` except through one), when it is an argument of `adminT`, or when it sits behind an `isAdmin` condition. A viewer string with only admin mentions fails, as does an admin string with a viewer's, an admin component mounted outside `EnglishOnly`, and an admin namespace in another locale. Broken on purpose five ways, it caught the four that were wrong and stayed quiet on the fifth (an admin page reusing a viewer string). It found one more while being written: `lib/formatDuration.ts`, read by a viewer's page only through the admin line under an analysis.
+
+**What it cannot see.** Text gated by anything but the word `isAdmin`: a prop (`showAccounts`), a field only admins are sent (`folder`, `provenance`), a hook that answers admins only (`useDiscoveryJobStatus`). Those were found by reading every `isAdmin` in the web source and in the API's payloads, and will have to be again.
+
+**Rejected.**
+
+- *Only deleting the translations*, leaving i18next's fallback to do the rest. Admin keys would have read in English and every shared one (Save, Cancel, section titles, dates) in Greek: half a page in each.
+- *Switching the whole app to English on `/admin`.* The sidebar would change language on the way in and the whole tree remount for Arabic, and the admin controls in the bar of every other page would still need an answer.
+- *`i18n.cloneInstance({ lng: 'en' })`.* i18next 26 copies `services` to the clone, detector included, and a clone's first `changeLanguage` calls `cacheUserLanguage('en')`: opening the console would have saved English as the person's language in that browser.
+
+**Not changed.** The app bar and sidebar around the console keep the app's language. Titles, plots and genre names in admin previews are library data and still follow the app where a shared provider supplies them. Overrides someone saved for admin strings in other languages stay in `i18n_overrides`, unread (eight rows on the operator's instance, all one sentence of the setup wizard); the editor no longer lists them.
+
+**Checked** in the built app against a mock API, as an admin in Greek and in Arabic: the console, its dialogs, the language menu, the text editor on an admin and on a viewer string, and the setup wizard. Not checked on the live instance.

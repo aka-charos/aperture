@@ -70,6 +70,13 @@ export function PageHeading({ title, description, icon, sx }: PageHeadingProps) 
 }
 
 /**
+ * The bar is in the app's language and an admin section's title is in English, so
+ * in Arabic each line takes its direction from its own words, or its full stop
+ * lands in front. `left` is the start edge: the RTL plugin mirrors it.
+ */
+const OWN_DIRECTION = { unicodeBidi: 'plaintext', textAlign: 'left' } as const
+
+/**
  * The app bar's copy of the same thing.
  *
  * Both lines truncate rather than wrap: the toolbar is a fixed 64px and a
@@ -90,7 +97,7 @@ export function AppBarPageHeading() {
         marginInlineEnd: 2,
       }}
     >
-      <Typography variant="subtitle1" fontWeight={600} noWrap sx={{ lineHeight: 1.3 }}>
+      <Typography variant="subtitle1" fontWeight={600} noWrap sx={{ lineHeight: 1.3, ...OWN_DIRECTION }}>
         {header.title}
       </Typography>
       {header.description && (
@@ -99,7 +106,7 @@ export function AppBarPageHeading() {
           color="text.secondary"
           component="div"
           noWrap
-          sx={{ lineHeight: 1.3 }}
+          sx={{ lineHeight: 1.3, ...OWN_DIRECTION }}
         >
           {header.description}
         </Typography>

@@ -5,6 +5,7 @@
  */
 import { MenuItem, Stack, TextField } from '@mui/material'
 import { useTranslation } from 'react-i18next'
+import { useAdminT } from '@/i18n/englishOnly'
 import { isAnchorMode, rowName, type HomeRowOption, type PlacementMode, type PlacementValue } from './placement'
 
 interface PlacementFieldsProps {
@@ -32,6 +33,7 @@ export function PlacementFields({
   showAccounts = false,
 }: PlacementFieldsProps) {
   const { t } = useTranslation()
+  const adminT = useAdminT()
   const anchor = value.anchor
 
   // A saved anchor that is not in the list must still be an option: a Select
@@ -48,7 +50,7 @@ export function PlacementFields({
       return t('homeScreenPlacement.anchorMissing', { name })
     }
     return showAccounts && row.accounts != null
-      ? t('homeScreenPlacement.rowWithAccounts', { name, accounts: row.accounts })
+      ? adminT('settingsHomeSections.rowWithAccounts', { name, accounts: row.accounts })
       : name
   }
 

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useAdminT } from '@/i18n/englishOnly'
 import { useNavigate } from 'react-router-dom'
 import {
   Avatar,
@@ -339,6 +340,7 @@ function MatchNotes({
 
 export function MovieInsights({ insights, mediaType = 'movie', onOpenMedia, onRefreshExplanation }: MovieInsightsProps) {
   const { t, i18n } = useTranslation()
+  const adminT = useAdminT()
   const navigate = useNavigate()
   const theme = useTheme()
   // State for the per-pick "rewrite explanation" button, declared before the
@@ -961,13 +963,13 @@ export function MovieInsights({ insights, mediaType = 'movie', onOpenMedia, onRe
                       {t('mediaDetail.insights.aiExplanationTitle')}
                     </Typography>
                     {canRewrite && (
-                      <Tooltip title={t('mediaDetail.insights.rewriteExplanation')}>
+                      <Tooltip title={adminT('adminInline.insights.rewrite')}>
                         <span>
                           <IconButton
                             size="small"
                             onClick={rewriteExplanation}
                             disabled={rewriting}
-                            aria-label={t('mediaDetail.insights.rewriteExplanation')}
+                            aria-label={adminT('adminInline.insights.rewrite')}
                             sx={{ ml: 'auto' }}
                           >
                             {rewriting ? (
@@ -985,7 +987,7 @@ export function MovieInsights({ insights, mediaType = 'movie', onOpenMedia, onRe
                   </Typography>
                   {rewriteError && (
                     <Typography variant="caption" color="error" display="block" sx={{ mt: 1 }}>
-                      {t('mediaDetail.insights.rewriteExplanationFailed', { detail: rewriteError })}
+                      {adminT('adminInline.insights.rewriteFailed', { detail: rewriteError })}
                     </Typography>
                   )}
                 </Box>

@@ -17,6 +17,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import CheckIcon from '@mui/icons-material/Check'
 import { useTranslation } from 'react-i18next'
+import { keyAudience, keyExistsIn } from '@/i18n/audience'
 import { tokenMismatchMessage } from './catalogFilter'
 import type { TranslationCatalog } from './useTranslationCatalog'
 
@@ -33,9 +34,9 @@ export function EditKeyDialog({ open, keyPath, onClose, catalog }: EditKeyDialog
 
   const orderedLocales = useMemo(() => {
     const en = locales.find((l) => l.code === 'en')
-    const rest = locales.filter((l) => l.code !== 'en')
-    return en ? [en, ...rest] : locales
-  }, [locales])
+    const rest = locales.filter((l) => l.code !== 'en' && keyExistsIn(keyPath ?? '', l.code))
+    return en ? [en, ...rest] : rest
+  }, [locales, keyPath])
 
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [initialValues, setInitialValues] = useState<Record<string, string>>({})
@@ -114,6 +115,11 @@ export function EditKeyDialog({ open, keyPath, onClose, catalog }: EditKeyDialog
       </DialogTitle>
       <DialogContent dividers>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          {keyAudience(keyPath) === 'admin' && (
+            <Typography variant="body2" color="text.secondary">
+              {t('admin.translationsPage.englishOnly')}
+            </Typography>
+          )}
           {orderedLocales.map((locale) => {
             const defaultValue = defaults[locale.code]?.[keyPath] ?? ''
             const hasOverride = overrides[locale.code]?.[keyPath] !== undefined

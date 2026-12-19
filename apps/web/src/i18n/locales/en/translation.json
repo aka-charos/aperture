@@ -1,18 +1,11 @@
 {
   "common": {
-    "duration": {
-      "ms": "{{ms}}ms",
-      "sec": "{{sec}}s",
-      "minSec": "{{min}}m {{sec}}s",
-      "hrMin": "{{hr}}h {{min}}m"
-    },
     "appName": "{{appName}}",
     "databaseRestoring": "The database is being restored. This page continues by itself when it finishes.",
     "save": "Save",
     "loading": "Loading…",
     "cancel": "Cancel",
     "close": "Close",
-    "dismiss": "Dismiss",
     "noDescription": "No description available.",
     "rowsPerPage": "Rows per page",
     "back": "Back",
@@ -52,7 +45,6 @@
     "assistant": "AI Assistant",
     "myWatchHistory": "My Watch History",
     "howItWorks": "How It Works",
-    "roleLabelAdmin": "Administrator",
     "roleLabelUser": "User",
     "watchThis": "Watch This",
     "sharedWithMeBadge_one": "{{count}} new recommendation",
@@ -256,7 +248,7 @@
     },
     "translationsPage": {
       "title": "Translations",
-      "subtitle": "Edit UI text strings and their translations across all locales, or bulk edit via CSV.",
+      "subtitle": "Edit the app's text in every language, or in bulk via CSV. The admin console is in English only.",
       "loadFailed": "Failed to load translations",
       "searchPlaceholder": "Search keys or English text…",
       "namespaceLabel": "Namespace",
@@ -268,6 +260,7 @@
       "onlyOverridden": "Only overridden",
       "languageLabel": "Language",
       "languageAll": "All languages",
+      "languageEnglish": "English only",
       "searchPlaceholderLanguage": "Search keys, English or {{language}} text…",
       "onlyUntranslated": "Only untranslated",
       "onlyUntranslatedHint": "Strings in this language that are empty or still read exactly as the English. A few are meant to (a name, a unit), so read before translating.",
@@ -289,6 +282,7 @@
       "saveFailed": "Failed to save translation",
       "resetToDefault": "Reset to default",
       "defaultValueLabel": "Default:",
+      "englishOnly": "Only admins see this text, so it exists in English alone.",
       "tokenMismatchMissing": "Missing: {{tokens}}",
       "tokenMismatchExtra": "Unexpected: {{tokens}}",
       "close": "Close",
@@ -301,6 +295,8 @@
         "resetLabel": "{{count}} to reset",
         "unchangedLabel": "{{count}} unchanged",
         "skippedLabel": "{{count}} skipped (unknown key)",
+        "englishOnlyLabel_one": "{{count}} translation ignored (admin strings are English only)",
+        "englishOnlyLabel_other": "{{count}} translations ignored (admin strings are English only)",
         "tokenWarningCount": "{{count}} token warnings",
         "unrecognizedColumns": "Ignored unrecognized column(s): {{columns}}",
         "tokenWarning": "interpolation tokens don't match English",
@@ -1598,7 +1594,13 @@
   },
   "jobsUi": {
     "logsEmpty": "No log entries yet.",
-    "logsRegionLabel": "Job activity log"
+    "logsRegionLabel": "Job activity log",
+    "duration": {
+      "ms": "{{ms}}ms",
+      "sec": "{{sec}}s",
+      "minSec": "{{min}}m {{sec}}s",
+      "hrMin": "{{hr}}h {{min}}m"
+    }
   },
   "mediaDetail": {
     "movieNotFound": "Movie not found",
@@ -1666,7 +1668,6 @@
       "favoritedByTitle": "Favorited by",
       "watchersMore": " and {{count}} more",
       "watchersOpenHint": "Click to see everyone",
-      "watchersAdminOnly": "Only admins can see these names.",
       "watcherPlays": "{{count}} plays",
       "watcherEpisodes": "{{count}} episodes",
       "watcherLastWatched": "Last watched {{date}}",
@@ -1811,20 +1812,6 @@
       },
       "rewrite": "Rewrite this analysis",
       "staleNote": "Written with an earlier version of the prompt. Rewriting reads the sources again.",
-      "admin": {
-        "rerun": "Re-run this analysis",
-        "hint": "Admin only. Reads the sources again and rewrites the text with whichever model the Title Analysis role points at now.",
-        "sourceCount_one": "{{count}} source",
-        "sourceCount_other": "{{count}} sources",
-        "retrievedChars": "{{chars}} chars read",
-        "promptVersion": "prompt v{{version}}",
-        "timeTaken": "took {{total}} (writing {{writing}})",
-        "writingTime": "writing {{writing}}",
-        "mode": {
-          "crw": "Self-hosted search",
-          "grounding": "Google grounding"
-        }
-      },
       "section": {
         "work": "Form and Style",
         "structure": "Narrative Structure",
@@ -1860,8 +1847,6 @@
       "twinMark": "Also watched by the person whose taste overlaps yours",
       "twinMarkConnection": "{{name}} watched this too",
       "aiExplanationTitle": "Why {{appName}} picked this for you",
-      "rewriteExplanation": "Rewrite this explanation",
-      "rewriteExplanationFailed": "Could not rewrite it: {{detail}}",
       "subtitleMovie": "How close this movie is to your taste, measured against everything else considered in this run",
       "subtitleSeries": "How close this series is to your taste, measured against everything else considered in this run",
       "howWeCalculated": "How We Calculated Your Match",
@@ -1963,10 +1948,6 @@
     },
     "files": {
       "title": "File details",
-      "folder": "Folder",
-      "copyFolder": "Copy folder path",
-      "copied": "Copied",
-      "copyFailed": "Could not copy",
       "size": "Size",
       "sizeMissing_one": "{{count}} file has no size",
       "sizeMissing_other": "{{count}} files have no size",
@@ -3936,7 +3917,8 @@
     "viewersChoose": "Each viewer can switch any of these rows off for themselves, and choose where theirs go, under Settings → Emby home screen.",
     "friendsEnabled": "Recommended by friends — the titles a viewer’s connections sent them",
     "friendsHelp": "What connections recommended to each other on Watch This, until the viewer finishes or dismisses it. Only reaches viewers with connections.",
-    "friendsName": "Recommended by friends row"
+    "friendsName": "Recommended by friends row",
+    "rowWithAccounts": "{{name}} · {{accounts}} accounts"
   },
   "homeScreenPlacement": {
     "mode": "Placement",
@@ -3951,7 +3933,6 @@
     "positionHelp": "Rows above it (0 = top)",
     "anchor": "Row",
     "anchorMissing": "{{name}} (not found now)",
-    "rowWithAccounts": "{{name}} · {{accounts}} accounts",
     "rowsLoading": "Reading rows…",
     "noRows": "No rows to choose from",
     "describe": {
@@ -4760,7 +4741,7 @@
   },
   "language": {
     "defaultsTitle": "Language defaults",
-    "defaultsSubtitle": "Choose which languages people can pick for the app and for recommendations, and the default for each. Everyone picks their own from the flag in the top bar.",
+    "defaultsSubtitle": "Choose which languages people can pick for the app and for recommendations, and the default for each. Everyone picks their own from the flag in the top bar. The admin console is always in English.",
     "uiSectionTitle": "App language",
     "aiSectionTitle": "Recommendations language",
     "availableUi": "App languages people can choose",
@@ -4780,7 +4761,6 @@
     "appHeading": "App language",
     "contentHeading": "Recommendations language",
     "contentHint": "Also used for your profile and the assistant.",
-    "readOnlyNote": "You are viewing as someone else: the language changes in this tab only.",
     "saveFailed": "Could not save your language. Try again.",
     "loadFailed": "That language could not be loaded. Reload the page and try again."
   },
@@ -4791,8 +4771,6 @@
     "disabledBody": "Discovery is not enabled for your account. Contact your admin to enable missing content suggestions.",
     "refresh": "Refresh",
     "refreshing": "Refreshing…",
-    "jobRunning": "Job running…",
-    "jobRunningLabel": "Job Running…",
     "gridView": "Grid view",
     "listView": "List view",
     "snackbarReady": "New discovery suggestions are ready!",
@@ -4805,7 +4783,6 @@
     "tabBrowsePicked": "Picked for you",
     "tabBrowseGenre": "Popular by genre",
     "tabStreaming": "Streaming",
-    "jobBanner": "Generating new discovery suggestions…",
     "lastUpdated": "Last updated: {{when}}",
     "runMetaShowing": "Showing {{shown}} of {{stored}} suggestions, scored from {{fetched}} candidates",
     "alertRequestEnabled": "Click on any title to view on TMDb. Hover to request content via Seerr.",
@@ -5016,29 +4993,6 @@
   },
   "breadcrumbs": {
     "home": "Home"
-  },
-  "breadcrumb": {
-    "admin": "Admin",
-    "users": "Users",
-    "jobs": "Jobs",
-    "settings": "Settings",
-    "recommendations": "Recommendations",
-    "history": "Watch History",
-    "movies": "Movies",
-    "series": "TV Series",
-    "playlists": "Playlists",
-    "explore": "Media Graph",
-    "discovery": "Discover",
-    "browse": "Browse",
-    "stats": "Watch Stats",
-    "top-picks": "Most Watched Lately",
-    "watching": "Shows You Watch",
-    "my-requests": "My Requests",
-    "franchises": "Franchises",
-    "person": "Person",
-    "studio": "Studio",
-    "search": "Search",
-    "gaps": "Gap Analysis"
   },
   "globalSearch": {
     "tooltipMac": "Search (⌘K)",
@@ -5252,7 +5206,8 @@
     "moreErrors": "+{{count}} more",
     "viewAllSettings": "View all in settings",
     "issues_one": "{{count}} API issue",
-    "issues_other": "{{count}} API issues"
+    "issues_other": "{{count}} API issues",
+    "dismiss": "Dismiss"
   },
   "dashboard": {
     "greetingMorning": "Good morning",
@@ -5727,14 +5682,6 @@
       "downloaded": "Downloaded",
       "partiallyAvailable": "Partly available"
     },
-    "tableRequestedBy": "Requested by",
-    "showAllUsers": "All users",
-    "unknownUser": "Unknown user",
-    "approve": "Approve",
-    "decline": "Decline",
-    "approved": "Approved {{title}}",
-    "declined": "Declined {{title}}",
-    "decisionFailed": "Could not update the request",
     "sourceDirect": "Direct request",
     "tabRequests": "Requests",
     "tabIssues": "Issues",
@@ -7799,5 +7746,52 @@
     "unlink": "Unlink",
     "linkNote": "Linking replaces the key saved for that integration. Unlinking leaves it without a key until you enter one on its own page.",
     "connectionTitle": "Bitwarden connection"
+  },
+  "adminInline": {
+    "accountRole": "Administrator",
+    "language": {
+      "readOnlyNote": "You are viewing as someone else: the language changes in this tab only.",
+      "consoleNote": "The admin console is always in English."
+    },
+    "discovery": {
+      "jobRunning": "Job running…",
+      "jobRunningLabel": "Job Running…",
+      "jobBanner": "Generating new discovery suggestions…"
+    },
+    "requests": {
+      "approve": "Approve",
+      "approved": "Approved {{title}}",
+      "decline": "Decline",
+      "declined": "Declined {{title}}",
+      "decisionFailed": "Could not update the request",
+      "showAllUsers": "All users",
+      "requestedBy": "Requested by",
+      "unknownUser": "Unknown user"
+    },
+    "analysis": {
+      "rerun": "Re-run this analysis",
+      "hint": "Admin only. Reads the sources again and rewrites the text with whichever model the Title Analysis role points at now.",
+      "sourceCount_one": "{{count}} source",
+      "sourceCount_other": "{{count}} sources",
+      "retrievedChars": "{{chars}} chars read",
+      "promptVersion": "prompt v{{version}}",
+      "timeTaken": "took {{total}} (writing {{writing}})",
+      "writingTime": "writing {{writing}}",
+      "mode": {
+        "crw": "Self-hosted search",
+        "grounding": "Google grounding"
+      }
+    },
+    "insights": {
+      "rewrite": "Rewrite this explanation",
+      "rewriteFailed": "Could not rewrite it: {{detail}}"
+    },
+    "files": {
+      "folder": "Folder",
+      "copyFolder": "Copy folder path",
+      "copied": "Copied",
+      "copyFailed": "Could not copy"
+    },
+    "watchersAdminOnly": "Only admins can see these names."
   }
 }

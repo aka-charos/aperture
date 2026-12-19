@@ -1,5 +1,4 @@
-import React from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import {
   Breadcrumbs as MuiBreadcrumbs,
   Link,
@@ -8,7 +7,6 @@ import {
 } from '@mui/material'
 import NavigateNextIcon from '@mui/icons-material/NavigateNext'
 import HomeIcon from '@mui/icons-material/Home'
-import { useTranslation } from 'react-i18next'
 
 interface BreadcrumbItem {
   label: string
@@ -16,81 +14,16 @@ interface BreadcrumbItem {
 }
 
 interface BreadcrumbsProps {
-  items?: BreadcrumbItem[]
+  /** The way back, first to last. */
+  items: BreadcrumbItem[]
+  /** The page itself, after them. */
   currentLabel?: string
 }
 
-// i18n keys under "breadcrumb.*" for automatic breadcrumb generation
-const routeLabelKeys: Record<string, string> = {
-  admin: 'breadcrumb.admin',
-  users: 'breadcrumb.users',
-  jobs: 'breadcrumb.jobs',
-  settings: 'breadcrumb.settings',
-  recommendations: 'breadcrumb.recommendations',
-  history: 'breadcrumb.history',
-  movies: 'breadcrumb.movies',
-  series: 'breadcrumb.series',
-  playlists: 'breadcrumb.playlists',
-  explore: 'breadcrumb.explore',
-  discovery: 'breadcrumb.discovery',
-  browse: 'breadcrumb.browse',
-  stats: 'breadcrumb.stats',
-  'top-picks': 'breadcrumb.top-picks',
-  watching: 'breadcrumb.watching',
-  'my-requests': 'breadcrumb.my-requests',
-  franchises: 'breadcrumb.franchises',
-  person: 'breadcrumb.person',
-  studio: 'breadcrumb.studio',
-  search: 'breadcrumb.search',
-  gaps: 'breadcrumb.gaps',
-}
-
+/** The trail above a record page in the admin console (a user's own page). */
 export function Breadcrumbs({ items, currentLabel }: BreadcrumbsProps) {
-  const { t } = useTranslation()
-  const location = useLocation()
   const navigate = useNavigate()
-  const params = useParams()
-
-  // Generate breadcrumbs from current path if items not provided
-  const breadcrumbItems: BreadcrumbItem[] = React.useMemo(() => {
-    if (items) return items
-
-    const pathSegments = location.pathname.split('/').filter(Boolean)
-    const breadcrumbs: BreadcrumbItem[] = []
-
-    let currentPath = ''
-    for (let i = 0; i < pathSegments.length; i++) {
-      const segment = pathSegments[i]
-      currentPath += `/${segment}`
-
-      // Skip dynamic segments (e.g., user IDs)
-      if (params.id && segment === params.id) {
-        continue
-      }
-
-      const key = routeLabelKeys[segment]
-      const label = key ? t(key) : segment.charAt(0).toUpperCase() + segment.slice(1)
-      
-      // Last segment is current page (no link)
-      if (i === pathSegments.length - 1 && !currentLabel) {
-        breadcrumbs.push({ label })
-      } else {
-        breadcrumbs.push({ label, path: currentPath })
-      }
-    }
-
-    // Add current label if provided (e.g., user name)
-    if (currentLabel) {
-      breadcrumbs.push({ label: currentLabel })
-    }
-
-    return breadcrumbs
-  }, [items, location.pathname, params.id, currentLabel, t])
-
-  // Don't render if only one item or empty
-  if (breadcrumbItems.length <= 1) {
-    return null
-  }
+  const breadcrumbItems: BreadcrumbItem[] = currentLabel ? [...items, { label: currentLabel }] : items
 
   return (
     <Box sx={{ mb: 2 }}>
@@ -168,5 +101,3 @@ export function Breadcrumbs({ items, currentLabel }: BreadcrumbsProps) {
     </Box>
   )
 }
-
-

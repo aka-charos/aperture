@@ -47,6 +47,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useAdminT } from '@/i18n/englishOnly'
 import {
   Alert,
   Box,
@@ -208,6 +209,7 @@ export function TitleAnalysis(props: TitleAnalysisProps) {
 
 function TitleAnalysisPanel({ mediaType, mediaId }: TitleAnalysisProps) {
   const { t, i18n } = useTranslation()
+  const adminT = useAdminT()
   const { user } = useAuth()
   // The language the page is displayed in rides along so the server can attach
   // a translation in it — only the client knows which one it rendered (the
@@ -424,7 +426,7 @@ function TitleAnalysisPanel({ mediaType, mediaId }: TitleAnalysisProps) {
   // Decided on the text actually shown: a translation keeps the original's
   // paragraph breaks, but it is the shown text the sections were cut from.
   const reflow = !/\n{2,}/.test((showingTranslation ? translation.text : data?.analysis) ?? '')
-  const provenanceLine = data ? describeProvenance(data, t) : null
+  const provenanceLine = data ? describeProvenance(data, adminT) : null
   const chip = analysisChip(data, t)
 
   // THE SECTIONS ARE TABS ONLY WHEN EVERY RUN CARRIES A HEADING. A row with no
@@ -886,11 +888,11 @@ function TitleAnalysisPanel({ mediaType, mediaId }: TitleAnalysisProps) {
                     }
                   >
                     {generating
-                      ? t('mediaDetail.analysis.generating')
-                      : t('mediaDetail.analysis.admin.rerun')}
+                      ? adminT('mediaDetail.analysis.generating')
+                      : adminT('adminInline.analysis.rerun')}
                   </Button>
                   <Typography variant="caption" color="text.secondary" sx={{ flex: '1 1 16rem' }}>
-                    {t('mediaDetail.analysis.admin.hint')}
+                    {adminT('adminInline.analysis.hint')}
                   </Typography>
                 </Box>
                 {provenanceLine && (

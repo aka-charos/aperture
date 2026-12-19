@@ -8,7 +8,6 @@ import HomeIcon from '@mui/icons-material/Home'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '@/hooks/useAuth'
-import { Breadcrumbs } from '@/components/Breadcrumbs'
 import { EmailNotificationsCard } from './UserSettings/EmailNotificationsCard'
 import { AiLibraryNamesCard } from './UserSettings/AiLibraryNamesCard'
 import { SimilarityGraphPrefsCard } from './UserSettings/SimilarityGraphPrefsCard'
@@ -233,8 +232,6 @@ export function UserSettingsPage() {
   return (
     <Box>
       <Box sx={{ mb: 3 }}>
-        <Breadcrumbs />
-
         <PageHeading
           title={t('userSettings.pageTitle')}
           description={t('userSettings.pageSubtitle')}

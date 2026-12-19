@@ -1,21 +1,12 @@
 import { useState, useEffect, type ReactNode } from 'react'
 import { CacheProvider } from '@emotion/react'
-import createCache from '@emotion/cache'
 import { ThemeProvider } from '@mui/material/styles'
 import CssBaseline from '@mui/material/CssBaseline'
-import rtlPlugin from 'stylis-plugin-rtl'
-import { prefixer } from 'stylis'
 import { useTranslation } from 'react-i18next'
 import { isRtlLocale } from './i18n/localeDirection'
 import { useAppTheme } from './lib/useAppTheme'
 import { useAppearance } from './lib/colorMode'
-
-const cacheLtr = createCache({ key: 'mui', prepend: true })
-const cacheRtl = createCache({
-  key: 'muirtl',
-  prepend: true,
-  stylisPlugins: [prefixer, rtlPlugin],
-})
+import { cacheLtr, cacheRtl } from './lib/emotionCaches'
 
 export function RtlProviders({ children }: { children: ReactNode }) {
   const { i18n } = useTranslation()

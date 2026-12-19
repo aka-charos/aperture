@@ -17,6 +17,7 @@ import {
 } from '@mui/material'
 import type { SeerrRequestOptions } from '../types/seerrRequest'
 import { useAuth } from '@/hooks/useAuth'
+import { EnglishOnly } from './EnglishOnly'
 
 type RadarrServer = {
   id: number
@@ -58,14 +59,8 @@ interface RequestSeerrOptionsDialogProps {
  * applies its own defaults for that user. The server refuses these fields from
  * a non-admin independently (`pickRequestOverrides`), because this is UI.
  */
-export function RequestSeerrOptionsDialog({
-  open,
-  mediaType,
-  title,
-  onClose,
-  onConfirm,
-}: RequestSeerrOptionsDialogProps) {
-  const { t } = useTranslation()
+export function RequestSeerrOptionsDialog(props: RequestSeerrOptionsDialogProps) {
+  const { open, onConfirm } = props
   const { user } = useAuth()
   const isAdmin = user?.isAdmin ?? false
 
@@ -77,6 +72,24 @@ export function RequestSeerrOptionsDialog({
       onConfirm({})
     }
   }, [open, isAdmin, onConfirm])
+
+  // Mounted from the first opening on, so it can animate shut: a page of titles
+  // holds one of these per card, and most are never opened.
+  const [everOpened, setEverOpened] = useState(false)
+  if (open && !everOpened) setEverOpened(true)
+
+  // Nothing to render for a viewer: the effect above has already confirmed, and
+  // the service endpoints the dialog reads answer admins only.
+  if (!isAdmin || !everOpened) return null
+  return (
+    <EnglishOnly>
+      <SeerrOptions {...props} />
+    </EnglishOnly>
+  )
+}
+
+function SeerrOptions({ open, mediaType, title, onClose, onConfirm }: RequestSeerrOptionsDialogProps) {
+  const { t } = useTranslation()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [servers, setServers] = useState<(RadarrServer | SonarrServer)[]>([])
@@ -107,10 +120,7 @@ export function RequestSeerrOptionsDialog({
   }, [])
 
   useEffect(() => {
-    // A viewer never sees this dialog, and the service endpoints are admin-only
-    // now — so without this guard every non-admin request fires a 403 that
-    // nothing renders and only the log remembers.
-    if (!open || !isAdmin) {
+    if (!open) {
       resetState()
       return
     }
@@ -145,7 +155,7 @@ export function RequestSeerrOptionsDialog({
     return () => {
       cancelled = true
     }
-  }, [open, isAdmin, isMovie, resetState, t])
+  }, [open, isMovie, resetState, t])
 
   useEffect(() => {
     if (!open || serverId === '') {
@@ -230,9 +240,6 @@ export function RequestSeerrOptionsDialog({
     }
     onConfirm(opts)
   }
-
-  // Nothing to render for a viewer — the effect above has already confirmed.
-  if (!isAdmin) return null
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>

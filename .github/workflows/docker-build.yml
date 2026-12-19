@@ -109,6 +109,12 @@ jobs:
       - name: Issues
         run: pnpm --filter @aperture/api test:issues
 
+      # Who sees each string: the admin console is in English only, so a string
+      # on the wrong side leaves a viewer with English. Reads the source; needs
+      # no database.
+      - name: Admin and viewer text
+        run: pnpm --filter @aperture/web test:audience
+
       # Recommender guards: one vector-text parser everywhere (a hand-written
       # one silently disabled movie diversity for three months, F-207), MMR
       # selection, and a taste that stays one centroid (F-206). Pure; needs no

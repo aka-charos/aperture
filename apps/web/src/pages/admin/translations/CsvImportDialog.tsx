@@ -18,6 +18,7 @@ import {
 } from '@mui/material'
 import UploadFileIcon from '@mui/icons-material/UploadFile'
 import { useTranslation } from 'react-i18next'
+import { keyExistsIn } from '../../../i18n/audience'
 import { diffInterpolationTokens } from '../../../i18n/flatten'
 import type { TranslationCatalog } from './useTranslationCatalog'
 
@@ -41,6 +42,8 @@ interface ImportPlan {
   rows: PlannedRow[]
   unknownKeys: string[]
   unrecognizedColumns: string[]
+  /** Translations of admin strings, left out: those are in English only. */
+  englishOnly: number
 }
 
 const CHUNK_SIZE = 1000
@@ -58,6 +61,7 @@ function buildPlan(
   const unrecognizedColumns = localeColumns.filter((f) => !knownLocales.has(f))
   const rows: PlannedRow[] = []
   const unknownKeys: string[] = []
+  let englishOnly = 0
 
   for (const row of parsed) {
     const key = (row.key || '').trim()
@@ -70,6 +74,10 @@ function buildPlan(
     for (const column of localeColumns) {
       if (!knownLocales.has(column)) continue
       const cell = row[column] ?? ''
+      if (!keyExistsIn(key, column)) {
+        if (cell.trim() !== '') englishOnly++
+        continue
+      }
       const current = effective[column]?.[key] ?? ''
       const hasOverride = overrides[column]?.[key] !== undefined
 
@@ -92,7 +100,7 @@ function buildPlan(
     }
   }
 
-  return { rows, unknownKeys, unrecognizedColumns }
+  return { rows, unknownKeys, unrecognizedColumns, englishOnly }
 }
 
 function diffTokensNonEmpty(reference: string, value: string): boolean {
@@ -223,6 +231,12 @@ export function CsvImportDialog({ open, onClose, catalog }: CsvImportDialogProps
                 <Chip
                   color="warning"
                   label={t('admin.translationsPage.import.skippedLabel', { count: plan.unknownKeys.length })}
+                />
+              )}
+              {plan.englishOnly > 0 && (
+                <Chip
+                  variant="outlined"
+                  label={t('admin.translationsPage.import.englishOnlyLabel', { count: plan.englishOnly })}
                 />
               )}
               {tokenWarningCount > 0 && (

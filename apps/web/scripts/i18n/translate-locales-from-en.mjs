@@ -2,27 +2,28 @@
 /**
  * Fills non-English locale files by translating string leaves that still match
  * English (typical after `pnpm i18n:sync`). Preserves {{placeholders}}; skips
- * brand names and trivial tokens.
+ * brand names and trivial tokens. Viewer strings only: the admin console is in
+ * English (viewer-strings.mjs).
  *
  * Uses the OpenAI API (chatgpt-5.4 by default) for natural, context-aware
  * translations. Requires OPENAI_API_KEY in the environment.
  *
  * Usage (from apps/web):
- *   node scripts/i18n/translate-locales-from-en.mjs
- *   node scripts/i18n/translate-locales-from-en.mjs fr de
- *   node scripts/i18n/translate-locales-from-en.mjs --dry-run
- *   node scripts/i18n/translate-locales-from-en.mjs --max=200 fr
- *   node scripts/i18n/translate-locales-from-en.mjs --model gpt-4.1-mini
- *   node scripts/i18n/translate-locales-from-en.mjs --force de   # retranslate ALL strings
+ *   pnpm i18n:translate
+ *   pnpm i18n:translate fr de
+ *   pnpm i18n:translate --dry-run
+ *   pnpm i18n:translate --max=200 fr
+ *   pnpm i18n:translate --model gpt-4.1-mini
+ *   pnpm i18n:translate --force de   # retranslate ALL strings
  */
 import fs from 'fs'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
 import OpenAI from 'openai'
+import { readViewerStrings } from './viewer-strings.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const localesRoot = join(__dirname, '../../src/i18n/locales')
-const enPath = join(localesRoot, 'en/translation.json')
 
 const ALL_LOCALES = ['es', 'de', 'fr', 'it', 'pt', 'nl', 'ru', 'ja', 'zh', 'ko', 'hi', 'ar', 'el']
 
@@ -213,7 +214,7 @@ async function translateBatch(client, keyTextMap, langName, model) {
   throw lastErr
 }
 
-async function runLocale(client, localeCode, en, dryRun, maxJobs, model, force) {
+async function runLocale(client, localeCode, dryRun, maxJobs, model, force) {
   const langName = LANG_NAMES[localeCode]
   if (!langName) {
     console.error('Unknown locale:', localeCode)
@@ -221,6 +222,7 @@ async function runLocale(client, localeCode, en, dryRun, maxJobs, model, force) 
   }
   const filePath = join(localesRoot, localeCode, 'translation.json')
   const loc = JSON.parse(fs.readFileSync(filePath, 'utf8'))
+  const en = readViewerStrings(localeCode)
   let jobs = force ? collectAll(en) : collectUntranslated(en, loc)
   if (maxJobs != null && maxJobs > 0) {
     jobs = jobs.slice(0, maxJobs)
@@ -293,7 +295,6 @@ if (!process.env.OPENAI_API_KEY) {
 }
 
 const client = new OpenAI()
-const en = JSON.parse(fs.readFileSync(enPath, 'utf8'))
 
 console.log(`Model: ${model}`)
 if (dryRun) console.log('(dry run — no files will be written)')
@@ -302,7 +303,7 @@ if (force) console.log('(force — retranslating ALL strings from English)')
 ;(async () => {
   for (const loc of locales) {
     if (loc === 'en') continue
-    await runLocale(client, loc, en, dryRun, maxJobs, model, force)
+    await runLocale(client, loc, dryRun, maxJobs, model, force)
   }
   console.log('\nDone.')
 })().catch((e) => {

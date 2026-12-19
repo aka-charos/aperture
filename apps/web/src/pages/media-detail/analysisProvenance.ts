@@ -5,6 +5,7 @@ import { formatDurationMs } from '../../lib/formatDuration'
  * What produced the stored row: which model wrote it, which retrieval mode fed
  * it, how much text that came to, how long it took. Sent to admins only, so the
  * panel renders it whenever it is present rather than re-deciding who may see it.
+ * In English, like everything else an admin alone sees: the caller passes `useAdminT`.
  */
 export interface AnalysisProvenance {
   model: string | null
@@ -22,8 +23,8 @@ export interface AnalysisProvenance {
 function describeTime(p: AnalysisProvenance, t: TFunction): string | null {
   if (p.writeMs == null) return null
   const writing = formatDurationMs(p.writeMs, t)
-  if (p.retrievalMs == null) return t('mediaDetail.analysis.admin.writingTime', { writing })
-  return t('mediaDetail.analysis.admin.timeTaken', {
+  if (p.retrievalMs == null) return t('adminInline.analysis.writingTime', { writing })
+  return t('adminInline.analysis.timeTaken', {
     total: formatDurationMs(p.retrievalMs + p.writeMs, t),
     writing,
   })
@@ -42,16 +43,16 @@ export function describeProvenance(
   if (!p) return null
   const parts: string[] = []
   if (p.model) parts.push(p.model)
-  if (p.retrievalMode) parts.push(t(`mediaDetail.analysis.admin.mode.${p.retrievalMode}`))
+  if (p.retrievalMode) parts.push(t(`adminInline.analysis.mode.${p.retrievalMode}`))
   if (p.sourceCount != null) {
-    parts.push(t('mediaDetail.analysis.admin.sourceCount', { count: p.sourceCount }))
+    parts.push(t('adminInline.analysis.sourceCount', { count: p.sourceCount }))
   }
   if (p.retrievedChars != null) {
     parts.push(
-      t('mediaDetail.analysis.admin.retrievedChars', { chars: p.retrievedChars.toLocaleString() })
+      t('adminInline.analysis.retrievedChars', { chars: p.retrievedChars.toLocaleString() })
     )
   }
-  parts.push(t('mediaDetail.analysis.admin.promptVersion', { version: p.promptVersion }))
+  parts.push(t('adminInline.analysis.promptVersion', { version: p.promptVersion }))
   const time = describeTime(p, t)
   if (time) parts.push(time)
   if (data.analyzedAt) parts.push(new Date(data.analyzedAt).toLocaleString())

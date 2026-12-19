@@ -13,6 +13,7 @@
  *      loaded by `loadTmdbGenreNames`, which is what covers every other locale.
  *   3. The stored name.
  */
+import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import i18n, { mergeLoadedStrings } from '@/i18n/config'
 
@@ -29,7 +30,7 @@ export function genreKey(genre: string): string {
     .replace(/^_+|_+$/g, '')
 }
 
-/** The bundle a language's strings live in (`el-GR` → `el`), as config.ts keys them. */
+/** The bundle the app's language keeps its strings in (`el-GR` → `el`), as config.ts keys them. */
 function bundleLanguage(): string {
   return (i18n.resolvedLanguage || i18n.language || 'en').split('-')[0]
 }
@@ -39,10 +40,9 @@ function ownString(lng: string, path: string): string | null {
   return typeof value === 'string' && value.trim() ? value : null
 }
 
-export function genreLabel(genre: string): string {
+export function genreLabel(genre: string, lng: string = bundleLanguage()): string {
   const key = genreKey(genre)
   if (!key) return genre
-  const lng = bundleLanguage()
   return ownString(lng, `genres.${key}`) ?? ownString(lng, `genresTmdb.${key}`) ?? genre
 }
 
@@ -50,11 +50,14 @@ export function genreLabel(genre: string): string {
  * `genreLabel` for a component. Subscribing to i18next is the point: the
  * component re-renders on a language change and after strings are added
  * (config.ts redraws after merging them), which is what re-labels. The
- * function itself is stable, so do not memoize labels on its identity.
+ * function changes only with the language, so do not memoize labels on its
+ * identity. It speaks the language of the place it is used in: English under
+ * `EnglishOnly`, which `genreLabel` on its own cannot know.
  */
 export function useGenreLabel(): (genre: string) => string {
-  useTranslation()
-  return genreLabel
+  const { i18n: local } = useTranslation()
+  const lng = (local.resolvedLanguage || local.language || 'en').split('-')[0]
+  return useCallback((genre: string) => genreLabel(genre, lng), [lng])
 }
 
 const tmdbNamesLoaded = new Set<string>()

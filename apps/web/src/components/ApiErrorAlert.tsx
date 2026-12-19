@@ -196,7 +196,7 @@ export function ApiErrorAlert({
             icon={ERROR_ICONS[error.errorType]}
             action={
               <IconButton
-                aria-label={t('common.dismiss')}
+                aria-label={t('apiError.dismiss')}
                 color="inherit"
                 size="small"
                 onClick={() => handleDismiss(error.id)}

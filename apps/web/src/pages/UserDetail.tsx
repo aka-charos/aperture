@@ -38,7 +38,7 @@ import FavoriteIcon from '@mui/icons-material/Favorite'
 import EmailIcon from '@mui/icons-material/Email'
 import { MoviePoster, getProxiedImageUrl, FALLBACK_POSTER_URL } from '@aperture/ui'
 import { Breadcrumbs } from '@/components/Breadcrumbs'
-import { genreLabel } from '@/lib/genreLabel'
+import { useGenreLabel } from '@/lib/genreLabel'
 
 interface User {
   id: string
@@ -764,6 +764,7 @@ function PermissionHistoryCard({ userId }: { userId: string }) {
 // Watch History Tab Component
 function WatchHistoryTab({ userId }: { userId: string }) {
   const { t } = useTranslation()
+  const genreLabel = useGenreLabel()
   const navigate = useNavigate()
   const [history, setHistory] = useState<WatchHistoryItem[]>([])
   const [loading, setLoading] = useState(true)

@@ -67,7 +67,7 @@ import {
   WatchedBadge,
   EpisodeProgressBadge,
 } from '@aperture/ui'
-import { genreLabel } from '@/lib/genreLabel'
+import { useGenreLabel } from '@/lib/genreLabel'
 import { decorativeButtonColor, decorativeColor } from '@/theme'
 import { heroTitleInCondensedFace } from '../heroTitle'
 import { roomyQuery } from '../titlePageLayout'
@@ -294,6 +294,7 @@ export function MediaHero({
   nextPath,
 }: MediaHeroProps) {
   const { t } = useTranslation()
+  const genreLabel = useGenreLabel()
   // The grid this page was opened from is still mounted behind it and reads the
   // same set, so telling it here is what stops a film coming back unticked.
   const { setMovieWatched, isWatched, getEpisodeProgress } = useWatchStatus()

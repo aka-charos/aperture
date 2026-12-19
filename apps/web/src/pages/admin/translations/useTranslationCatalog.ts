@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import en from '../../../i18n/locales/en/translation.json'
 import enOverrides from '../../../i18n/overrides.en.json'
+import { keyExistsIn } from '../../../i18n/audience'
 import { flattenTranslation, type TranslationTree } from '../../../i18n/flatten'
 import { LAZY_LOCALES, loadLocaleTree } from '../../../i18n/localeLoaders'
 
@@ -106,6 +107,8 @@ export function useTranslationCatalog(): TranslationCatalog {
     const data: { overrides: AdminOverrideRow[] } = await res.json()
     const grouped: Record<string, Record<string, string>> = {}
     for (const row of data.overrides) {
+      // Saved when the admin console was still translated; nothing shows it now.
+      if (!keyExistsIn(row.key, row.locale)) continue
       if (!grouped[row.locale]) grouped[row.locale] = {}
       grouped[row.locale][row.key] = row.value
     }

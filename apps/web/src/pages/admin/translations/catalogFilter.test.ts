@@ -13,14 +13,15 @@ const data = {
   english: {
     'home.title': 'Home',
     'home.greeting': 'Hello {{name}}',
-    'admin.title': 'Administration',
+    'nav.browse': 'Browse',
+    'adminNav.title': 'Administration',
   },
   effective: {
-    el: { 'home.title': 'Αρχική', 'home.greeting': 'Hello {{name}}', 'admin.title': 'Διαχείριση' },
-    ja: { 'home.title': 'Home', 'home.greeting': 'こんにちは {{name}}', 'admin.title': '管理' },
+    el: { 'home.title': 'Αρχική', 'home.greeting': 'Hello {{name}}', 'nav.browse': 'Περιήγηση' },
+    ja: { 'home.title': 'Home', 'home.greeting': 'こんにちは {{name}}', 'nav.browse': '閲覧' },
   },
   overrides: {
-    ja: { 'admin.title': '管理' },
+    ja: { 'nav.browse': '閲覧' },
   },
 }
 
@@ -37,13 +38,13 @@ test('search reaches the chosen language, and only it', () => {
   // Without a language chosen the Greek text is not searched.
   assert.deepEqual(run({ query: 'αρχ' }), [])
   // Keys and English still match with a language chosen.
-  assert.deepEqual(run({ query: 'admin', locale: 'el' }), ['admin.title'])
+  assert.deepEqual(run({ query: 'browse', locale: 'el' }), ['nav.browse'])
   assert.deepEqual(run({ query: 'hello', locale: 'el' }), ['home.greeting'])
 })
 
 test('overridden means overridden in the chosen language', () => {
-  assert.deepEqual(run({ onlyOverridden: true }), ['admin.title'])
-  assert.deepEqual(run({ onlyOverridden: true, locale: 'ja' }), ['admin.title'])
+  assert.deepEqual(run({ onlyOverridden: true }), ['nav.browse'])
+  assert.deepEqual(run({ onlyOverridden: true, locale: 'ja' }), ['nav.browse'])
   assert.deepEqual(run({ onlyOverridden: true, locale: 'el' }), [])
 })
 
@@ -67,8 +68,14 @@ test('the untranslated count agrees with the filter', () => {
     )
   }
   // A language with no strings at all is wholly untranslated.
-  assert.equal(countUntranslated(keys, 'fr', data.english, data.effective), keys.length)
+  assert.equal(countUntranslated(keys, 'fr', data.english, data.effective), keys.length - 1)
   assert.equal(countUntranslated([], 'el', data.english, data.effective), 0)
+})
+
+test('an admin string is listed in English and never offered to a translator', () => {
+  assert.deepEqual(run({ query: 'administration' }), ['adminNav.title'])
+  assert.deepEqual(run({ query: 'administration', locale: 'el' }), [])
+  assert.deepEqual(run({ onlyUntranslated: true, locale: 'fr' }), ['home.title', 'home.greeting', 'nav.browse'])
 })
 
 test('an empty or missing value counts as untranslated', () => {

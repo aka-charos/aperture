@@ -42,7 +42,6 @@ const menu = [
   { key: 'j', label: 'i18n — sync missing from EN (all locales)', cmd: 'pnpm --filter @aperture/web i18n:sync' },
   { key: 'o', label: 'i18n — export delta chunks (git)', cmd: 'pnpm --filter @aperture/web i18n:delta' },
   { key: 'k', label: 'i18n — translate locales (Google, may take a while)', cmd: 'pnpm --filter @aperture/web i18n:translate' },
-  { key: 'n', label: 'i18n — sync-i18n-from-en.mjs (apps/web)', cmd: 'node apps/web/scripts/sync-i18n-from-en.mjs' },
 
   { section: 'API & packages' },
   { key: 'a', label: 'API — typecheck', cmd: 'pnpm --filter @aperture/api typecheck' },

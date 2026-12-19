@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
  * Compares current English with the last committed locale file and writes
- * the subtree that was missing (what sync filled from en).
+ * the subtree that was missing (what sync filled from en). Viewer strings only:
+ * the admin console is in English (viewer-strings.mjs).
  *
- * Requires git. Run from repo root or apps/web:
- *   node scripts/i18n/export-missing-delta-from-git.mjs
+ * Requires git. Run as `pnpm i18n:delta` from apps/web.
  *
  * Output: scripts/i18n/delta/missing-from-en.json (one file; same subtree for every locale)
  */
@@ -12,6 +12,7 @@ import { execSync } from 'child_process'
 import fs from 'fs'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
+import { readViewerStrings } from './viewer-strings.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const webRoot = join(__dirname, '../..')
@@ -70,10 +71,8 @@ function readGitLocale(locale) {
 
 fs.mkdirSync(deltaDir, { recursive: true })
 
-const enPath = join(webRoot, 'src/i18n/locales/en/translation.json')
-const en = JSON.parse(fs.readFileSync(enPath, 'utf8'))
-
 const first = LOCALES[0]
+const en = readViewerStrings(first)
 const old = readGitLocale(first)
 if (!old) {
   console.error('No git history for', first)

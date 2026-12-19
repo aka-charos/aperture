@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
   Alert,
@@ -14,6 +15,7 @@ import {
   useTheme,
 } from '@mui/material'
 import { useAuth } from '@/hooks/useAuth'
+import { useAdminT } from '@/i18n/englishOnly'
 import {
   applyEffectiveUiLanguage,
   saveLanguagePreferences,
@@ -83,6 +85,8 @@ function applyPrefs(prev: LanguageState, prefs: PrefsResponse): LanguageState {
  */
 export function LanguageMenuButton() {
   const { t, i18n } = useTranslation()
+  const adminT = useAdminT()
+  const inAdminConsole = /^\/admin(\/|$)/.test(useLocation().pathname)
   const theme = useTheme()
   const { user, impersonation } = useAuth()
   const [state, setState] = useState<LanguageState | null>(null)
@@ -250,7 +254,7 @@ export function LanguageMenuButton() {
         )}
         {readOnly && (
           <Alert severity="info" sx={{ m: 1.5, mb: 0 }}>
-            {t('languageMenu.readOnlyNote')}
+            {adminT('adminInline.language.readOnlyNote')}
           </Alert>
         )}
 
@@ -263,6 +267,20 @@ export function LanguageMenuButton() {
               onSelect={(code) => void chooseApp(code)}
               disabled={saving}
             />
+            {/* Otherwise a pick made here looks ignored: the page does not change. */}
+            {inAdminConsole && (
+              <Typography
+                lang="en"
+                dir="ltr"
+                variant="caption"
+                color="text.secondary"
+                component="p"
+                // `left` is the start edge: the RTL plugin mirrors it.
+                sx={{ px: 2, pb: 1.5, textAlign: 'left' }}
+              >
+                {adminT('adminInline.language.consoleNote')}
+              </Typography>
+            )}
           </>
         )}
 

@@ -18,7 +18,6 @@ import {
 } from '@mui/material'
 import LanguageIcon from '@mui/icons-material/Language'
 import { useTranslation } from 'react-i18next'
-import i18n from '@/i18n/config'
 import { syncUiLanguageFromServer } from '@/i18n/syncUiLanguage'
 
 type LocaleRow = { code: string; label: string }
@@ -118,7 +117,7 @@ export function LanguageDefaultsSection() {
         setEnabledUi(data.enabledUiLanguages?.length ? data.enabledUiLanguages : ['en'])
         setEnabledAi(data.enabledAiLanguages?.length ? data.enabledAiLanguages : ['en'])
         await syncUiLanguageFromServer()
-        setSuccess(i18n.t('language.defaultsSaved'))
+        setSuccess(t('language.defaultsSaved'))
         setTimeout(() => setSuccess(null), 4000)
       } else {
         const err = await response.json().catch(() => ({}))

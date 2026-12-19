@@ -8,6 +8,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useAdminT } from '@/i18n/englishOnly'
 import {
   Box,
   Chip,
@@ -126,6 +127,7 @@ function FailedLine() {
 
 function FileFacts({ info, series, locale }: { info: MediaFileInfo; series: boolean; locale: string }) {
   const { t } = useTranslation()
+  const adminT = useAdminT()
   const { summary, folder, fileName, versions } = info
   const total = summary.files
   // Counts are worth showing only where files can disagree.
@@ -134,7 +136,7 @@ function FileFacts({ info, series, locale }: { info: MediaFileInfo; series: bool
   return (
     <Stack spacing={1.5}>
       {(folder || fileName) && (
-        <Fact label={t('mediaDetail.files.folder')}>
+        <Fact label={adminT('adminInline.files.folder')}>
           {folder && <CopyablePath path={folder} />}
           {fileName && (
             <Typography
@@ -250,9 +252,9 @@ function subtitleChipLabel(
   return notes.length > 0 ? `${name} (${notes.join(', ')})` : name
 }
 
-/** A folder in monospace with a button that copies it, and says it did for two seconds. */
+/** A folder in monospace with a button that copies it, and says it did for two seconds. Admins only: nobody else is sent a path. */
 function CopyablePath({ path }: { path: string }) {
-  const { t } = useTranslation()
+  const adminT = useAdminT()
   const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle')
   const reset = useRef<number | undefined>(undefined)
 
@@ -271,10 +273,10 @@ function CopyablePath({ path }: { path: string }) {
 
   const copyLabel =
     copy === 'copied'
-      ? t('mediaDetail.files.copied')
+      ? adminT('adminInline.files.copied')
       : copy === 'failed'
-        ? t('mediaDetail.files.copyFailed')
-        : t('mediaDetail.files.copyFolder')
+        ? adminT('adminInline.files.copyFailed')
+        : adminT('adminInline.files.copyFolder')
 
   return (
     <Stack direction="row" spacing={0.5} alignItems="flex-start">
@@ -285,7 +287,7 @@ function CopyablePath({ path }: { path: string }) {
         {path}
       </Typography>
       <Tooltip title={copyLabel}>
-        <IconButton size="small" aria-label={t('mediaDetail.files.copyFolder')} onClick={onCopy}>
+        <IconButton size="small" aria-label={adminT('adminInline.files.copyFolder')} onClick={onCopy}>
           {copy === 'copied' ? <CheckIcon fontSize="small" color="success" /> : <ContentCopyIcon fontSize="small" />}
         </IconButton>
       </Tooltip>

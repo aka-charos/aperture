@@ -48,6 +48,7 @@ import { useMediaDetailModal } from '../hooks/useMediaDetailModal'
 import { PageHeading } from '@/components/PageHeading'
 import { useAuth } from '@/hooks/useAuth'
 import { useIsPhone } from '@/hooks/useIsPhone'
+import { useAdminT } from '@/i18n/englishOnly'
 
 type SeerrLive = {
   status: 'pending' | 'approved' | 'declined' | 'completed'
@@ -163,6 +164,7 @@ export function MyRequestsPage() {
 
 function MyRequestsContent() {
   const { t } = useTranslation()
+  const adminT = useAdminT()
   const { user } = useAuth()
   const openMediaDetail = useMediaDetailModal()
   const isAdmin = user?.isAdmin ?? false
@@ -322,11 +324,11 @@ function MyRequestsContent() {
       const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string }
       if (!res.ok) {
         // Seerr's own sentence where it sent one, so a refusal explains itself.
-        throw new Error(body.message || body.error || t('myRequests.decisionFailed'))
+        throw new Error(body.message || body.error || adminT('adminInline.requests.decisionFailed'))
       }
       setSnackbar({
         open: true,
-        message: t(decision === 'approve' ? 'myRequests.approved' : 'myRequests.declined', {
+        message: adminT(decision === 'approve' ? 'adminInline.requests.approved' : 'adminInline.requests.declined', {
           title: row.title,
         }),
         severity: 'success',
@@ -335,7 +337,7 @@ function MyRequestsContent() {
     } catch (e) {
       setSnackbar({
         open: true,
-        message: e instanceof Error ? e.message : t('myRequests.decisionFailed'),
+        message: e instanceof Error ? e.message : adminT('adminInline.requests.decisionFailed'),
         severity: 'error',
       })
     } finally {
@@ -351,7 +353,7 @@ function MyRequestsContent() {
   // columns pushed status and actions off screen and left the title its
   // minimum width.
   const requesterName = (r: DiscoveryRequestRow) =>
-    r.requestedByDisplayName || r.requestedByUsername || t('myRequests.unknownUser')
+    r.requestedByDisplayName || r.requestedByUsername || adminT('adminInline.requests.unknownUser')
   const seasonsLabel = (r: DiscoveryRequestRow) =>
     r.seasons?.length
       ? t('myRequests.seasons', { count: r.seasons.length, list: r.seasons.join(', ') })
@@ -400,7 +402,7 @@ function MyRequestsContent() {
     <>
       {isAdmin && isActionable(r) && (
         <>
-          <Tooltip title={t('myRequests.approve')}>
+          <Tooltip title={adminT('adminInline.requests.approve')}>
             <span>
               <Button
                 size="small"
@@ -410,11 +412,11 @@ function MyRequestsContent() {
                 onClick={() => void decide(r, 'approve')}
                 startIcon={<CheckIcon />}
               >
-                {t('myRequests.approve')}
+                {adminT('adminInline.requests.approve')}
               </Button>
             </span>
           </Tooltip>
-          <Tooltip title={t('myRequests.decline')}>
+          <Tooltip title={adminT('adminInline.requests.decline')}>
             <span>
               <Button
                 size="small"
@@ -424,7 +426,7 @@ function MyRequestsContent() {
                 onClick={() => void decide(r, 'decline')}
                 startIcon={<CloseIcon />}
               >
-                {t('myRequests.decline')}
+                {adminT('adminInline.requests.decline')}
               </Button>
             </span>
           </Tooltip>
@@ -482,7 +484,7 @@ function MyRequestsContent() {
                 }}
               />
             }
-            label={t('myRequests.showAllUsers')}
+            label={adminT('adminInline.requests.showAllUsers')}
           />
         )}
       </Stack>
@@ -644,7 +646,7 @@ function MyRequestsContent() {
                   </TableCell>
                   <TableCell width={100}>{t('myRequests.tableType')}</TableCell>
                   {showRequesterColumn && (
-                    <TableCell width={150}>{t('myRequests.tableRequestedBy')}</TableCell>
+                    <TableCell width={150}>{adminT('adminInline.requests.requestedBy')}</TableCell>
                   )}
                   <TableCell width={130}>{t('myRequests.tableSource')}</TableCell>
                   <TableCell width={140} sortDirection={sort === 'oldest' ? 'asc' : sort === 'newest' ? 'desc' : false}>

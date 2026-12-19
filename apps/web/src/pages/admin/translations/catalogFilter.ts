@@ -5,6 +5,7 @@
  * that disagreed with the table is what the export exists to prevent.
  */
 
+import { keyExistsIn } from '../../../i18n/audience'
 import { diffInterpolationTokens } from '../../../i18n/flatten'
 
 export interface CatalogFilter {
@@ -40,6 +41,8 @@ export function isUntranslated(englishValue: string, localeValue: string | undef
 export function keyMatchesFilter(key: string, filter: CatalogFilter, data: CatalogFilterData): boolean {
   const { query, namespace, locale, onlyOverridden, onlyUntranslated } = filter
   if (namespace !== null && !key.startsWith(`${namespace}.`)) return false
+  // An admin string has no text in another language, so it is nobody's to translate.
+  if (locale !== null && !keyExistsIn(key, locale)) return false
 
   if (onlyOverridden) {
     // With a language chosen, "overridden" means overridden in THAT language;
@@ -67,7 +70,8 @@ export function keyMatchesFilter(key: string, filter: CatalogFilter, data: Catal
  * How many of `keys` still read as the English in `locale`. Counted over the
  * keys passed (the page passes the current audience and namespace, never the
  * search), and from the LIVE text, so it falls as strings are translated even
- * though the list itself is held still while editing.
+ * though the list itself is held still while editing. Admin strings are not
+ * counted: they exist in English only.
  */
 export function countUntranslated(
   keys: string[],
@@ -78,7 +82,7 @@ export function countUntranslated(
   const byKey = effective[locale] ?? {}
   let count = 0
   for (const key of keys) {
-    if (isUntranslated(english[key] ?? '', byKey[key])) count++
+    if (keyExistsIn(key, locale) && isUntranslated(english[key] ?? '', byKey[key])) count++
   }
   return count
 }

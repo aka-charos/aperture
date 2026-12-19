@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { useAdminT } from '@/i18n/englishOnly'
 import {
   Avatar,
   Box,
@@ -68,6 +69,7 @@ export function WatcherListDialog({
   onClose,
 }: WatcherListDialogProps) {
   const { t, i18n } = useTranslation()
+  const adminT = useAdminT()
   const { user } = useAuth()
   const you = t('mediaDetail.infoCard.watcherYou')
   const partial = audience === 'connections'
@@ -128,7 +130,7 @@ export function WatcherListDialog({
         >
           {partial
             ? t('mediaDetail.infoCard.watchersConnectionsOnly')
-            : t('mediaDetail.infoCard.watchersAdminOnly')}
+            : adminT('adminInline.watchersAdminOnly')}
           {partial && unnamed > 0 && (
             <>
               {' '}

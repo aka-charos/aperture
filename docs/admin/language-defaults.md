@@ -1,6 +1,6 @@
 # Language Defaults
 
-Which **interface and AI output languages** users can select, and the default for each.
+Which **interface and AI output languages** users can select, and the default for each. They apply to the app people use: the **admin console and the setup wizard are always in English**, and so are the admin-only controls inside other pages.
 
 ## Where It Lives
 
@@ -27,7 +27,7 @@ The **AI Summaries language** is the language AI-written text is generated in: t
 
 ## Per-User Overrides
 
-Users pick both languages from the **flag in the top bar** (see [Display](../features/user-settings/display.md#elsewhere)) — offered **only the locales you enabled**; the recommendations language can follow the app language or differ from it, and the flag is hidden when there is nothing to choose. A saved user override that you later remove from the allowlist falls back to the server default automatically. Right-to-left locales flip the whole interface direction, not just the text.
+Users pick both languages from the **flag in the top bar** (see [Display](../features/user-settings/display.md#elsewhere)) — offered **only the locales you enabled**; the recommendations language can follow the app language or differ from it, and the flag is hidden when there is nothing to choose. A saved user override that you later remove from the allowlist falls back to the server default automatically. Right-to-left locales flip the whole interface direction, not just the text; the admin console stays left to right beside an app in Arabic. Changing the language while you are in the console changes the app around it, not the console.
 
 ---
 

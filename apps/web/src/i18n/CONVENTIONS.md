@@ -9,23 +9,25 @@
 ## Key naming
 
 - Use nested objects in `locales/*/translation.json` (e.g. `admin.dashboard.systemStatus`).
-- **Who sees a string is declared, not read off its prefix.** [`audience.ts`](./audience.ts) lists the namespaces that no non-admin surface reads; everything else is viewer-reachable. No prefix selects them — the thirty-odd `settings<Thing>` namespaces are admin-only, so are `jobsUi`, `runningJobs`, `explorationConfig`, `topPicksAdmin`, `inferenceDashboard` and `setup`, while the admin console reuses viewer namespaces (`watching`, `dashboard`, `playlists`) for its own section titles.
-- `audience.test.ts` re-derives that list from the source tree, so a new namespace nobody classified, or an admin key pasted into a page every viewer can open, fails `pnpm --filter @aperture/web test` instead of drifting. When a genuinely admin-only module lives outside `pages/admin|settings|jobs|setup`, add it to `ADMIN_SURFACE_PATHS` — that list carries the judgement calls, including the two widgets `Layout.tsx` mounts for everyone that return null unless `user.isAdmin`.
-- The audience is what the Translations editor's **Audience** filter selects on (and what its CSV export writes), and what `i18n:delta` orders chunks by.
+- **Admin strings are in English only; viewer strings are translated.** An admin string is one nobody but an admin ever sees, wherever it is drawn. Who sees a string is declared, not read off its prefix: [`audience.ts`](./audience.ts) lists the admin-only namespaces (`settings<Thing>`, `jobsUi`, `setup`, `adminInline`…), and everything else is a viewer's.
+- **How the admin side stays English.** Admin screens and controls are mounted inside [`EnglishOnly`](../components/EnglishOnly.tsx), which hands [`englishI18n`](./englishOnly.ts) to every `useTranslation` and `Trans` under it, so shared components and viewer strings (`common.save`) read in English there too, left to right even beside an app in Arabic. Write ordinary `t()` inside it. Format dates and numbers with the `i18n` from `useTranslation()`, never the imported instance, which speaks the app's language.
+- **One admin-only string inside a page everybody opens** goes under `adminInline` and is drawn with `const adminT = useAdminT()`. Name it `adminT`: the test looks for that call.
+- `audience.test.ts` re-derives all of this from the source, key by key, and runs in CI. It fails on an admin string a viewer can see, on a viewer string only an admin sees, on an admin screen mounted outside `EnglishOnly`, and on an admin namespace in any locale but English. When a genuinely admin-only module lives outside `pages/admin|settings|jobs|setup`, add it to `ADMIN_SURFACE_PATHS`. What it cannot see is a string gated by something other than the word `isAdmin` (a prop, a field only admins are sent): file those by hand.
+- The audience is also what the Translations editor's **Audience** filter selects on, and what every script below copies.
 - Keep keys stable once shipped; rename only with a migration pass across all locale files.
 
 ## Locales
 
 - **Source of truth**: `locales/en/translation.json`.
 - **Loading**: English is in the entry chunk as the fallback. Every other language is its own chunk, listed in [`localeLoaders.ts`](./localeLoaders.ts) and fetched when it becomes active; a new locale needs a line there and in `supportedLngs` in `config.ts`. Never import another locale's file statically, and read a locale's shipped strings through `loadLocaleTree`.
-- Other languages under `locales/<code>/translation.json` should keep the **same key structure** as English. Until every key is localized, i18next still falls back to English for missing keys; you can also **copy** missing keys from English into each locale so files stay structurally aligned (see below).
+- Other languages under `locales/<code>/translation.json` should keep the **same key structure** as English's viewer strings, and hold no admin namespace. Until every key is localized, i18next still falls back to English for missing keys; you can also **copy** missing keys from English into each locale so files stay structurally aligned (see below).
 
 ### Syncing missing keys from English
 
 From `apps/web`:
 
-1. **`pnpm i18n:sync`** — Deep-merges English into each non-English locale. **Existing translations are never overwritten.** New keys get English text until a translator replaces them.
-2. **`pnpm i18n:delta`** (requires git; runs under `tsx` so the splitter can read the audience list) — Writes `scripts/i18n/delta/missing-from-en.json` (subtree that was absent in the **last committed** non-English locale vs current English; same shape for every locale) and splits it into `delta/chunk-NN.json` (~20KB each) for batched translation, **viewer-facing namespaces first** — about half the catalogue is admin console copy, so a batch that runs out of budget should run out of it there.
+1. **`pnpm i18n:sync`** — Deep-merges the viewer strings of English into each non-English locale. **Existing translations are never overwritten.** New keys get English text until a translator replaces them.
+2. **`pnpm i18n:delta`** (requires git) — Writes `scripts/i18n/delta/missing-from-en.json` (subtree that was absent in the **last committed** non-English locale vs current English; same shape for every locale) and splits it into `delta/chunk-NN.json` (~20KB each) for batched translation. Viewer strings only, like the sync.
 3. After a model or translator produces `chunk-01-de.json` (same shape as `chunk-01.json`), apply it:
 
    `node scripts/i18n/apply-translated-chunk.mjs de scripts/i18n/delta/chunk-01-de.json`

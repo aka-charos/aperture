@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useAdminT } from '@/i18n/englishOnly'
 import {
   Box,
   Typography,
@@ -113,6 +114,8 @@ function saveFiltersToStorage(filters: DiscoveryFilterOptions) {
 
 export function DiscoveryPage() {
   const { t } = useTranslation()
+  // The job's progress reaches admins only (useDiscoveryJobStatus).
+  const adminT = useAdminT()
   const serverName = useServerDisplayName()
   const theme = useTheme()
   const isMobile = useMediaQuery(theme.breakpoints.down('sm'))
@@ -283,7 +286,7 @@ export function DiscoveryPage() {
           {isMobile ? (
             <Tooltip
               title={
-                isJobRunning ? t('discovery.jobRunning') : refreshing ? t('discovery.refreshing') : t('discovery.refresh')
+                isJobRunning ? adminT('adminInline.discovery.jobRunning') : refreshing ? t('discovery.refreshing') : t('discovery.refresh')
               }
             >
               <span>
@@ -306,7 +309,7 @@ export function DiscoveryPage() {
               size="small"
             >
               {isJobRunning
-                ? t('discovery.jobRunningLabel')
+                ? adminT('adminInline.discovery.jobRunningLabel')
                 : refreshing
                   ? t('discovery.refreshing')
                   : t('discovery.refresh')}
@@ -460,7 +463,7 @@ export function DiscoveryPage() {
         >
           <Box>
             <Typography variant="body2" fontWeight={500}>
-              {t('discovery.jobBanner')}
+              {adminT('adminInline.discovery.jobBanner')}
             </Typography>
             {jobProgress && (
               <Box sx={{ mt: 1 }}>

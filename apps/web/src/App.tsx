@@ -21,6 +21,7 @@ import { AssistantModal } from './components/AssistantModal'
 import { PageErrorBoundary } from './components/PageErrorBoundary'
 import { useCapability } from './hooks/useCapability'
 import { DarkStage } from './components/DarkStage'
+import { EnglishOnly } from './components/EnglishOnly'
 // The route table itself: its pages are lazy (pages/admin/nav/elements.tsx).
 import { adminChildRoutes } from './pages/admin/nav/routes'
 
@@ -238,7 +239,14 @@ function AppRoutes() {
     <PageErrorBoundary resetKey={pathname}>
       <Suspense fallback={<FullPageLoading />}>
         <Routes>
-          <Route path="/setup" element={<SetupPage />} />
+          <Route
+            path="/setup"
+            element={
+              <EnglishOnly>
+                <SetupPage />
+              </EnglishOnly>
+            }
+          />
           <Route
             path="/login"
             element={
@@ -300,7 +308,9 @@ function AppRoutes() {
               path="admin"
               element={
                 <AdminRoute>
-                  <AdminShell />
+                  <EnglishOnly>
+                    <AdminShell />
+                  </EnglishOnly>
                 </AdminRoute>
               }
             >

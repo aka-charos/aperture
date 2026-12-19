@@ -20,7 +20,6 @@ import EditNoteIcon from '@mui/icons-material/EditNote'
 import CloseIcon from '@mui/icons-material/Close'
 import ListAltIcon from '@mui/icons-material/ListAlt'
 import SearchIcon from '@mui/icons-material/Search'
-import { useTranslation } from 'react-i18next'
 import { getTextIndex, refreshRenderedStrings, setInlineEditEnabled } from '@/i18n/inlineEdit/store'
 import {
   candidateTexts,
@@ -29,6 +28,8 @@ import {
   type RenderedString,
 } from '@/i18n/inlineEdit/textIndex'
 import { flattenTranslation, type TranslationTree } from '@/i18n/flatten'
+import { keyExistsIn } from '@/i18n/audience'
+import { shownLanguage } from '@/i18n/syncUiLanguage'
 import { useTranslationCatalog } from '@/pages/admin/translations/useTranslationCatalog'
 import { InlineStringEditor, type InlineTexts } from './InlineStringEditor'
 import { useEditorT, useInlineEdit } from './useInlineEdit'
@@ -106,7 +107,6 @@ interface Outline {
  */
 export default function InlineEditLayer() {
   const t = useEditorT()
-  const { i18n } = useTranslation()
   const theme = useTheme()
   const location = useLocation()
   const { version } = useInlineEdit()
@@ -153,7 +153,8 @@ export default function InlineEditLayer() {
     const enabled = enabledUi.filter((code) => all.includes(code))
     return enabled.some((code) => code !== 'en') ? enabled : all
   }, [catalog.locales, catalog.loading, enabledUi])
-  const compareLocale = offered ? chooseCompareLocale(storedCompare, i18n.language, offered) : null
+  // The language the app is in: the editor itself is an admin's, so in English.
+  const compareLocale = offered ? chooseCompareLocale(storedCompare, shownLanguage(), offered) : null
 
   // Each locale is asked for once per session of editing; a ref rather than
   // the state, or the first answer re-runs the effect and requests the rest
@@ -412,7 +413,8 @@ export default function InlineEditLayer() {
         <List dense sx={{ overflowY: 'auto', flex: 1, pt: 0 }}>
           {rendered.map((entry) => {
             const english = texts.current('en', entry.key) || entry.value
-            const other = compareLocale ? texts.current(compareLocale, entry.key) : undefined
+            const translated = compareLocale !== null && keyExistsIn(entry.key, compareLocale)
+            const other = translated ? texts.current(compareLocale, entry.key) : undefined
             return (
               <ListItemButton
                 key={entry.key}
@@ -428,7 +430,7 @@ export default function InlineEditLayer() {
                 <Typography variant="body2" lang="en" sx={{ overflowWrap: 'anywhere' }}>
                   {english}
                 </Typography>
-                {compareLocale && (
+                {translated && (
                   <Typography
                     variant="body2"
                     lang={compareLocale}
