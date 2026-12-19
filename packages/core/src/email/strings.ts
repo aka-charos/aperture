@@ -209,7 +209,7 @@ const TRANSLATIONS: Readonly<Record<Exclude<AppLocaleCode, 'en'>, Translations>>
     'newsletter.analysis.work': 'Μορφή και ύφος',
     'newsletter.analysis.structure': 'Αφηγηματική δομή',
     'newsletter.analysis.circumstances': 'Δημιουργία',
-    'newsletter.analysis.reception': 'Κριτική υποδοχή',
+    'newsletter.analysis.reception': 'Κριτική & αποδοχή',
     'newsletter.page.confirmHeading': 'Διακοπή των ενημερωτικών δελτίων;',
     'newsletter.page.confirmBody':
       'Δεν θα λαμβάνετε πλέον ενημερωτικά δελτία του {{appName}}. Μπορείτε να τα ενεργοποιήσετε ξανά από τις ρυθμίσεις σας όποτε θέλετε.',
