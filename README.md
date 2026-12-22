@@ -28,12 +28,12 @@ This repository ([aka-charos/aperture](https://github.com/aka-charos/aperture)) 
 - [What this fork changes](#what-this-fork-changes) — the same ground area by area. Each section is marked **new** or **reworked**, and a reworked one opens with what upstream already had.
 - [What this fork fixes](#what-this-fork-fixes) — defects in code inherited from upstream, grouped by area.
 
-What arrived unchanged is under [Inherited from upstream](#inherited-from-upstream). The commits behind it are classified in [docs/fork-divergence.md](docs/fork-divergence.md), up to 2026-12-19. Of the 937 commits it covers:
+What arrived unchanged is under [Inherited from upstream](#inherited-from-upstream). The commits behind it are classified in [docs/fork-divergence.md](docs/fork-divergence.md), up to 2026-12-22. Of the 945 commits it covers:
 
-- **71** add something upstream had no form of.
-- **379** enhance something that already existed, in upstream or in the fork.
+- **72** add something upstream had no form of.
+- **381** enhance something that already existed, in upstream or in the fork.
 - **123** fix a defect in inherited code, and **65** more such fixes ride inside other commits.
-- **262** fix the fork's own work.
+- **266** fix the fork's own work.
 - The rest are docs, chores and measurement.
 
 ### At a glance

@@ -8,7 +8,7 @@ GitHub's ahead/behind counter compares commit identities. This fork's history sp
 
 As of 2026-12-19 the counter reads 782 behind `upstream/main` (at v1.0.3): 636 ordinary commits plus 146 merge commits. It has not moved since 2026-11-09, because upstream has published nothing since v1.0.3 on 2026-11-08, on `main` or on any other branch.
 
-The "ahead" figure is inflated the same way. It reads 1,623: 1,503 ordinary commits plus 120 merges. Of the 1,503, 568 are upstream's own changes under other hashes, and 935 are changes upstream does not have. [fork-divergence.md](fork-divergence.md) describes those one by one; it counts 937, because two PostgreSQL client fixes were cherry-picked from upstream unchanged.
+The "ahead" figure is inflated the same way. On 2026-12-22 it reads 1,631: 1,511 ordinary commits plus 120 merges. Of the 1,511, 568 are upstream's own changes under other hashes, and 943 are changes upstream does not have. [fork-divergence.md](fork-divergence.md) describes those one by one; it counts 945, because two PostgreSQL client fixes were cherry-picked from upstream unchanged.
 
 ## The real gap
 
