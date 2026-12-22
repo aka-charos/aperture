@@ -25,6 +25,12 @@ CREATE TABLE IF NOT EXISTS season_recaps (
   covers_from INTEGER,
   covers_to INTEGER,
   next_season_air_date DATE,
+  -- TMDb's numbering at lookup time: this season's episode count and the
+  -- show's last season. The show page offers a recap only where the
+  -- library's season numbering agrees with TMDb's (core recaps/due.ts
+  -- numberingAgrees): recaps are stored by TMDb season.
+  tmdb_episode_count INTEGER,
+  tmdb_last_season INTEGER,
   -- Videos a viewer reported as wrong for this season; never picked again.
   rejected_video_ids TEXT[] NOT NULL DEFAULT '{}',
   -- What the last answered lookup refused, by reason, for the admin's diagnosis.

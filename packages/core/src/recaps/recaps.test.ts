@@ -12,7 +12,7 @@ import {
   type RecapCandidate,
   type SeasonFacts,
 } from './choose.js'
-import { recapCovered, seasonDue, FAILURE_BACKOFF_HOURS } from './due.js'
+import { numberingAgrees, recapCovered, seasonDue, FAILURE_BACKOFF_HOURS } from './due.js'
 import { seasonFinishedOn } from './job.js'
 
 const covers = (title: string, names: string[] = []) => {
@@ -61,6 +61,8 @@ test('refuses episodes and other kinds of video', () => {
   assert.equal(covers('Why The White Lotus Season 2 Is Perfect'), 'notRecap')
   assert.equal(covers('Domina Season 1 & 2 | Series Review'), 'notRecap')
   assert.equal(covers('Breaking Bad Season 2 Recap Reaction'), 'otherKind')
+  // Number words are folded to digits before these patterns run.
+  assert.equal(covers('Silo Season 1 Recap - FIRST TIME WATCHING', ['Silo']), 'otherKind')
   assert.equal(covers("Livia & Augustus's story in 'Domina' - Part 1"), 'notRecap')
   // "before the season 3 premiere" is the coming season, not an episode recap.
   assert.equal(covers('Severance Season 2 Recap Before the Season 3 Premiere'), '2-2')
@@ -257,4 +259,22 @@ test('a season is finished on its last aired episode', () => {
   assert.equal(seasonFinishedOn({ air_date: '2023-05-05', episodes: [{ air_date: '2023-05-05' }, { air_date: '2023-06-30' }, { air_date: null }] }), '2023-06-30')
   assert.equal(seasonFinishedOn({ air_date: '2023-05-05', episodes: [] }), '2023-05-05')
   assert.equal(seasonFinishedOn({ air_date: null }), null)
+})
+
+test('a recap is drawn only where the library numbers seasons as TMDb does', () => {
+  const tmdb = new Map([[1, 10], [2, 10], [3, 8]])
+  const agrees = (held: [number, number][], season = 2, last: number | null = 4) =>
+    numberingAgrees({ season, heldEpisodes: new Map(held), tmdbEpisodeCounts: tmdb, tmdbLastSeason: last })
+  assert.equal(agrees([[1, 10], [2, 10]]), true)
+  // Fewer held than TMDb lists is a gap, not another numbering.
+  assert.equal(agrees([[1, 4], [2, 9]]), true)
+  // A library season past TMDb's last: absolute or split numbering.
+  assert.equal(agrees([[1, 10], [2, 10], [5, 6]]), false)
+  // A library season fuller than TMDb's: seasons merged differently.
+  assert.equal(agrees([[1, 20], [2, 10]]), false)
+  // Specials don't count.
+  assert.equal(agrees([[0, 40], [1, 10], [2, 10]]), true)
+  // TMDb's count for the season, or its last season, unknown: can't vouch.
+  assert.equal(agrees([[1, 10]], 4), false)
+  assert.equal(agrees([[1, 10]], 2, null), false)
 })

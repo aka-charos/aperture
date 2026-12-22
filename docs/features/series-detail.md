@@ -63,7 +63,7 @@ Picking a season can show a **Recap of season N**: a YouTube video that sums the
 - **Spoiler cover.** If you haven't played that season here, the recap is covered: no channel, no picture. You may have watched it elsewhere, so **I've seen it, show** lifts the cover for that season and every earlier one, and remembers it.
 - **Wrong video?** If a recap is the wrong show or season, press it. That video is never offered for that season again, and another is looked for.
 
-Recaps are found by a background job your administrator runs, so a new season's recap can take a few days to appear.
+Recaps are found by a background job your administrator runs, so a new season's recap can take a few days to appear. A show whose seasons your server numbers differently from TMDb (some anime, split seasons) gets none, so that a recap never lands on the wrong season.
 
 ---
 

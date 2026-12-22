@@ -3132,4 +3132,10 @@ The library dates a film by its release here as often as by its making (*Ikiru* 
 - *YouTube's Data API as a requirement*: it would give the same facts officially, but needs a key; the page read through fastCRW needs none. Reading pages is outside YouTube's API, low volume, and fails closed if YouTube changes the page.
 - *Downloading recaps into Emby as extras*: breaks YouTube's terms.
 
+**Fixed after review, before anything was deployed.**
+
+- *A recap could land on another season.* Recaps are stored by TMDb season and the Episodes card is drawn by the library's season, and the two disagree for some shows (absolute or TVDb numbering, split seasons). The API now sends a recap only where the library numbers seasons as TMDb does (`numberingAgrees`: no library season past TMDb's last, none fuller than TMDb's count, TMDb's count known), the same two signs gap analysis doubts a comparison by, applied always.
+- *A silently broken search would have read as "no recap" for 60 days.* fastCRW's engine can answer an empty list with no warning when YouTube changes its page. An empty answer is now a failure (12-hour backoff, three in a row stop the run): YouTube answers every recap query with something.
+- *The "first time watching" refusal could not match*, because number words are folded to digits before the patterns run. It is written against the folded title now, with a test.
+
 **Not covered.** Seasons without a next season (no recap needed yet); non-English recaps (the title rules are English); a show none of whose seasons are on the server (the Episodes card that holds the row is not drawn).

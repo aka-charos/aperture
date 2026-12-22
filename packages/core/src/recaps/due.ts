@@ -42,6 +42,37 @@ export function seasonDue(state: StoredSeasonState | null, now: number): boolean
 }
 
 /**
+ * Whether the library numbers the show's seasons as TMDb does, so that the
+ * library's season `season` is TMDb's season `season`. Recaps are stored by
+ * TMDb season and drawn on the library's, so where they may disagree
+ * (absolute numbering, split or merged seasons) no recap is drawn.
+ *
+ * The same two signs gap analysis doubts a comparison by
+ * (gap-analysis/seriesRules.ts `compareShowSeasons`), applied always rather
+ * than only beside a gap: the library holds a season past TMDb's last, or a
+ * season with more episodes than TMDb gives it. A season whose TMDb count is
+ * unknown can't be vouched for. `heldEpisodes` counts distinct episode
+ * numbers per library season (a two-part file counts once, as TMDb often
+ * lists it).
+ */
+export function numberingAgrees(input: {
+  season: number
+  heldEpisodes: ReadonlyMap<number, number>
+  tmdbEpisodeCounts: ReadonlyMap<number, number>
+  tmdbLastSeason: number | null
+}): boolean {
+  const count = input.tmdbEpisodeCounts.get(input.season)
+  if (count === undefined || input.tmdbLastSeason === null) return false
+  for (const [n, held] of input.heldEpisodes) {
+    if (n <= 0 || held <= 0) continue
+    if (n > input.tmdbLastSeason) return false
+    const tmdb = input.tmdbEpisodeCounts.get(n)
+    if (tmdb !== undefined && held > tmdb) return false
+  }
+  return true
+}
+
+/**
  * Whether a viewer sees season `season`'s recap behind a spoiler cover. Never
  * whether they may see it: people watch elsewhere, so the record here is no
  * proof they haven't seen a season. Uncovered once they played an episode of

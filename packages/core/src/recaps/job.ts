@@ -41,7 +41,9 @@ interface TmdbSeason {
   videos?: { results: TMDbVideo[] }
 }
 
-type ShowDetails = TMDbTVDetails & { seasons?: { season_number: number; air_date: string | null }[] }
+type ShowDetails = TMDbTVDetails & {
+  seasons?: { season_number: number; air_date: string | null; episode_count?: number | null }[]
+}
 
 export interface RecapRunResult {
   shows: number
@@ -97,6 +99,13 @@ async function lookUpSeason(input: {
     searched = await searchYoutube(input.config, `${input.showName} season ${input.facts.season} recap`)
   } catch (err) {
     return { kind: 'failed', message: err instanceof Error ? err.message : String(err) }
+  }
+  // YouTube answers every "<show> season N recap" with something, so an
+  // empty list is the engine failing (a changed page, a silent block), not
+  // the web having nothing: stored as a failure, or it would read as "no
+  // recap" until the next check, weeks away.
+  if (searched.length === 0) {
+    return { kind: 'failed', message: 'The YouTube search answered no videos at all' }
   }
 
   const candidates = orderCandidates([input.tmdbCandidates, searched], input.rejected)
@@ -170,10 +179,13 @@ export async function findSeasonRecaps(options: RecapRunOptions = {}): Promise<R
     const details = await tmdbLookup<ShowDetails>(`/tv/${show.tmdbId}`)
     if (details.status !== 'ok') continue
     result.shows++
-    const seasonNumbers = (details.data.seasons ?? [])
-      .map((s) => s.season_number)
-      .filter((n) => n > 0)
-      .sort((a, b) => a - b)
+    const listedSeasons = (details.data.seasons ?? []).filter((s) => s.season_number > 0)
+    const seasonNumbers = listedSeasons.map((s) => s.season_number).sort((a, b) => a - b)
+    const tmdbLastSeason = seasonNumbers[seasonNumbers.length - 1] ?? null
+    const episodeCountOf = (n: number): number | null => {
+      const c = listedSeasons.find((s) => s.season_number === n)?.episode_count
+      return typeof c === 'number' && c > 0 ? c : null
+    }
     const stored = await loadSeasonStates(show.tmdbId)
     const due = seasonNumbers.filter(
       (n) => seasonNumbers.includes(n + 1) && seasonDue(stored.get(n) ?? null, now)
@@ -242,6 +254,7 @@ export async function findSeasonRecaps(options: RecapRunOptions = {}): Promise<R
         nextSeasonAirDate: next?.air_date ?? null,
         refusals,
         candidatesSeen: seen.count,
+        numbering: { episodeCount: episodeCountOf(n), lastSeason: tmdbLastSeason },
       })
       if (outcome.recap) {
         result.found++

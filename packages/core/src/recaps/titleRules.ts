@@ -87,7 +87,8 @@ const OTHER_KIND_PATTERNS = [
   /\bmistakes\b/,
   /\bdeleted scenes?\b/,
   /\bopening credits\b/,
-  /\bfirst time watching\b/,
+  // Folded: number words are digits by now ("first" is "1").
+  /\b1 time watching\b/,
   /\btop \d+\b/,
   /\bhow to beat\b/,
   /\bvs\b/,

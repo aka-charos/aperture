@@ -8,6 +8,12 @@ import type { CheckedRecap } from './choose.js'
 import type { StoredSeasonState } from './due.js'
 import type { EnglishCaptions } from './watchPage.js'
 
+/** TMDb's numbering for one season, as the finder saw it. */
+export interface TmdbNumbering {
+  episodeCount: number | null
+  lastSeason: number | null
+}
+
 export interface StoredSeason extends StoredSeasonState {
   season: number
   rejected: string[]
@@ -68,6 +74,7 @@ export async function storeSeasonAnswer(input: {
   nextSeasonAirDate: string | null
   refusals: Record<string, number>
   candidatesSeen: number
+  numbering: TmdbNumbering
 }): Promise<void> {
   const r = input.recap
   await query(
@@ -75,8 +82,9 @@ export async function storeSeasonAnswer(input: {
         tmdb_id, season_number, status, video_id, title, channel_name, channel_id,
         length_seconds, view_count, published_at, english_captions, source,
         covers_from, covers_to, next_season_air_date, refusals, candidates_seen,
+        tmdb_episode_count, tmdb_last_season,
         checked_at, attempted_at, last_failure, updated_at)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, NOW(), NOW(), NULL, NOW())
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, NOW(), NOW(), NULL, NOW())
      ON CONFLICT (tmdb_id, season_number) DO UPDATE SET
         status = EXCLUDED.status, video_id = EXCLUDED.video_id, title = EXCLUDED.title,
         channel_name = EXCLUDED.channel_name, channel_id = EXCLUDED.channel_id,
@@ -84,7 +92,8 @@ export async function storeSeasonAnswer(input: {
         published_at = EXCLUDED.published_at, english_captions = EXCLUDED.english_captions,
         source = EXCLUDED.source, covers_from = EXCLUDED.covers_from, covers_to = EXCLUDED.covers_to,
         next_season_air_date = EXCLUDED.next_season_air_date, refusals = EXCLUDED.refusals,
-        candidates_seen = EXCLUDED.candidates_seen, checked_at = NOW(), attempted_at = NOW(),
+        candidates_seen = EXCLUDED.candidates_seen, tmdb_episode_count = EXCLUDED.tmdb_episode_count,
+        tmdb_last_season = EXCLUDED.tmdb_last_season, checked_at = NOW(), attempted_at = NOW(),
         last_failure = NULL, updated_at = NOW()`,
     [
       input.tmdbId,
@@ -104,6 +113,8 @@ export async function storeSeasonAnswer(input: {
       input.nextSeasonAirDate,
       JSON.stringify(input.refusals),
       input.candidatesSeen,
+      input.numbering.episodeCount,
+      input.numbering.lastSeason,
     ]
   )
 }
@@ -153,6 +164,44 @@ export async function readShowRecaps(tmdbId: number): Promise<SeasonRecap[]> {
     source: r.source,
     covers: { from: r.covers_from, to: r.covers_to },
   }))
+}
+
+/**
+ * What the show page needs to tell whether the library numbers seasons as
+ * TMDb does (`numberingAgrees`): TMDb's episode count per stored season and
+ * its last season, and the episodes this library copy holds per season.
+ */
+export async function readSeasonNumbering(
+  tmdbId: number,
+  seriesId: string
+): Promise<{
+  tmdbEpisodeCounts: Map<number, number>
+  tmdbLastSeason: number | null
+  heldEpisodes: Map<number, number>
+}> {
+  const [tmdb, held] = await Promise.all([
+    query<{ season_number: number; tmdb_episode_count: number | null; tmdb_last_season: number | null }>(
+      `SELECT season_number, tmdb_episode_count, tmdb_last_season FROM season_recaps WHERE tmdb_id = $1`,
+      [tmdbId]
+    ),
+    query<{ season_number: number; episodes: string }>(
+      `SELECT season_number, COUNT(DISTINCT episode_number) AS episodes
+         FROM episodes WHERE series_id = $1 AND season_number > 0
+        GROUP BY season_number`,
+      [seriesId]
+    ),
+  ])
+  const tmdbEpisodeCounts = new Map<number, number>()
+  let tmdbLastSeason: number | null = null
+  for (const r of tmdb.rows) {
+    if (r.tmdb_episode_count != null) tmdbEpisodeCounts.set(r.season_number, r.tmdb_episode_count)
+    if (r.tmdb_last_season != null) tmdbLastSeason = Math.max(tmdbLastSeason ?? 0, r.tmdb_last_season)
+  }
+  return {
+    tmdbEpisodeCounts,
+    tmdbLastSeason,
+    heldEpisodes: new Map(held.rows.map((r) => [r.season_number, Number(r.episodes)])),
+  }
 }
 
 /** The highest season of the show a viewer has played an episode of, in any library copy. */

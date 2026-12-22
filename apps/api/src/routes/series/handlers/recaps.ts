@@ -7,11 +7,15 @@
  *
  * A recap is never withheld because of the viewer's record: people watch
  * elsewhere. The record only decides the spoiler cover (`covered`, decided
- * here by core `recapCovered`), which the viewer can lift.
+ * here by core `recapCovered`), which the viewer can lift. A recap is left
+ * out where this library copy may number seasons differently from TMDb (core
+ * `numberingAgrees`), since recaps are stored by TMDb season.
  */
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import {
   highestPlayedSeason,
+  numberingAgrees,
+  readSeasonNumbering,
   readShowRecaps,
   recapCovered,
   recordReveal,
@@ -60,13 +64,18 @@ export function registerRecapsHandlers(fastify: FastifyInstance) {
         return reply.send({ seasons: [] })
       }
       const userId = request.user!.id
-      const [recaps, played, revealed] = await Promise.all([
+      const [recaps, played, revealed, numbering] = await Promise.all([
         readShowRecaps(tmdbId),
         highestPlayedSeason(userId, tmdbId),
         revealedThrough(userId, tmdbId),
+        readSeasonNumbering(tmdbId, request.params.id),
       ])
       return reply.send({
-        seasons: recaps.map((r) => ({ ...r, covered: recapCovered(r.season, played, revealed) })),
+        // Recaps are stored by TMDb season and drawn on this library copy's
+        // season: where the two numberings may disagree, none is sent.
+        seasons: recaps
+          .filter((r) => numberingAgrees({ season: r.season, ...numbering }))
+          .map((r) => ({ ...r, covered: recapCovered(r.season, played, revealed) })),
       })
     }
   )
