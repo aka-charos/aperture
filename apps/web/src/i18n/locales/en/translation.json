@@ -782,6 +782,10 @@
         "globalSynopsisTranslation": {
           "title": "Synopsis Translation",
           "description": "Machine-translate plots, full synopses, film analyses and people's biographies into the enabled interface languages"
+        },
+        "globalRecaps": {
+          "title": "Season Recaps",
+          "description": "Find a YouTube recap for each season of the shows people watch, checked before it is offered on the show's page"
         }
       },
       "jobNames": {
@@ -1871,7 +1875,23 @@
       "legendWatched": "Watched",
       "legendInProgress": "In progress",
       "legendUnwatched": "Not watched",
-      "legendMissing": "Missing"
+      "legendMissing": "Missing",
+      "recap": {
+        "title": "Recap of season {{n}}",
+        "titleRange": "Recap of seasons {{from}}–{{to}}",
+        "meta": "{{minutes}} min · {{channel}} on YouTube",
+        "captions": {
+          "manual": "English captions",
+          "auto": "English captions (auto-generated)",
+          "none": "No captions"
+        },
+        "play": "Watch recap",
+        "coveredBody": "Hidden in case you haven't seen this season yet.",
+        "reveal": "I've seen it, show",
+        "report": "Wrong video?",
+        "reported": "Thanks. This video won't be offered for this season again.",
+        "reportFailed": "The report couldn't be sent. Try again later."
+      }
     },
     "missingSeasons": {
       "title": "Not on your server",

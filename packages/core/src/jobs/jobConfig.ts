@@ -201,6 +201,8 @@ export const JOB_SCHEDULE_DEFAULTS: Record<
   // TMDb data for the people the analyses link. Asks TMDb only about people
   // never looked up or older than 90 days, so most runs ask nothing.
   'refresh-analysis-people': { scheduleType: 'daily', hour: 6, minute: 40 },
+  // No model calls; a small cap per run (the job's runLimit) keeps fastCRW free for analyses.
+  'find-season-recaps': { scheduleType: 'daily', hour: 4, minute: 50 },
 
   // === WEEKLY (Sunday) ===
   'refresh-assistant-suggestions': { scheduleType: 'weekly', hour: 0, minute: 0, dayOfWeek: 0 },

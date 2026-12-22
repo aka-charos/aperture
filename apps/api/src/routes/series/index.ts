@@ -13,6 +13,7 @@ import {
   registerFiltersHandlers,
   registerTrailerHandler,
   registerFilesHandler,
+  registerRecapsHandlers,
 } from './handlers/index.js'
 import { seriesComponentSchemas } from './schemas.js'
 
@@ -31,6 +32,7 @@ const seriesRoutes: FastifyPluginAsync = async (fastify) => {
   registerFiltersHandlers(fastify)
   registerTrailerHandler(fastify)
   registerFilesHandler(fastify)
+  registerRecapsHandlers(fastify)
 }
 
 export default seriesRoutes

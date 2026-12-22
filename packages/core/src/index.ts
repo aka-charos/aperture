@@ -2341,3 +2341,6 @@ export {
   type SubtitleTrack,
   type SubtitleLanguage,
 } from './media/mediaFiles.js'
+
+// Season recaps (YouTube, found through fastCRW): see ./recaps/CLAUDE.md
+export * from './recaps/index.js'

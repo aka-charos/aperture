@@ -132,6 +132,11 @@ jobs:
           pnpm --filter @aperture/core test:analysis
           pnpm --filter @aperture/core test:trails
 
+      # Season recaps: which YouTube title is a recap of which season, and the
+      # facts a watch page must state before one is shown (F-224). Pure.
+      - name: Season recap rules
+        run: pnpm --filter @aperture/core test:recaps
+
   docker-amd64:
     name: Build Docker Image (amd64)
     needs: [detect-changes, validate]

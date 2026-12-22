@@ -66,6 +66,7 @@ import {
   checkRecommendationExplanations,
   withInferenceContext,
   refreshQualityRatingsSafely,
+  findSeasonRecaps,
   type JobProgress,
 } from '@aperture/core'
 import { syncAllTraktRatings } from '../trakt/index.js'
@@ -524,6 +525,29 @@ async function executeJob(name: string, jobId: string, trigger: JobTrigger): Pro
       }
       // People's biographies: the people the analyses link, listed as
       // refresh-analysis-people lists them (the household's scope); same loop.
+      case 'find-season-recaps': {
+        createJobProgress(jobId, name, 1)
+        setJobStep(jobId, 0, 'Finding season recaps')
+        const runLimit = jobDefinitions.find((j) => j.name === name)?.runLimit
+        const maxSeasons = runLimit
+          ? resolveRunLimit(runLimit, (await getJobConfig(name)).maxItemsPerRun)
+          : undefined
+        const result = await findSeasonRecaps({
+          maxSeasons,
+          onLog: (level, message) => addLog(jobId, level, message),
+          shouldCancel: () => isJobCancelled(jobId),
+          onProgress: ({ processed, total, current }) =>
+            updateJobProgress(jobId, processed, total, current),
+        })
+        logger.info({ job: name, jobId, ...result }, `✅ Season recap run complete`)
+        if (result.cancelled) break
+        if (result.stopped) {
+          failJob(jobId, result.stopped)
+        } else {
+          completeJob(jobId, { ...result })
+        }
+        break
+      }
       case 'translate-person-biographies': {
         createJobProgress(jobId, name, 2)
         setJobStep(jobId, 0, 'Listing the people the analyses link')

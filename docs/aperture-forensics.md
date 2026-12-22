@@ -3103,3 +3103,33 @@ The library dates a film by its release here as often as by its making (*Ikiru* 
 - *Dates came in two opposite orders.* The few screens formatting with `i18n.language` turned US month-first ("12/5/2026" for 5 December) while 39 other calls named no language and followed the browser ("5/12/2026, 3:30 μ.μ."). One formatter now spells the month, `lib/adminFormat.ts`, and numbers, which had the same mix (6.693 beside 6,693), name their locale. The test scans every admin surface for a call that names none.
 
 **Then, the viewers' side of the catalogue.** 89 Greek strings that were still English, or still said what an older English said, were written by hand: the whole "How your recommendations are made" guide, the assistant's upcoming-episode and analysis cards, the problem report. Five English sentences of that guide no longer matched the code and were corrected first (Discovery is off for films by default, Quality never counted votes, a taste twin is named to a connection, the weights). What is left identical in both files is names. 142 viewer strings nothing reads were deleted in all 14 languages, with the pages 98 of them belonged to (`pages/Home.tsx`, `pages/Channels.tsx`). A static search for unused keys reports `playlists.*` and `collections.*` wrongly: one dialog serves both through `pt(key)`. Counting from the English file had missed 37 more that English dropped long before (the old welcome guide, still translated in 13 languages); they went the next day, when the operator's own Greek wording on the live instance (20 rows of `i18n_overrides`, 13 already built in) became the built-in Greek where it differed.
+
+## F-224
+
+**Season recaps: one checked YouTube recap per season, the season read from the title, everything else a fact from the watch page (2026-12-22).**
+
+**What was asked.** Recaps of a show's seasons from YouTube, fan-made ones included, "without hiccups or wrong content". English captions only for now.
+
+**Measured before building.**
+
+- *TMDb alone is too thin.* Of the 550 shows watched here, TMDb lists a `Recap` video for 72 (13%), and for 88 of the 879 seasons that have a next season (10%); for shows not originally in English, 7 of 120. All 145 were official YouTube uploads.
+- *TMDb's season placement is wrong a third of the time.* 43 of the 145 are filed under another season than the one their title recaps, almost always the following one ("Season 1 Recap" under Silo season 2; Invasion season 3 holding the season 1 and 2 recaps). Hence: the season comes from the title, and the finder reads TMDb's recaps from season N and N+1.
+- *Search finds them; search alone would show the wrong ones.* fastCRW's `youtube` engine put a right-season recap in its top five for 11 of 14 sample shows, and the same lists held another show ("Summertime" → The Summer I Turned Pretty; "Domina" → Paradise), later seasons (season 5 and 6 recaps for a season 4 query), runs of seasons, single episodes, trailers and reviews. It returns only a title and a link.
+- *The facts are on the watch page.* fastCRW's `/v1/scrape` with `rawHtml` returns the page's `ytInitialPlayerResponse`: length, views, upload date, channel, `playableInEmbed`, playability, caption tracks. About 3 seconds a page, no YouTube key.
+- *Captions.* Three of four sample recaps had English speech-recognition captions that YouTube marks translatable to Greek. In the embedded player, `cc_load_policy=1` with `cc_lang_pref` showed no captions by itself, and the operator found the embedded player mostly offers only the English auto-generated track, no auto-translate. Greek captions would have to be Aperture's own (fetch, translate, draw under the player); not built.
+
+**The rule.** Core `recaps/` (rules in its `CLAUDE.md`). A candidate's title must say it is a recap of exactly season N, or of a run ending at N, and name the show as a name of its own (TMDb-listed videos exempt from the name). Its page must say it plays, may be embedded, is not live, runs 2.5 to 45 minutes, has 5,000 views (TMDb's listings exempt), and was uploaded after the season's last episode aired. A fact the page does not state refuses the video. Choice: one season over a run, TMDb over search, captions someone wrote over speech recognition, then arrival order; views never rank. Watch history only puts a spoiler cover on a recap, which the viewer can lift; it never hides one, since people watch elsewhere.
+
+**The date rule carries more than it looks.** A channel prefix naming the coming season makes the title read as a run: "Game of Thrones - Season 6: Season 5 Recap" reads 5–6, "Summertime Season 2 - Recap Season 1" reads 1–2. Both only fit the later season, and both were uploaded before that season finished, so the upload date refuses them. There is deliberately no upper bound on the date: a single-season recap uploaded years later is still that season's, and an upper bound would have refused most recaps of older shows.
+
+**Dry run** (the job's own fetchers and rules, nothing written), 16 seasons: 11 got a recap, every one checked by hand as the right show and season (Silo 1, Reacher 2, The Last of Us 1 and Invasion 2 from TMDb, official; The Bear 3, The White Lotus 2, Strange New Worlds 2, Alice in Borderland 2, Special Ops: Lioness 1, Vikings: Valhalla 2, Game of Thrones 5 from search, fan channels). The five without one had nothing that passed: Mad Men 6 (a 2-minute clip and episode recaps), All Creatures Great & Small 4, and three shows not in English (Summertime, Snabba Cash, Domina), whose wrong-show hits were all refused. 6 to 19 seconds a season. The view floor refused several reasonable recaps under 5,000 views; it stays, because every wrong-show and filler hit seen sat under it too.
+
+**Rejected.**
+
+- *Showing the top search hit*: the lists above.
+- *Gating recaps on Aperture's watch history*: the operator's objection, correctly; the record here is no proof someone hasn't seen a season.
+- *Ranking by views*: favours old uploads and big channels over the better recap. A floor, as vote counts are a gate elsewhere.
+- *YouTube's Data API as a requirement*: it would give the same facts officially, but needs a key; the page read through fastCRW needs none. Reading pages is outside YouTube's API, low volume, and fails closed if YouTube changes the page.
+- *Downloading recaps into Emby as extras*: breaks YouTube's terms.
+
+**Not covered.** Seasons without a next season (no recap needed yet); non-English recaps (the title rules are English); a show none of whose seasons are on the server (the Episodes card that holds the row is not drawn).

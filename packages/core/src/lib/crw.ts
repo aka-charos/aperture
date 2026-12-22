@@ -868,7 +868,7 @@ export async function testCrwConnection(
 }
 
 /** Record a CRW failure to the api_errors sink (deduped). Never throws. */
-async function recordCrwError(status: number, detail: string): Promise<void> {
+export async function recordCrwError(status: number, detail: string): Promise<void> {
   try {
     const parsed = parseApiError('crw', status, { errorMessage: detail.slice(0, 300) })
     const recent = await hasRecentSimilarError('crw', parsed.definition.type, status)

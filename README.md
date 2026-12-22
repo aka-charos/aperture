@@ -383,6 +383,12 @@ Upstream had the Watch Stats page — genres, decades, ratings, people, studios 
 - Only titles you have not finished, started or rated are suggested as close in feel, from the libraries you can open; the people rows show what you have seen too, faded, and **Hide what I've seen** leaves it out.
 - A title's page shows the closest suggestions in its right column, as a list with reasons or as a map, where the Related list used to be; an admin sets how many. The earlier **Trails** page is folded into Next from here, and old Trails links open here on the same trail.
 
+### Season recaps — new
+
+- **A YouTube recap per season** in a show's Episodes card, official or fan-made, to catch up before the next season; played in YouTube's embedded player, with the English captions it has.
+- **Found and checked by a job** (`find-season-recaps`, daily, through the fastCRW service you already run; no YouTube key, no model calls): candidates from TMDb's listings and a YouTube search, kept only when the title names the show and exactly that season, the video was uploaded after the season finished, runs 2.5 to 45 minutes, has real views, plays and may be embedded. Anything it cannot confirm is left out, so many seasons have none.
+- **A spoiler cover, never a hidden recap**: a season you haven't played here is covered until you say you've seen it (you may have watched it elsewhere). **Wrong video?** removes a recap for that season for good.
+
 ### Synopsis translation — new
 
 - Machine-translates each title's **plot and full synopsis**, and optionally its **stored film analysis** and the **biographies** of the people those analyses name, into the interface languages enabled on the instance, so a viewer reading Aperture in Greek reads the plot in Greek.
@@ -620,7 +626,7 @@ These arrived with upstream v0.7.8. Several have been reworked since — the rew
 
 ## Jobs
 
-Everything runs as a named job with live progress, a log, cancellation and run history. Schedules are editable in **Admin → Ops → Jobs** — daily, weekly (on as many weekdays as you like), biweekly, every N hours or minutes, or manual. There are 44 in all.
+Everything runs as a named job with live progress, a log, cancellation and run history. Schedules are editable in **Admin → Ops → Jobs** — daily, weekly (on as many weekdays as you like), biweekly, every N hours or minutes, or manual. There are 45 in all.
 
 **Continuous**
 
@@ -646,6 +652,7 @@ Everything runs as a named job with live progress, a log, cancellation and run h
 | `sync-lldap-emails`              | 03:15   |
 | `cleanup-auth-state`             | 03:30   |
 | `reconcile-discovery-requests`   | 04:30   |
+| `find-season-recaps`             | 04:50   |
 | `refresh-top-picks`              | 05:00   |
 | `enrich-studio-logos`            | 05:30   |
 | `sync-home-sections`             | 05:45   |

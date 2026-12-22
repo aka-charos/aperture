@@ -36,6 +36,7 @@ Jobs aren't chained, but these orderings are real constraints:
 | `link-analysis-mentions` | After a batch of analyses: read them for the films, series and people they name, so those link (manual by default, schedulable) |
 | `refresh-analysis-people` | Runs daily by itself: looks up on TMDb the people the analyses link, so their hover cards open at once. Run it by hand after a big batch of analyses if you want the cards ready the same day |
 | `translate-title-synopses` / `translate-title-analyses` / `translate-person-biographies` | Translate plots, analyses and the biographies of the people analyses link into the interface languages (manual by default, schedulable) |
+| `find-season-recaps` | Runs daily by itself: finds a checked YouTube recap for each season of the shows people watch, offered on the show's page. Run it by hand to fill many seasons at once (raise its per-run cap first) |
 | `check-recommendation-explanations` | Check the written explanations with the [decision model](decision-model.md) |
 | `remove-legacy-libraries` | Once, when phasing out the legacy libraries |
 | `evaluate-recommender` | Before/after algorithm changes — offline holdout metrics |

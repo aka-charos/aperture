@@ -7,6 +7,7 @@ import {
   DEFAULT_MAX_ANALYSIS_TRANSLATIONS_PER_RUN,
   DEFAULT_MAX_BIOGRAPHY_TRANSLATIONS_PER_RUN,
   DEFAULT_MAX_MENTION_TITLES_PER_RUN,
+  DEFAULT_MAX_RECAP_SEASONS_PER_RUN,
   DEFAULT_MAX_TITLES_PER_RUN,
   DEFAULT_MAX_TRANSLATIONS_PER_RUN,
 } from '@aperture/core'
@@ -147,6 +148,21 @@ export const jobDefinitions: JobDefinition[] = [
     description:
       'Looks up on TMDb every person the film and series analyses link who has never been looked up, and anyone whose stored TMDb data is older than 90 days, so the card shown on hovering a name opens at once. A run where nobody is due asks TMDb nothing. People someone views are also checked again in the background at most once a week, without waiting.',
     cron: null,
+  },
+  // === Season recaps (YouTube, through fastCRW; core recaps/) ===
+  // Seeded daily with a small cap: no model calls, but every season is a
+  // fastCRW search and a few page reads, and fastCRW serves one at a time.
+  {
+    name: 'find-season-recaps',
+    description:
+      "Finds one YouTube recap for each season of the shows people watch here that has a next season, so the show's page can offer it. Candidates come from TMDb's listing and fastCRW's YouTube search; a video is kept only when its title names the show and exactly that season (or a run of seasons ending at it), it was uploaded after the season finished, it is 2.5 to 45 minutes long, has at least 5,000 views (TMDb's own listings excepted), plays and may be embedded. Anything the job cannot confirm is left out. A recap found is checked again every 30 days; a season with none is asked again weekly around a new season, otherwise every 60 days. Needs fastCRW (Admin > Integrations > fastCRW).",
+    cron: null,
+    runLimit: {
+      default: DEFAULT_MAX_RECAP_SEASONS_PER_RUN,
+      min: 1,
+      max: 1000,
+      unit: 'seasons',
+    },
   },
   // === Synopsis translation (per title and language, shared by all users) ===
   // Same shape as title analysis: schedulable, seeded manual, an operator cap

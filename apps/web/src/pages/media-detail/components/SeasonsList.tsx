@@ -9,10 +9,14 @@ import PlayCircleOutlineIcon from '@mui/icons-material/PlayCircleOutline'
 import { getProxiedImageUrl } from '@aperture/ui'
 import { useServerDisplayName } from '../../../hooks/useServerDisplayName'
 import type { Episode, SeasonAvailability } from '../types'
+import { useSeasonRecaps } from '../hooks/useSeasonRecaps'
+import { SeasonRecapRow } from './SeasonRecapRow'
 
 interface SeasonsListProps {
   seasons: Record<number, Episode[]>
   seasonAvailability: SeasonAvailability[]
+  /** The show's id, for its season recaps (`GET /api/series/:id/recaps`). */
+  seriesId?: string
 }
 
 type EpisodeWatchState = 'watched' | 'in-progress' | 'unwatched'
@@ -70,9 +74,10 @@ interface MissingEntry {
 
 type SeasonEntry = PresentEntry | MissingEntry
 
-export function SeasonsList({ seasons, seasonAvailability }: SeasonsListProps) {
+export function SeasonsList({ seasons, seasonAvailability, seriesId }: SeasonsListProps) {
   const { t } = useTranslation()
   const serverName = useServerDisplayName()
+  const recaps = useSeasonRecaps(seriesId)
 
   const missingBySeason = new Map(
     seasonAvailability.map((s) => [s.season_number, s.missing_episodes])
@@ -133,6 +138,7 @@ export function SeasonsList({ seasons, seasonAvailability }: SeasonsListProps) {
   }
 
   const activeEntry = entries.find((e) => e.seasonNumber === selectedSeason) ?? entries[0]
+  const activeRecap = recaps.bySeason.get(activeEntry.seasonNumber)
 
   const seasonLabel = (seasonNumber: number) =>
     seasonNumber === 0
@@ -217,6 +223,15 @@ export function SeasonsList({ seasons, seasonAvailability }: SeasonsListProps) {
             />
           ))}
         </Box>
+
+        {activeRecap && (
+          <SeasonRecapRow
+            key={`${activeRecap.season}-${activeRecap.videoId}`}
+            recap={activeRecap}
+            onReveal={recaps.reveal}
+            onReport={recaps.report}
+          />
+        )}
 
         {activeEntry.kind === 'missing' ? (
           <MissingSeasonPanel

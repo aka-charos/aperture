@@ -7,7 +7,7 @@ Configure when background jobs run — per job, from the jobs console.
 Admin console → **Operations** → **Jobs** (`/admin/ops/jobs`):
 
 - **Gear / "Configure schedule"** on any job card opens its schedule dialog
-- The **Schedule tab** lists all 44 jobs — including the card-less ones (`sync-users`, `refresh-assistant-suggestions`, `backup-database`, `cleanup-auth-state`, `refresh-library-gaps`, `refresh-series-gaps`) — with an **Enabled toggle**, next run, last run, duration, and status
+- The **Schedule tab** lists all 45 jobs — including the card-less ones (`sync-users`, `refresh-assistant-suggestions`, `backup-database`, `cleanup-auth-state`, `refresh-library-gaps`, `refresh-series-gaps`) — with an **Enabled toggle**, next run, last run, duration, and status
 
 ## Schedule Types
 
@@ -32,6 +32,7 @@ Some jobs work through a list and stop after a set number of items, then pick up
 | `translate-title-synopses` | translations (title × language) | 300 | 1–20,000 |
 | `translate-title-analyses` | translations (analysis × language) | 100 | 1–5,000 |
 | `translate-person-biographies` | translations (person × language) | 300 | 1–20,000 |
+| `find-season-recaps` | seasons | 25 | 1–1,000 |
 
 A run that is still going when its next firing is due makes that firing skip, so on a short interval pick a smaller number.
 
@@ -45,7 +46,7 @@ A run that is still going when its next firing is due makes that firing skip, so
 | Every 2 h | `sync-movie-watch-history` (:25) |
 | Every 3 h | `sync-series` (:10), `sync-movie-libraries` (:20), `sync-series-libraries` (:35), `sync-movies` (:40) |
 | Every 6 h | `enrich-metadata` (:00), `generate-movie-embeddings` (:10), `generate-series-embeddings` (:20), `sync-trakt-ratings` (:30) |
-| Daily | `backup-database` 02:00, `refresh-ratings` 02:30, `sync-lldap-emails` 03:15, `cleanup-auth-state` 03:30, `reconcile-discovery-requests` 04:30, `refresh-top-picks` 05:00, `enrich-studio-logos` 05:30, `sync-home-sections` 05:45, `generate-discovery-suggestions` 06:00, `refresh-analysis-people` 06:40, `enrich-mdblist` 07:00 |
+| Daily | `backup-database` 02:00, `refresh-ratings` 02:30, `sync-lldap-emails` 03:15, `cleanup-auth-state` 03:30, `reconcile-discovery-requests` 04:30, `find-season-recaps` 04:50, `refresh-top-picks` 05:00, `enrich-studio-logos` 05:30, `sync-home-sections` 05:45, `generate-discovery-suggestions` 06:00, `refresh-analysis-people` 06:40, `enrich-mdblist` 07:00 |
 | Weekly, Sunday | `refresh-assistant-suggestions`, `refresh-ai-pricing` and `auto-request-top-picks` 00:00; `generate-movie-recommendations` and `generate-series-recommendations` 04:00 |
 | Manual only | `full-reset-movie-recommendations`, `full-reset-series-recommendations`, `refresh-library-gaps`, `refresh-series-gaps`, `rebuild-taste-profiles`, `refresh-embedding-centering`, `refresh-recommendation-explanations`, `check-recommendation-explanations`, `evaluate-recommender`, `remove-legacy-libraries` |
 | Manual by default, schedulable | `generate-title-analysis`, `link-analysis-mentions`, `translate-title-synopses`, `translate-title-analyses`, `translate-person-biographies` (each one costs model calls, so a cadence is opted into) |

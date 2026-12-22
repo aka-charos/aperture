@@ -55,6 +55,16 @@ Expand a season to see its episodes: thumbnail with a resume bar, episode number
 
 A **"Not on your server"** card appears when aired episodes aren't available to you — with a **Request via Seerr** button that files the request through [Discover](discovery.md)'s pipeline. See [My Requests](my-requests.md) to track it.
 
+### Season recaps
+
+Picking a season can show a **Recap of season N**: a YouTube video that sums the season up, for catching up before the next one. **Watch recap** plays it here, in YouTube's player; press **CC** in the player for English captions when the row says it has them.
+
+- **Only checked videos are offered.** A recap is shown only when its title names the show and that exact season, it was uploaded after the season finished, and it is a real recap: not a trailer, a review, a single episode or a whole-series summary. Many seasons have none.
+- **Spoiler cover.** If you haven't played that season here, the recap is covered: no channel, no picture. You may have watched it elsewhere, so **I've seen it, show** lifts the cover for that season and every earlier one, and remembers it.
+- **Wrong video?** If a recap is the wrong show or season, press it. That video is never offered for that season again, and another is looked for.
+
+Recaps are found by a background job your administrator runs, so a new season's recap can take a few days to appear.
+
 ---
 
 ## Community Activity

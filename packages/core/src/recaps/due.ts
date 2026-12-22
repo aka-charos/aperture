@@ -1,0 +1,58 @@
+/**
+ * When a season's recap is looked up (again), and whether a viewer sees it
+ * behind a spoiler cover. Pure, pinned by recaps.test.ts.
+ */
+
+/** A found recap is re-checked this often: videos are deleted, made private or blocked. */
+export const FOUND_RECHECK_DAYS = 30
+/** "None found" around a new season (recaps appear in the weeks before it) is asked again this often… */
+export const NONE_RECHECK_NEAR_DAYS = 7
+/** …and otherwise this often. */
+export const NONE_RECHECK_FAR_DAYS = 60
+/** How near a next-season premiere, either side, counts as near. */
+export const PREMIERE_NEAR_DAYS = 60
+/** After a failed attempt (fastCRW down, page unreadable), no retry sooner than this. */
+export const FAILURE_BACKOFF_HOURS = 12
+
+const DAY = 24 * 60 * 60 * 1000
+
+export interface StoredSeasonState {
+  status: 'found' | 'none' | 'unknown'
+  /** Last lookup that reached an answer. Null for a row only failures wrote. */
+  checkedAt: string | null
+  /** Last lookup of any outcome. */
+  attemptedAt: string | null
+  /** Premiere of the season after this one, as TMDb last said. */
+  nextSeasonAirDate: string | null
+}
+
+/** Whether a season is due a lookup at `now` (null state = never looked up). */
+export function seasonDue(state: StoredSeasonState | null, now: number): boolean {
+  if (!state) return true
+  if (state.attemptedAt && now - Date.parse(state.attemptedAt) < FAILURE_BACKOFF_HOURS * 60 * 60 * 1000) {
+    return false
+  }
+  if (state.status === 'unknown' || !state.checkedAt) return true
+  const age = now - Date.parse(state.checkedAt)
+  if (Number.isNaN(age)) return true
+  if (state.status === 'found') return age >= FOUND_RECHECK_DAYS * DAY
+  const premiere = state.nextSeasonAirDate ? Date.parse(state.nextSeasonAirDate) : NaN
+  const near = !Number.isNaN(premiere) && Math.abs(premiere - now) <= PREMIERE_NEAR_DAYS * DAY
+  return age >= (near ? NONE_RECHECK_NEAR_DAYS : NONE_RECHECK_FAR_DAYS) * DAY
+}
+
+/**
+ * Whether a viewer sees season `season`'s recap behind a spoiler cover. Never
+ * whether they may see it: people watch elsewhere, so the record here is no
+ * proof they haven't seen a season. Uncovered once they played an episode of
+ * this season or a later one, or once they said they had seen it.
+ */
+export function recapCovered(
+  season: number,
+  highestPlayedSeason: number | null,
+  revealedThrough: number | null
+): boolean {
+  if (highestPlayedSeason !== null && highestPlayedSeason >= season) return false
+  if (revealedThrough !== null && revealedThrough >= season) return false
+  return true
+}

@@ -52,6 +52,16 @@ The ratings job runs deliberately ahead of the recommendation run, so a regenera
 
 A title analysis takes roughly one to three minutes, so size the per-run limit to the schedule: if a run is still going when the next one is due, that next run is skipped. Nothing is lost either way — untouched titles stay pending for the next run.
 
+## Season Recaps
+
+| Job | Default schedule | What it does |
+|-----|------------------|--------------|
+| `find-season-recaps` | daily 04:50 | Find one YouTube recap for each season, of the shows people have played or follow, that has a next season. Candidates come from TMDb's own recap listings and from fastCRW's YouTube search; each video's page is read through fastCRW for its length, views, upload date, channel and whether it may be embedded. A video is kept only when its title names the show and exactly that season (or seasons ending at it), it was uploaded after the season finished, it runs 2.5 to 45 minutes, has 5,000 views or more (TMDb's listings excepted), plays and may be embedded; anything unconfirmed is left out. A found recap is checked again every 30 days; a season with none is asked again weekly within 60 days of a new season, otherwise every 60 days. No model calls. Needs [fastCRW](crw.md). **Seasons per run**: default 25, 1–1,000 |
+
+Each season costs one fastCRW search (about ten seconds) and up to six page reads (a few seconds each), and fastCRW serves one request at a time, so a run beside a title analysis run makes both slower. A run's log lists every season with the video chosen, or what was refused and why. If fastCRW fails three seasons in a row the run stops as failed and the stored recaps stay as they were. YouTube's search and watch pages are read as pages, not through its API: if YouTube changes them, runs find nothing new until fastCRW catches up, and nothing wrong is shown meanwhile.
+
+Viewers can report a recap as the wrong video on the show's page. That video is never picked for that season again, and the season is looked up on the next run.
+
 ## Evaluation & Gap Analysis
 
 | Job | Default schedule | What it does |

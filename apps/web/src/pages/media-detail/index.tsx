@@ -275,7 +275,7 @@ export function MediaDetailPage({
               )}
               {/* Episodes List (Series only) */}
               {isSeries(media) && Object.keys(seasons).length > 0 && (
-                <SeasonsList seasons={seasons} seasonAvailability={seasonAvailability} />
+                <SeasonsList seasons={seasons} seasonAvailability={seasonAvailability} seriesId={id} />
               )}
             </Box>
           </Grid>

@@ -88,6 +88,10 @@ The job stops after five failures in a row and says the problem is the retrieval
 - **LightPanda refusing the service.** `rejected request host` in LightPanda's log, and `CDP discovery parse error` or `circuit breaker open, skipping renderer renderer="lightpanda"` in the service's. Every page that needs a browser then goes to Camofox, which carries the whole load alone. The compose file's `--advertise-host lightpanda` prevents this; a compose file of your own needs the same flag.
 - **Camofox stuck.** Its log shows `POST /tabs` requests with no answer for minutes, after a run of `navigate timed out after 30000ms`. Its own health check keeps passing. Restart it (`docker compose -f docker-compose.crw.yml restart camofox`) and run the job again; the titles that failed are still pending.
 
+## Season Recaps
+
+The `find-season-recaps` job ([Global jobs](global-jobs.md#season-recaps)) uses the service too, in a way analysis does not: its **YouTube** engine for one search per season (links only, no pages fetched), then a raw read of each candidate's YouTube watch page for the facts the recap rules check (length, views, upload date, channel, whether it may be embedded, English captions). It needs no setting of its own and no YouTube key; with the service off the job does nothing and says why. Its requests queue behind an analysis run like any other.
+
 ## The Assistant's Web Search
 
 When the service is enabled, the assistant also searches it for recommendations, beside Google and [Tavily](tavily.md). The switch **Use in the assistant's web search** on the card (on by default) leaves it out of the chat without turning it off for title analysis.

@@ -1,0 +1,137 @@
+/**
+ * Season recaps for a show (core recaps/, job `find-season-recaps`).
+ *
+ * GET  /api/series/:id/recaps                  every season with a recap, and whether this viewer sees it covered
+ * POST /api/series/:id/recaps/reveal           "I've seen this season": covers lift through it
+ * POST /api/series/:id/recaps/:season/report   "wrong video": never shown for that season again
+ *
+ * A recap is never withheld because of the viewer's record: people watch
+ * elsewhere. The record only decides the spoiler cover (`covered`, decided
+ * here by core `recapCovered`), which the viewer can lift.
+ */
+import type { FastifyInstance, FastifyRequest } from 'fastify'
+import {
+  highestPlayedSeason,
+  readShowRecaps,
+  recapCovered,
+  recordReveal,
+  reportWrongRecap,
+  revealedThrough,
+} from '@aperture/core'
+import { queryOne } from '../../../lib/db.js'
+import { requireAuth } from '../../../plugins/auth.js'
+import { titleInScope } from '../../../lib/viewerScope.js'
+import { createChildLogger } from '../../../lib/logger.js'
+
+const logger = createChildLogger('recaps')
+
+const idParam = {
+  type: 'object',
+  properties: { id: { type: 'string', format: 'uuid' } },
+  required: ['id'],
+} as const
+
+/** The show's TMDb id when the viewer may open it; null answers like a missing show. */
+async function showTmdbId(request: FastifyRequest, id: string): Promise<number | null> {
+  if (!(await titleInScope(request, 'series', id))) return null
+  const row = await queryOne<{ tmdb_id: string | null }>(`SELECT tmdb_id FROM series WHERE id = $1`, [id])
+  const tmdbId = row?.tmdb_id ? Number(row.tmdb_id) : NaN
+  return Number.isInteger(tmdbId) && tmdbId > 0 ? tmdbId : null
+}
+
+export function registerRecapsHandlers(fastify: FastifyInstance) {
+  fastify.get<{ Params: { id: string } }>(
+    '/api/series/:id/recaps',
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ['series'],
+        summary: 'Season recaps (YouTube) for a show, with the viewer\'s spoiler covers',
+        params: idParam,
+      },
+    },
+    async (request, reply) => {
+      const tmdbId = await showTmdbId(request, request.params.id)
+      if (tmdbId === null) {
+        // No TMDb id means no recaps were ever looked up: an empty list, not an error.
+        if (!(await titleInScope(request, 'series', request.params.id))) {
+          return reply.status(404).send({ error: 'Series not found' })
+        }
+        return reply.send({ seasons: [] })
+      }
+      const userId = request.user!.id
+      const [recaps, played, revealed] = await Promise.all([
+        readShowRecaps(tmdbId),
+        highestPlayedSeason(userId, tmdbId),
+        revealedThrough(userId, tmdbId),
+      ])
+      return reply.send({
+        seasons: recaps.map((r) => ({ ...r, covered: recapCovered(r.season, played, revealed) })),
+      })
+    }
+  )
+
+  fastify.post<{ Params: { id: string }; Body: { season: number } }>(
+    '/api/series/:id/recaps/reveal',
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ['series'],
+        summary: 'Record that the viewer has seen a show up to a season (lifts recap spoiler covers)',
+        params: idParam,
+        body: {
+          type: 'object',
+          properties: { season: { type: 'integer', minimum: 1, maximum: 1000 } },
+          required: ['season'],
+        },
+      },
+    },
+    async (request, reply) => {
+      const tmdbId = await showTmdbId(request, request.params.id)
+      if (tmdbId === null) return reply.status(404).send({ error: 'Series not found' })
+      await recordReveal(request.user!.id, tmdbId, request.body.season)
+      return reply.send({ ok: true })
+    }
+  )
+
+  fastify.post<{ Params: { id: string; season: number }; Body: { videoId: string } }>(
+    '/api/series/:id/recaps/:season/report',
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ['series'],
+        summary: 'Report a season\'s recap as the wrong video (it is never picked for that season again)',
+        params: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            season: { type: 'integer', minimum: 1, maximum: 1000 },
+          },
+          required: ['id', 'season'],
+        },
+        body: {
+          type: 'object',
+          properties: { videoId: { type: 'string', pattern: '^[A-Za-z0-9_-]{11}$' } },
+          required: ['videoId'],
+        },
+      },
+    },
+    async (request, reply) => {
+      const tmdbId = await showTmdbId(request, request.params.id)
+      if (tmdbId === null) return reply.status(404).send({ error: 'Series not found' })
+      const reported = await reportWrongRecap({
+        tmdbId,
+        season: request.params.season,
+        videoId: request.body.videoId,
+        userId: request.user!.id,
+      })
+      if (reported) {
+        logger.info(
+          { tmdbId, season: request.params.season, videoId: request.body.videoId, userId: request.user!.id },
+          'Season recap reported as wrong'
+        )
+      }
+      return reply.send({ reported })
+    }
+  )
+}
