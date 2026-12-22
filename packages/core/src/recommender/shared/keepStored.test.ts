@@ -8,6 +8,7 @@ import {
   keepStoredTextArray,
   keepStoredValue,
 } from './keepStored.js'
+import { MOVIE_SYNC_COLUMNS, SERIES_SYNC_COLUMNS } from './catalogWrite.js'
 
 test('each blank kind falls back to the stored column', () => {
   assert.equal(keepStoredValue('year', 'movies'), 'COALESCE(data.year, movies.year)')
@@ -27,28 +28,28 @@ test('only plain column names are accepted', () => {
 
 // The rule is only as good as its coverage: every UPDATE in both syncs must
 // keep the stored value for these columns, or a mid-scan item blanks them
-// through the one statement that forgot.
+// through the one statement that forgot. Both UPDATEs in each sync take their
+// SET from one list (shared/catalogWrite.ts; `catalogWrite.test.ts` pins that
+// they do), so the list is what is checked.
 const PROTECTED = {
-  movies: ['year', 'overview', 'genres', 'content_rating', 'directors', 'actors', 'studios'],
-  series: ['year', 'overview', 'genres', 'content_rating', 'directors', 'actors', 'studios'],
+  movies: { year: keepStoredValue, overview: keepStoredText, genres: keepStoredTextArray, content_rating: keepStoredText, directors: keepStoredTextArray, actors: keepStoredJsonArray, studios: keepStoredJsonArray },
+  series: { year: keepStoredValue, overview: keepStoredText, genres: keepStoredTextArray, content_rating: keepStoredText, directors: keepStoredTextArray, actors: keepStoredJsonArray, studios: keepStoredJsonArray },
 } as const
 
-function source(relative: string): string {
-  return readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8')
-}
-
-test('both UPDATE statements in each sync keep the stored descriptive fields', () => {
-  const files = {
-    movies: source('../movies/sync.ts'),
-    series: source('../series/seriesBatch.ts'),
-  }
-  for (const [table, text] of Object.entries(files) as Array<[keyof typeof PROTECTED, string]>) {
-    const updates = text.split(`UPDATE ${table} SET`).length - 1
-    assert.equal(updates, 2, `${table}: expected two UPDATE statements`)
-    for (const column of PROTECTED[table]) {
-      const kept = text.split(new RegExp(`\\b${column} = \\$\\{keepStored\\w+\\('${column}', '${table}'\\)\\}`)).length - 1
-      assert.equal(kept, updates, `${table}.${column} is not kept in every UPDATE`)
-      assert.doesNotMatch(text, new RegExp(`^\\s*${column} = data\\.${column},`, 'm'), `${table}.${column} written raw`)
+test('the sync column lists keep the stored descriptive fields', () => {
+  const lists = { movies: MOVIE_SYNC_COLUMNS, series: SERIES_SYNC_COLUMNS }
+  for (const [table, list] of Object.entries(lists) as Array<[keyof typeof PROTECTED, typeof MOVIE_SYNC_COLUMNS]>) {
+    for (const [column, keep] of Object.entries(PROTECTED[table])) {
+      const entry = list.find((c) => c.column === column)
+      assert.ok(entry, `${table}.${column} is not written`)
+      assert.equal(entry.value, keep(column, table), `${table}.${column} is not kept`)
     }
+  }
+})
+
+test('no sync file hand-writes a SET column any more', () => {
+  for (const file of ['../movies/sync.ts', '../series/seriesBatch.ts']) {
+    const text = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')
+    assert.doesNotMatch(text, /keepStored/, `${file} builds SET values itself`)
   }
 })

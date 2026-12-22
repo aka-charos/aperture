@@ -32,7 +32,7 @@ import {
   type TitleYearRow,
 } from '../shared/titleYearRebind.js'
 import { clampMaxCandidatesToLibrary } from '../../lib/recommendationConfig.js'
-import { keepStoredJsonArray, keepStoredText, keepStoredTextArray, keepStoredValue } from '../shared/keepStored.js'
+import { catalogChanged, catalogSet, MOVIE_SYNC_COLUMNS, NEW_PROVIDER_ID } from '../shared/catalogWrite.js'
 import { writeAddedDates } from '../shared/libraryAddedDates.js'
 
 const logger = createChildLogger('sync')
@@ -56,6 +56,8 @@ const DB_BATCH_SIZE = 100
 export interface SyncMoviesResult {
   added: number
   updated: number
+  /** Listed rows that already matched the server and were not written. */
+  unchanged: number
   removed: number
   total: number
   jobId: string
@@ -205,7 +207,7 @@ async function processMovieBatch(
   liveProviderIds: ReadonlySet<string>,
   phase: 'listing' | 'final',
   jobId: string
-): Promise<{ added: number; updated: number; deferred: PreparedMovie[] }> {
+): Promise<{ added: number; updated: number; unchanged: number; deferred: PreparedMovie[] }> {
   // Separate into updates and inserts
   const toUpdate: PreparedMovie[] = []
   const toInsert: PreparedMovie[] = []
@@ -260,6 +262,7 @@ async function processMovieBatch(
 
   let added = 0
   let updated = 0
+  let unchanged = 0
 
   // Bulk UPDATE existing movies using unnest
   // Note: Array columns (genres, directors, writers, tags, production_countries) are passed as JSONB
@@ -268,36 +271,7 @@ async function processMovieBatch(
     try {
       const result = await query(
         `UPDATE movies SET
-          title = data.title,
-          original_title = ${keepStoredText('original_title', 'movies')},
-          year = ${keepStoredValue('year', 'movies')},
-          genres = ${keepStoredTextArray('genres', 'movies')},
-          overview = ${keepStoredText('overview', 'movies')},
-          community_rating = ${keepStoredValue('community_rating', 'movies')},
-          critic_rating = ${keepStoredValue('critic_rating', 'movies')},
-          runtime_minutes = ${keepStoredValue('runtime_minutes', 'movies')},
-          path = data.path,
-          media_sources = data.media_sources,
-          poster_url = data.poster_url,
-          backdrop_url = data.backdrop_url,
-          provider_library_id = data.provider_library_id,
-          tagline = ${keepStoredText('tagline', 'movies')},
-          content_rating = ${keepStoredText('content_rating', 'movies')},
-          premiere_date = ${keepStoredValue('premiere_date', 'movies')},
-          studios = ${keepStoredJsonArray('studios', 'movies')},
-          directors = ${keepStoredTextArray('directors', 'movies')},
-          writers = ${keepStoredTextArray('writers', 'movies')},
-          actors = ${keepStoredJsonArray('actors', 'movies')},
-          imdb_id = data.imdb_id,
-          tmdb_id = data.tmdb_id,
-          tags = COALESCE(ARRAY(SELECT jsonb_array_elements_text(data.tags)), '{}'),
-          sort_title = data.sort_title,
-          production_countries = ${keepStoredTextArray('production_countries', 'movies')},
-          awards = data.awards,
-          video_resolution = data.video_resolution,
-          video_codec = data.video_codec,
-          audio_codec = data.audio_codec,
-          container = data.container,
+          ${catalogSet(MOVIE_SYNC_COLUMNS)},
           updated_at = NOW()
         FROM (
           SELECT * FROM unnest(
@@ -316,7 +290,8 @@ async function processMovieBatch(
             video_codec, audio_codec, container
           )
         ) AS data
-        WHERE movies.provider_item_id = data.provider_item_id`,
+        WHERE movies.provider_item_id = data.provider_item_id
+          AND ${catalogChanged('movies', MOVIE_SYNC_COLUMNS)}`,
         [
           toUpdate.map((pm) => pm.movie.id),
           toUpdate.map((pm) => pm.movie.name),
@@ -353,7 +328,9 @@ async function processMovieBatch(
           toUpdate.map((pm) => pm.movie.container || null),
         ]
       )
-      updated = result.rowCount || toUpdate.length
+      // A row already matching the server is skipped (shared/catalogWrite.ts).
+      updated = result.rowCount ?? 0
+      unchanged = Math.max(0, new Set(toUpdate.map((pm) => pm.movie.id)).size - updated)
       for (const pm of toUpdate) {
         existingProviderIds.add(pm.movie.id)
       }
@@ -368,37 +345,7 @@ async function processMovieBatch(
     try {
       const result = await query(
         `UPDATE movies SET
-          provider_item_id = data.provider_item_id,
-          title = data.title,
-          year = ${keepStoredValue('year', 'movies')},
-          original_title = ${keepStoredText('original_title', 'movies')},
-          genres = ${keepStoredTextArray('genres', 'movies')},
-          overview = ${keepStoredText('overview', 'movies')},
-          community_rating = ${keepStoredValue('community_rating', 'movies')},
-          critic_rating = ${keepStoredValue('critic_rating', 'movies')},
-          runtime_minutes = ${keepStoredValue('runtime_minutes', 'movies')},
-          path = data.path,
-          media_sources = data.media_sources,
-          poster_url = data.poster_url,
-          backdrop_url = data.backdrop_url,
-          provider_library_id = data.provider_library_id,
-          tagline = ${keepStoredText('tagline', 'movies')},
-          content_rating = ${keepStoredText('content_rating', 'movies')},
-          premiere_date = ${keepStoredValue('premiere_date', 'movies')},
-          studios = ${keepStoredJsonArray('studios', 'movies')},
-          directors = ${keepStoredTextArray('directors', 'movies')},
-          writers = ${keepStoredTextArray('writers', 'movies')},
-          actors = ${keepStoredJsonArray('actors', 'movies')},
-          imdb_id = data.imdb_id,
-          tmdb_id = data.tmdb_id,
-          tags = COALESCE(ARRAY(SELECT jsonb_array_elements_text(data.tags)), '{}'),
-          sort_title = data.sort_title,
-          production_countries = ${keepStoredTextArray('production_countries', 'movies')},
-          awards = data.awards,
-          video_resolution = data.video_resolution,
-          video_codec = data.video_codec,
-          audio_codec = data.audio_codec,
-          container = data.container,
+          ${catalogSet([NEW_PROVIDER_ID, ...MOVIE_SYNC_COLUMNS])},
           updated_at = NOW()
         FROM (
           SELECT * FROM unnest(
@@ -570,7 +517,7 @@ async function processMovieBatch(
     jobId
   )
 
-  return { added, updated, deferred }
+  return { added, updated, unchanged, deferred }
 }
 
 /**
@@ -612,8 +559,8 @@ export async function syncMovies(existingJobId?: string): Promise<SyncMoviesResu
     if (enabledLibraryIds !== null && enabledLibraryIds.length === 0) {
       addLog(jobId, 'warn', '⚠️ No libraries enabled for sync!')
       addLog(jobId, 'info', '💡 Enable libraries in Settings → Library Configuration')
-      completeJob(jobId, { added: 0, updated: 0, removed: 0, total: 0 })
-      return { added: 0, updated: 0, removed: 0, total: 0, jobId }
+      completeJob(jobId, { added: 0, updated: 0, unchanged: 0, removed: 0, total: 0 })
+      return { added: 0, updated: 0, unchanged: 0, removed: 0, total: 0, jobId }
     }
 
     // Determine which libraries to sync
@@ -658,8 +605,8 @@ export async function syncMovies(existingJobId?: string): Promise<SyncMoviesResu
     if (totalMovies === 0) {
       addLog(jobId, 'warn', '⚠️ No movies found in media server library!')
       addLog(jobId, 'info', '💡 Check that your MEDIA_SERVER_API_KEY has access to movie libraries')
-      completeJob(jobId, { added: 0, updated: 0, removed: 0, total: 0 })
-      return { added: 0, updated: 0, removed: 0, total: 0, jobId }
+      completeJob(jobId, { added: 0, updated: 0, unchanged: 0, removed: 0, total: 0 })
+      return { added: 0, updated: 0, unchanged: 0, removed: 0, total: 0, jobId }
     }
     updateJobProgress(jobId, 0, totalMovies)
 
@@ -696,6 +643,7 @@ export async function syncMovies(existingJobId?: string): Promise<SyncMoviesResu
 
     let added = 0
     let updated = 0
+    let unchanged = 0
     let processed = 0
     const startTime = Date.now()
     const librarySyncResults: LibraryMovieSyncResult[] = []
@@ -722,6 +670,7 @@ export async function syncMovies(existingJobId?: string): Promise<SyncMoviesResu
         )
         added += result.added
         updated += result.updated
+        unchanged += result.unchanged
         deferred.push(...result.deferred)
         processed += batch.length - result.deferred.length
 
@@ -729,7 +678,7 @@ export async function syncMovies(existingJobId?: string): Promise<SyncMoviesResu
           jobId,
           processed,
           totalMovies,
-          `${processed}/${totalMovies} (${added} new, ${updated} updated)`
+          `${processed}/${totalMovies} (${added} new, ${updated} updated, ${unchanged} unchanged)`
         )
 
         // Log progress every few batches
@@ -739,7 +688,7 @@ export async function syncMovies(existingJobId?: string): Promise<SyncMoviesResu
           addLog(
             jobId,
             'info',
-            `📊 Progress: ${processed}/${totalMovies} movies (${rate}/sec, ${added} new, ${updated} updated)`
+            `📊 Progress: ${processed}/${totalMovies} movies (${rate}/sec, ${added} new, ${updated} updated, ${unchanged} unchanged)`
           )
         }
       }
@@ -805,13 +754,13 @@ export async function syncMovies(existingJobId?: string): Promise<SyncMoviesResu
       logger.warn({ err: clampErr }, 'Failed to clamp max candidates after movie sync')
     }
 
-    const finalResult = { added, updated, removed, total: processed, jobId }
+    const finalResult = { added, updated, unchanged, removed, total: processed, jobId }
     completeJob(jobId, finalResult)
 
     addLog(
       jobId,
       'info',
-      `🎉 Sync complete in ${totalDuration}s: ${added} new movies, ${updated} updated, ${removed} removed, ${processed} total`
+      `🎉 Sync complete in ${totalDuration}s: ${added} new movies, ${updated} updated, ${unchanged} unchanged, ${removed} removed, ${processed} total`
     )
 
     return finalResult

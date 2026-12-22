@@ -161,6 +161,8 @@ async function executeJob(name: string, jobId: string, trigger: JobTrigger): Pro
             jobId,
             added: result.added,
             updated: result.updated,
+            unchanged: result.unchanged,
+            removed: result.removed,
             total: result.total,
           },
           `✅ Movie sync complete`
@@ -252,8 +254,10 @@ async function executeJob(name: string, jobId: string, trigger: JobTrigger): Pro
             jobId,
             seriesAdded: result.seriesAdded,
             seriesUpdated: result.seriesUpdated,
+            seriesUnchanged: result.seriesUnchanged,
             episodesAdded: result.episodesAdded,
             episodesUpdated: result.episodesUpdated,
+            episodesUnchanged: result.episodesUnchanged,
           },
           `✅ Series sync complete`
         )

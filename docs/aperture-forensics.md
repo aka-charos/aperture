@@ -3139,3 +3139,33 @@ The library dates a film by its release here as often as by its making (*Ikiru* 
 - *The "first time watching" refusal could not match*, because number words are folded to digits before the patterns run. It is written against the folded title now, with a test.
 
 **Not covered.** Seasons without a next season (no recap needed yet); non-English recaps (the title rules are English); a show none of whose seasons are on the server (the Episodes card that holds the row is not drawn).
+
+## F-225
+
+**A catalogue sync writes only the rows whose facts changed (2026-12-23).**
+
+**Where it came from.** Upstream's v1.0.4 (`3d7f6f73`, 2026-12-21) skips catalogue and watch-history rows that already match the media server. The watch-history half was already here ([F-156](#f-156), `watchHistorySyncUpdateSql`). The catalogue half was not: every movie, series and episode the server listed was rewritten on every sync (a new row version, its index entries and WAL each time), and `updated_at` restamped, so `activityGate.ts` had to explain why that column meant nothing.
+
+**Why not cherry-pick.** Upstream's change test compares raw incoming values. Here the SET writes `keepStored` expressions ([F-139](#f-139)), so a server blank would compare as a change on every pass; and upstream's title+year UPDATE matches `WHERE LOWER(title) = … AND year = …`, which this fork forbids ([F-139](#f-139)). The episode writes here also carry `episode_number_end_changed_at` and the re-keying settlement ([F-190](#f-190)).
+
+**Who reads catalogue `updated_at`.** Checked before changing what it means: nothing decides anything from it. Embedding staleness reads `text_version` and `enriched_at`; the activity gate counts rows ([F-156](#f-156)); the title page's Updated date is `last_media_added_at`; the list and detail routes return `updated_at` but the web reads it nowhere. The BEFORE UPDATE triggers (`updated_at`, and `search_vector` on movies and series) fire only on a written row; `search_vector` was backfilled by `0060` and is refreshed by every enrichment UPDATE, so it never depended on the sync's rewrite.
+
+**Measured against the live library** (12,711 movies, 991 series, 16,703 episodes), running the new statements on session-only TEMP copies inside a rolled-back transaction:
+
+- *The server resends exactly what is stored:* 0 rows written in all three tables, and 0 again on a second pass. No row held a NULL list that the write would turn into `{}` once.
+- *The server sends every keep-stored field blank:* 0 written.
+- *Real changes:* 5 ratings moved by 0.5, 4 poster URLs, 3 episode ranges: 5, 4 and 3 written, and the 3 episodes got `episode_number_end_changed_at` stamped.
+- *Rating precision:* ratings arrive as `real` and are stored `NUMERIC(5,2)`. With 0.001 added to 20 stored ratings, the comparison cast to the storage type wrote 0; the same comparison uncast wrote all 20, each writing back the value already stored. Uncast, any server figure the column rounds would be rewritten forever.
+- *The insert path's conflict branch*, fed the stored episodes: nothing returned but the 3 rows changed above.
+- *Expressions:* the SET lists rendered from the shared column lists are identical, column by column, to the six hand-written SET lists they replace.
+
+**The rule.** `recommender/shared/catalogWrite.ts` builds the SET and its `ROW(...) IS DISTINCT FROM ROW(...)` test from one list (`MOVIE_SYNC_COLUMNS`, `SERIES_SYNC_COLUMNS`; `episodeWriteColumns` in `series/episodeRows.ts`), comparing each column's SET expression, cast to `storedAs` where its incoming type differs (ratings, `RATING_STORAGE_TYPE`). Takeovers and re-keyed episodes always change the provider id, so they take the SET alone. `updated` now counts rows written, and the job log reports `unchanged` beside it. `catalogWrite.test.ts` pins the lists, the casts, the migrations' rating types, and that the sync files take both SET lists from here.
+
+**Rejected.**
+
+- *Comparing raw incoming values* (upstream's shape): a blank reads as a change.
+- *Casting every column for comparison:* only a type mismatch needs it, and an unneeded cast is one more place for the list to disagree with the schema.
+- *A change test on takeovers:* the provider id always differs, so it would always pass.
+- *Upstream's pre-filter before `ON CONFLICT` for watch history* (it spares unchanged rows a row lock): a small gain beside F-156's skip, not taken with this change.
+
+**Not covered.** The settle step's moves and widenings (always real changes, already guarded); the other jobs that UPDATE catalogue rows (enrichment, MDBList, upcoming episodes), which keep their own rules.

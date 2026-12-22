@@ -62,8 +62,10 @@ export async function syncSeries(existingJobId?: string): Promise<SyncSeriesResu
       completeJob(jobId, {
         seriesAdded: 0,
         seriesUpdated: 0,
+        seriesUnchanged: 0,
         episodesAdded: 0,
         episodesUpdated: 0,
+        episodesUnchanged: 0,
         seriesRemoved: 0,
         episodesRemoved: 0,
         totalSeries: 0,
@@ -72,8 +74,10 @@ export async function syncSeries(existingJobId?: string): Promise<SyncSeriesResu
       return {
         seriesAdded: 0,
         seriesUpdated: 0,
+        seriesUnchanged: 0,
         episodesAdded: 0,
         episodesUpdated: 0,
+        episodesUnchanged: 0,
         seriesRemoved: 0,
         episodesRemoved: 0,
         totalSeries: 0,
@@ -139,8 +143,10 @@ export async function syncSeries(existingJobId?: string): Promise<SyncSeriesResu
       completeJob(jobId, {
         seriesAdded: 0,
         seriesUpdated: 0,
+        seriesUnchanged: 0,
         episodesAdded: 0,
         episodesUpdated: 0,
+        episodesUnchanged: 0,
         seriesRemoved: 0,
         episodesRemoved: 0,
         totalSeries: 0,
@@ -149,8 +155,10 @@ export async function syncSeries(existingJobId?: string): Promise<SyncSeriesResu
       return {
         seriesAdded: 0,
         seriesUpdated: 0,
+        seriesUnchanged: 0,
         episodesAdded: 0,
         episodesUpdated: 0,
+        episodesUnchanged: 0,
         seriesRemoved: 0,
         episodesRemoved: 0,
         totalSeries: 0,
@@ -207,8 +215,10 @@ export async function syncSeries(existingJobId?: string): Promise<SyncSeriesResu
     const startTime = Date.now()
     let seriesAdded = 0
     let seriesUpdated = 0
+    let seriesUnchanged = 0
     let episodesAdded = 0
     let episodesUpdated = 0
+    let episodesUnchanged = 0
     let processedSeries = 0
     let processedEpisodes = 0
     const librarySyncResults: LibrarySeriesSyncResult[] = []
@@ -235,6 +245,7 @@ export async function syncSeries(existingJobId?: string): Promise<SyncSeriesResu
         )
         seriesAdded += result.added
         seriesUpdated += result.updated
+        seriesUnchanged += result.unchanged
         deferredSeries.push(...result.deferred)
         processedSeries += batch.length - result.deferred.length
         updateJobProgress(jobId, processedSeries, totalSeries, `${processedSeries}/${totalSeries} series`)
@@ -307,7 +318,7 @@ export async function syncSeries(existingJobId?: string): Promise<SyncSeriesResu
     addLog(
       jobId,
       'info',
-      `📊 Series sync: ${seriesAdded} new, ${seriesUpdated} updated (${processedSeries} total)`
+      `📊 Series sync: ${seriesAdded} new, ${seriesUpdated} updated, ${seriesUnchanged} unchanged (${processedSeries} total)`
     )
 
     // Refresh series ID mapping after inserts
@@ -429,6 +440,7 @@ export async function syncSeries(existingJobId?: string): Promise<SyncSeriesResu
             const result = await processEpisodeBatch(batch, existingEpisodeIds, existingEpisodeKeys)
             batchAdded += result.added
             batchUpdated += result.updated
+            episodesUnchanged += result.unchanged
             rekeyedEpisodes.push(...result.rekeyed)
           }
 
@@ -454,7 +466,7 @@ export async function syncSeries(existingJobId?: string): Promise<SyncSeriesResu
             addLog(
               jobId,
               'info',
-              `📊 Episodes: ${processedEpisodes}/${totalEpisodes} (${rate}/sec, ${episodesAdded} new, ${episodesUpdated} updated)`
+              `📊 Episodes: ${processedEpisodes}/${totalEpisodes} (${rate}/sec, ${episodesAdded} new, ${episodesUpdated} updated, ${episodesUnchanged} unchanged)`
             )
             lastLogTime = now
           }
@@ -497,8 +509,10 @@ export async function syncSeries(existingJobId?: string): Promise<SyncSeriesResu
     const finalResult = {
       seriesAdded,
       seriesUpdated,
+      seriesUnchanged,
       episodesAdded,
       episodesUpdated,
+      episodesUnchanged,
       seriesRemoved,
       episodesRemoved,
       totalSeries: processedSeries,
@@ -510,7 +524,7 @@ export async function syncSeries(existingJobId?: string): Promise<SyncSeriesResu
     addLog(
       jobId,
       'info',
-      `🎉 Sync complete in ${totalDuration}s: ${seriesAdded} new series, ${seriesUpdated} updated, ${seriesRemoved} removed | ${episodesAdded} new episodes, ${episodesUpdated} updated, ${episodesRemoved} removed`
+      `🎉 Sync complete in ${totalDuration}s: ${seriesAdded} new series, ${seriesUpdated} updated, ${seriesUnchanged} unchanged, ${seriesRemoved} removed | ${episodesAdded} new episodes, ${episodesUpdated} updated, ${episodesUnchanged} unchanged, ${episodesRemoved} removed`
     )
 
     return finalResult

@@ -6,6 +6,7 @@
  * and the rebind cannot put a value in another column's place.
  */
 
+import { RATING_STORAGE_TYPE, type CatalogColumn } from '../shared/catalogWrite.js'
 import { clampRating } from '../shared/syncHelpers.js'
 import type { PreparedEpisode } from './syncTypes.js'
 
@@ -37,6 +38,39 @@ export function episodeRowsSource(alias: string): string {
   const arrays = EPISODE_FIELDS.map(([, type], i) => `$${i + 1}::${type}[]`).join(', ')
   const columns = EPISODE_FIELDS.map(([column]) => column).join(', ')
   return `unnest(${arrays}) AS ${alias}(${columns})`
+}
+
+/**
+ * What an episode write sets over a matched row, as one list for the SET and its
+ * change test (shared/catalogWrite.ts). `data` is the unnest row: arrays arrive as
+ * JSONB and ratings as `real`. `EXCLUDED` (the insert's conflict path) already holds
+ * storage types and never moves an episode to another number, so it sets the
+ * provider id instead. `episode_number_end_changed_at` is derived and not listed:
+ * it moves only with `episode_number_end`, which is.
+ */
+export function episodeWriteColumns(source: 'data' | 'EXCLUDED'): CatalogColumn[] {
+  const value = (column: string): CatalogColumn => ({ column, value: `${source}.${column}` })
+  const list = (column: string): CatalogColumn =>
+    source === 'data'
+      ? { column, value: `COALESCE(ARRAY(SELECT jsonb_array_elements_text(data.${column})), '{}')` }
+      : value(column)
+  const placement = source === 'data' ? ['series_id', 'season_number', 'episode_number'] : ['provider_item_id']
+  return [
+    ...placement.map(value),
+    value('title'),
+    value('overview'),
+    value('premiere_date'),
+    value('year'),
+    value('runtime_minutes'),
+    { ...value('community_rating'), storedAs: RATING_STORAGE_TYPE },
+    list('directors'),
+    list('writers'),
+    value('guest_stars'),
+    value('path'),
+    value('media_sources'),
+    value('poster_url'),
+    value('episode_number_end'),
+  ]
 }
 
 /** One array per column, in `EPISODE_FIELDS` order. */

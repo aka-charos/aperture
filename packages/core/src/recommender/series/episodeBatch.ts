@@ -1,15 +1,27 @@
 import { createChildLogger } from '../../lib/logger.js'
 import { query } from '../../lib/db.js'
 import { listingIsComplete } from '../shared/listingComplete.js'
-import { episodeKey, episodeRowParams, episodeRowsSource, planEpisodeBatch, widestPerNumber } from './episodeRows.js'
+import { catalogChanged, catalogSet } from '../shared/catalogWrite.js'
+import {
+  episodeKey,
+  episodeRowParams,
+  episodeRowsSource,
+  episodeWriteColumns,
+  planEpisodeBatch,
+  widestPerNumber,
+} from './episodeRows.js'
 import type { PreparedEpisode } from './syncTypes.js'
 
 const logger = createChildLogger('sync-series')
 
+/** A matched row is written only when one of these differs (shared/catalogWrite.ts). */
+const BY_PROVIDER_ID = episodeWriteColumns('data')
+const ON_CONFLICT = episodeWriteColumns('EXCLUDED')
+
 /** Array columns travel as JSONB; back to text[] here. */
 const textArray = (column: string) => `COALESCE(ARRAY(SELECT jsonb_array_elements_text(${column})), '{}')`
 
-/** Stamped only when the range really changes: `updated_at` moves on every sync. */
+/** Stamped only when the range itself changes; `updated_at` moves with any listed fact. */
 const rangeChangedAt = (stored: string, incoming: string) =>
   `CASE WHEN ${stored}.episode_number_end IS DISTINCT FROM ${incoming}.episode_number_end
         THEN NOW() ELSE ${stored}.episode_number_end_changed_at END`
@@ -23,40 +35,29 @@ export async function processEpisodeBatch(
   episodes: PreparedEpisode[],
   existingProviderIds: Set<string>,
   existingEpisodeKeys: Set<string>
-): Promise<{ added: number; updated: number; rekeyed: PreparedEpisode[] }> {
+): Promise<{ added: number; updated: number; unchanged: number; rekeyed: PreparedEpisode[] }> {
   const plan = planEpisodeBatch(episodes, existingProviderIds, existingEpisodeKeys)
 
   let added = 0
   // Further versions of an episode being inserted count as updates, as they always have
   let updated = plan.duplicates
+  let unchanged = 0
 
   if (plan.update.length > 0) {
     try {
       const result = await query(
         `UPDATE episodes SET
-          series_id = data.series_id,
-          season_number = data.season_number,
-          episode_number = data.episode_number,
-          title = data.title,
-          overview = data.overview,
-          premiere_date = data.premiere_date,
-          year = data.year,
-          runtime_minutes = data.runtime_minutes,
-          community_rating = data.community_rating,
-          directors = ${textArray('data.directors')},
-          writers = ${textArray('data.writers')},
-          guest_stars = data.guest_stars,
-          path = data.path,
-          media_sources = data.media_sources,
-          poster_url = data.poster_url,
+          ${catalogSet(BY_PROVIDER_ID)},
           episode_number_end_changed_at = ${rangeChangedAt('episodes', 'data')},
-          episode_number_end = data.episode_number_end,
           updated_at = NOW()
         FROM (SELECT * FROM ${episodeRowsSource('t')}) AS data
-        WHERE episodes.provider_item_id = data.provider_item_id`,
+        WHERE episodes.provider_item_id = data.provider_item_id
+          AND ${catalogChanged('episodes', BY_PROVIDER_ID)}`,
         episodeRowParams(plan.update)
       )
-      updated += result.rowCount || plan.update.length
+      const written = result.rowCount ?? 0
+      updated += written
+      unchanged += Math.max(0, new Set(plan.update.map((pe) => pe.episode.id)).size - written)
     } catch (err) {
       logger.error({ err, count: plan.update.length }, 'Failed to bulk update episodes')
     }
@@ -80,29 +81,19 @@ export async function processEpisodeBatch(
           t.episode_number_end
         FROM ${episodeRowsSource('t')}
         ON CONFLICT (series_id, season_number, episode_number) DO UPDATE SET
-          provider_item_id = EXCLUDED.provider_item_id,
-          title = EXCLUDED.title,
-          overview = EXCLUDED.overview,
-          premiere_date = EXCLUDED.premiere_date,
-          year = EXCLUDED.year,
-          runtime_minutes = EXCLUDED.runtime_minutes,
-          community_rating = EXCLUDED.community_rating,
-          directors = EXCLUDED.directors,
-          writers = EXCLUDED.writers,
-          guest_stars = EXCLUDED.guest_stars,
-          path = EXCLUDED.path,
-          media_sources = EXCLUDED.media_sources,
-          poster_url = EXCLUDED.poster_url,
+          ${catalogSet(ON_CONFLICT)},
           episode_number_end_changed_at = ${rangeChangedAt('episodes', 'EXCLUDED')},
-          episode_number_end = EXCLUDED.episode_number_end,
           updated_at = NOW()
+        WHERE ${catalogChanged('episodes', ON_CONFLICT)}
         RETURNING xmax`,
         episodeRowParams(plan.insert)
       )
-      // xmax = 0 means true insert; PostgreSQL returns it as a string
+      // xmax = 0 means true insert; PostgreSQL returns it as a string. A conflicting
+      // row that already matched is skipped by the WHERE and returns nothing.
       const trueInserts = result.rows.filter((r) => Number(r.xmax) === 0).length
       added = trueInserts
       updated += result.rows.length - trueInserts
+      unchanged += plan.insert.length - result.rows.length
       for (const pe of plan.insert) {
         existingProviderIds.add(pe.episode.id)
         existingEpisodeKeys.add(episodeKey(pe))
@@ -112,7 +103,7 @@ export async function processEpisodeBatch(
     }
   }
 
-  return { added, updated, rekeyed: plan.rekeyed }
+  return { added, updated, unchanged, rekeyed: plan.rekeyed }
 }
 
 /**

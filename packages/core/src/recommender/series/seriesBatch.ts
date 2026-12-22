@@ -8,7 +8,7 @@ import {
   type RebindIndex,
   type TitleYearRow,
 } from '../shared/titleYearRebind.js'
-import { keepStoredJsonArray, keepStoredText, keepStoredTextArray, keepStoredValue } from '../shared/keepStored.js'
+import { catalogChanged, catalogSet, NEW_PROVIDER_ID, SERIES_SYNC_COLUMNS } from '../shared/catalogWrite.js'
 import { writeAddedDates } from '../shared/libraryAddedDates.js'
 
 const logger = createChildLogger('sync-series')
@@ -20,7 +20,7 @@ export async function processSeriesBatch(
   liveProviderIds: ReadonlySet<string>,
   phase: 'listing' | 'final',
   jobId: string
-): Promise<{ added: number; updated: number; deferred: PreparedSeries[] }> {
+): Promise<{ added: number; updated: number; unchanged: number; deferred: PreparedSeries[] }> {
   // Separate into updates and inserts
   const toUpdate: PreparedSeries[] = []
   const toInsert: PreparedSeries[] = []
@@ -77,6 +77,7 @@ export async function processSeriesBatch(
 
   let added = 0
   let updated = 0
+  let unchanged = 0
 
   // Bulk UPDATE existing series
   // Note: Array columns (genres, air_days, directors, writers, tags, production_countries) are passed as JSONB
@@ -85,35 +86,7 @@ export async function processSeriesBatch(
     try {
       const result = await query(
         `UPDATE series SET
-          title = data.title,
-          original_title = ${keepStoredText('original_title', 'series')},
-          sort_title = data.sort_title,
-          year = ${keepStoredValue('year', 'series')},
-          end_year = ${keepStoredValue('end_year', 'series')},
-          genres = ${keepStoredTextArray('genres', 'series')},
-          overview = ${keepStoredText('overview', 'series')},
-          tagline = ${keepStoredText('tagline', 'series')},
-          community_rating = ${keepStoredValue('community_rating', 'series')},
-          critic_rating = ${keepStoredValue('critic_rating', 'series')},
-          content_rating = ${keepStoredText('content_rating', 'series')},
-          status = ${keepStoredText('status', 'series')},
-          total_seasons = ${keepStoredValue('total_seasons', 'series')},
-          total_episodes = ${keepStoredValue('total_episodes', 'series')},
-          air_days = COALESCE(ARRAY(SELECT jsonb_array_elements_text(data.air_days)), '{}'),
-          network = ${keepStoredText('network', 'series')},
-          studios = ${keepStoredJsonArray('studios', 'series')},
-          directors = ${keepStoredTextArray('directors', 'series')},
-          writers = ${keepStoredTextArray('writers', 'series')},
-          actors = ${keepStoredJsonArray('actors', 'series')},
-          imdb_id = data.imdb_id,
-          tmdb_id = data.tmdb_id,
-          tvdb_id = data.tvdb_id,
-          tags = COALESCE(ARRAY(SELECT jsonb_array_elements_text(data.tags)), '{}'),
-          production_countries = ${keepStoredTextArray('production_countries', 'series')},
-          awards = data.awards,
-          poster_url = data.poster_url,
-          backdrop_url = data.backdrop_url,
-          provider_library_id = data.provider_library_id,
+          ${catalogSet(SERIES_SYNC_COLUMNS)},
           updated_at = NOW()
         FROM (
           SELECT * FROM unnest(
@@ -131,7 +104,8 @@ export async function processSeriesBatch(
             production_countries, awards, poster_url, backdrop_url, provider_library_id
           )
         ) AS data
-        WHERE series.provider_item_id = data.provider_item_id`,
+        WHERE series.provider_item_id = data.provider_item_id
+          AND ${catalogChanged('series', SERIES_SYNC_COLUMNS)}`,
         [
           toUpdate.map((ps) => ps.series.id),
           toUpdate.map((ps) => ps.series.name),
@@ -165,7 +139,9 @@ export async function processSeriesBatch(
           toUpdate.map((ps) => ps.libraryId),
         ]
       )
-      updated = result.rowCount || toUpdate.length
+      // A row already matching the server is skipped (shared/catalogWrite.ts).
+      updated = result.rowCount ?? 0
+      unchanged = Math.max(0, new Set(toUpdate.map((ps) => ps.series.id)).size - updated)
     } catch (err) {
       logger.error({ err, count: toUpdate.length }, 'Failed to bulk update series')
     }
@@ -177,36 +153,7 @@ export async function processSeriesBatch(
     try {
       const result = await query(
         `UPDATE series SET
-          provider_item_id = data.provider_item_id,
-          title = data.title,
-          year = ${keepStoredValue('year', 'series')},
-          original_title = ${keepStoredText('original_title', 'series')},
-          sort_title = data.sort_title,
-          end_year = ${keepStoredValue('end_year', 'series')},
-          genres = ${keepStoredTextArray('genres', 'series')},
-          overview = ${keepStoredText('overview', 'series')},
-          tagline = ${keepStoredText('tagline', 'series')},
-          community_rating = ${keepStoredValue('community_rating', 'series')},
-          critic_rating = ${keepStoredValue('critic_rating', 'series')},
-          content_rating = ${keepStoredText('content_rating', 'series')},
-          status = ${keepStoredText('status', 'series')},
-          total_seasons = ${keepStoredValue('total_seasons', 'series')},
-          total_episodes = ${keepStoredValue('total_episodes', 'series')},
-          air_days = COALESCE(ARRAY(SELECT jsonb_array_elements_text(data.air_days)), '{}'),
-          network = ${keepStoredText('network', 'series')},
-          studios = ${keepStoredJsonArray('studios', 'series')},
-          directors = ${keepStoredTextArray('directors', 'series')},
-          writers = ${keepStoredTextArray('writers', 'series')},
-          actors = ${keepStoredJsonArray('actors', 'series')},
-          imdb_id = data.imdb_id,
-          tmdb_id = data.tmdb_id,
-          tvdb_id = data.tvdb_id,
-          tags = COALESCE(ARRAY(SELECT jsonb_array_elements_text(data.tags)), '{}'),
-          production_countries = ${keepStoredTextArray('production_countries', 'series')},
-          awards = data.awards,
-          poster_url = data.poster_url,
-          backdrop_url = data.backdrop_url,
-          provider_library_id = data.provider_library_id,
+          ${catalogSet([NEW_PROVIDER_ID, ...SERIES_SYNC_COLUMNS])},
           updated_at = NOW()
         FROM (
           SELECT * FROM unnest(
@@ -372,5 +319,5 @@ export async function processSeriesBatch(
     jobId
   )
 
-  return { added, updated, deferred }
+  return { added, updated, unchanged, deferred }
 }

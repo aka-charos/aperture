@@ -24,9 +24,10 @@
  *    enumerate stranding a user on stale picks forever.
  *
  * Note what is NOT a signal: `movies.updated_at` / `series.updated_at`. The
- * sync job rewrites every catalogue row every few hours, so the trigger bumps
- * those columns constantly and gating on them would mean never skipping
- * anybody. New titles are caught by created_at, and newly-embedded titles by
+ * sync writes a catalogue row only when the server's facts for it changed
+ * (shared/catalogWrite.ts), but any change at all moves the stamp, a new
+ * poster or file included, so it says nothing about the candidate pool. New
+ * titles are caught by created_at, and newly-embedded titles by
  * the embedding table's created_at, which are the two ways the candidate pool
  * actually grows.
  *
