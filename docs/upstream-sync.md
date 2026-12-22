@@ -6,9 +6,9 @@ This fork ([aka-charos/aperture](https://github.com/aka-charos/aperture)) tracks
 
 GitHub's ahead/behind counter compares commit identities. This fork's history split from upstream's on 2026-01-10, and upstream's work has reached `dev` as copies with different hashes, never as merges. So every upstream commit since the split counts as "behind", even when its change is already here.
 
-As of 2026-12-19 the counter reads 782 behind `upstream/main` (at v1.0.3): 636 ordinary commits plus 146 merge commits. It has not moved since 2026-11-09, because upstream has published nothing since v1.0.3 on 2026-11-08, on `main` or on any other branch.
+As of 2026-12-23 the counter reads 786 behind `upstream/main` (at v1.0.4, `93eb424a`): 638 ordinary commits plus 148 merge commits. Upstream published v1.0.4 on 2026-12-21, its first release since v1.0.3 on 2026-11-08: two ordinary commits and two merges. Its other branches hold nothing new beyond `main`.
 
-The "ahead" figure is inflated the same way. On 2026-12-22 it reads 1,631: 1,511 ordinary commits plus 120 merges. Of the 1,511, 568 are upstream's own changes under other hashes, and 943 are changes upstream does not have. [fork-divergence.md](fork-divergence.md) describes those one by one; it counts 945, because two PostgreSQL client fixes were cherry-picked from upstream unchanged.
+The "ahead" figure is inflated the same way. On 2026-12-23 it reads 1,633: 1,513 ordinary commits plus 120 merges. Of the 1,513, 568 are upstream's own changes under other hashes, and 945 are changes upstream does not have. [fork-divergence.md](fork-divergence.md) describes them one by one up to `59b94f6e`, where it counts 945: 943 of those plus two PostgreSQL client fixes cherry-picked from upstream unchanged. The two commits since `59b94f6e` are not in it yet.
 
 ## The real gap
 
@@ -19,7 +19,7 @@ git fetch upstream
 git cherry -v dev upstream/main
 ```
 
-A `-` line is a change already on `dev`; a `+` line is not. On 2026-12-19, **568 of the 636 were `-` and 68 were `+`**, the same as on 2026-11-09. The gap was eight commits on 2026-10-17; upstream's run to v1.0.0 added 49, v1.0.1 to v1.0.2 ten more, and v1.0.3 the last one. None of the 68 has been merged as is. A read-through on 2026-11-06 of the 57 that existed by then, and two more that were only on `upstream/dev`, sorted them as 10 already covered, 1 to cherry-pick, 8 to adapt and 40 to skip. The first five items from that list are listed under "Taken in part" below.
+A `-` line is a change already on `dev`; a `+` line is not. On 2026-12-23, **568 of the 638 were `-` and 70 were `+`**. The gap was eight commits on 2026-10-17; upstream's run to v1.0.0 added 49, v1.0.1 to v1.0.2 ten more, v1.0.3 one and v1.0.4 two. None of the 70 has been merged as is. A read-through on 2026-11-06 of the 57 that existed by then, and two more that were only on `upstream/dev`, sorted them as 10 already covered, 1 to cherry-pick, 8 to adapt and 40 to skip. The first five items from that list are listed under "Taken in part" below.
 
 From upstream's v0.7.9 and v0.7.10 releases of 2026-09-18 (8 commits):
 
@@ -51,6 +51,11 @@ From upstream's v1.0.3 of 2026-11-08 (1 commit):
 
 - `5e3dca1b`: Encore back as a floating chat panel over the current page, a phone dock button for it, Dashboard as the phone landing page, and a fix for deleting saved chats. Upstream's delete sent a JSON `Content-Type` with an empty body, which Fastify rejects before the handler runs.
 
+From upstream's v1.0.4 of 2026-12-21 (2 commits):
+
+- `3d7f6f73`: catalog and watch-history syncs skip rows that already match the media server, so unchanged rows keep their `updated_at` and are not rewritten; job logs count new, updated and unchanged rows. No migration.
+- `633b4fdc`: the release chore (version bumps, release notes, the MCP bridge's version string). This fork has no `packages/mcp` and keeps its own version identity (`config/version.ts`).
+
 ### Taken in part
 
 `git cherry` matches exact patches, so a change adapted by hand still shows as `+`. That covers some of the list above:
@@ -70,10 +75,11 @@ From upstream's v1.0.3 of 2026-11-08 (1 commit):
 - **From v0.8.0-dev.8.3 (`52b74472`):** the Chat role's Test asks for one streamed tool call and passes only on a valid one (`lib/chatToolTest.ts`), for every provider, Test only (upstream also gates Save, for OpenAI-compatible). Not taken: its live OpenAI model list (OpenAI-compatible and LM Studio already list live models here), Encore's release schedule and relative release windows, and v0.8.0-dev.8.2's Encore card actions.
 - **Adapted, from 1.0.1 (`7dbcd1e2`):** a request whose answer Seerr lost is no longer recorded as failed. One title is checked and sent at a time, the POST has a time limit, and an unanswered request is looked up among the title's requests in Seerr, for TV by season too. Upstream's own fix covers films only, holds a Postgres advisory lock for the whole call, and checks Seerr's movie state before sending, which was not taken ([F-193](aperture-forensics.md#f-193)). Still open from `7dbcd1e2`: starter picks from ratings and interests for a viewer with no watch history. No longer open: Similar titles following the hide-watched setting. The title page's Related list, which it was for, gave way to Next from here ([F-199](aperture-forensics.md#f-199)), which never suggests a title the viewer has finished or started. Still open from its CI: a smoke test of each built image before publishing.
 - **Read and not taken, v1.0.3 (`5e3dca1b`):** all of it targets Encore and upstream's own shell. The assistant here already floats as a dock or dialog over the page (`AssistantChatSurface`) and already renames and deletes chats. Its delete bug was never here: `useAssistantChat.ts` sends its DELETE with no body and no `Content-Type`, and the one web DELETE that sets a JSON `Content-Type` (custom models, `AIFunctionCard.tsx`) sends a body.
+- **Read, not taken yet, v1.0.4 (`3d7f6f73`):** half of it is already here. Watch history: both upserts here have skipped unchanged rows since [F-156](aperture-forensics.md#f-156) (`watchHistorySyncUpdateSql`, `DO UPDATE … WHERE … IS DISTINCT FROM`); upstream also filters unchanged rows out before `ON CONFLICT`, so they are not even locked, a small extra. Catalog: not here. The movie, series and episode UPDATEs still rewrite every listed row on every sync (as `activityGate.ts` says), and nothing reads catalogue `updated_at` (embedding staleness reads `text_version` and `enriched_at`, the activity gate reads counts), so skipping unchanged rows is safe and saves writes and dead rows. It needs adapting, not a cherry-pick: the change test must compare against this fork's `keepStored` expressions, not the raw incoming value, or a blank from the media server reads as a change every time; ratings arrive as `real[]` but are stored as `NUMERIC(5,2)`, so they must be cast before comparing or every rated row reads as changed; the title+year path here targets the previous provider id, never `WHERE LOWER(title) = … AND year = …` as upstream's does ([F-139](aperture-forensics.md#f-139)); episodes carry `episode_number_end_changed_at` and the re-keying settlement ([F-190](aperture-forensics.md#f-190)); and `rowCount || length` stops meaning "rows seen". Its job-log counts can come with it.
 
 ## Why not merge
 
-Merging `main` into `dev` would zero the counter but conflicts in 636 files (a dry run on 2026-12-19; 583 on 2026-11-06), and `dev` is this fork's real main line and is never overwritten. Upstream changes come in one at a time:
+Merging `main` into `dev` would zero the counter but conflicts in 643 files (a dry run on 2026-12-23; 636 on 2026-12-19, 583 on 2026-11-06), and `dev` is this fork's real main line and is never overwritten. Upstream changes come in one at a time:
 
 ```bash
 git cherry-pick -x <commit>
