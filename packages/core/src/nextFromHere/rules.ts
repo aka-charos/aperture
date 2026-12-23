@@ -127,17 +127,20 @@ export function themeLift(rarity: number): number {
 
 /** The neighbour the spread is measured from: past the few that may be sequels or near-copies. */
 const SPREAD_FROM = 4
+/** The neighbour it is measured to, however deep the search went, so a deeper one never changes the unit. */
+export const SPREAD_NEIGHBOURS = 50
 
 /**
  * The start's own unit of closeness: how far its neighbours of its own media
- * type spread, from the fifth to the last. `similarities` closest first. 0
- * when there is nothing to measure (one neighbour, or all as close), and the
- * order is then the embedding's alone.
+ * type spread, from the fifth to the fiftieth (or the last, with fewer).
+ * `similarities` closest first. 0 when there is nothing to measure (one
+ * neighbour, or all as close), and the order is then the embedding's alone.
  */
 export function neighbourSpread(similarities: readonly number[]): number {
-  if (similarities.length < 2) return 0
-  const from = similarities[Math.min(SPREAD_FROM, similarities.length - 2)]
-  const spread = from - similarities[similarities.length - 1]
+  const measured = Math.min(similarities.length, SPREAD_NEIGHBOURS)
+  if (measured < 2) return 0
+  const from = similarities[Math.min(SPREAD_FROM, measured - 2)]
+  const spread = from - similarities[measured - 1]
   return Number.isFinite(spread) && spread > 0 ? spread : 0
 }
 
@@ -156,11 +159,16 @@ export const CLOSE_ITEMS = 12
 /**
  * Neighbours asked of the embedding, films and shows together: a third of the
  * places are kept for the other media type (similarity/crossMedia.ts), so this
- * is 50 of the start's own. Themes lift titles from deep in that list, and a
- * title page may show 50 (summarySize.ts). It also sets the unit the lifts are
- * in (`neighbourSpread`), so changing it changes every order (F-226).
+ * is 50 of the start's own. Themes lift titles from deep in that list, and the
+ * unit the lifts are in is measured over it (`SPREAD_NEIGHBOURS`), so a smaller
+ * one changes every order (F-226).
  */
 export const NEIGHBOUR_POOL = 75
+/**
+ * How deep the search goes (doubling from NEIGHBOUR_POOL) for a viewer who has
+ * seen too many of the nearest titles to fill the list: 200 of the start's own.
+ */
+export const MAX_NEIGHBOUR_POOL = 300
 /** Shared themes (TMDb keywords) named per suggestion, rarest first. */
 export const THEMES_SHOWN = 3
 /** People, franchises and favoured companies of the start given a row of their own. */

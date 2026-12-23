@@ -1836,7 +1836,7 @@ Any reason that shows up for everyone is another writer restamping a signal, the
 
 **Why the titles looked arbitrary: they were.** `getTwinPairs` takes `(array_agg(r.item_id ORDER BY r.idf DESC))[1:6]` with no tiebreak. In a household of a dozen accounts, every title only those two watched has the same idf, ln(N/2), so the six are a slice of a tie in row order. Rarity is the right measure for deciding two people MATCH. It is the wrong one for what to show beside a pick: nothing compared the titles with the pick, and their rarity is what makes them eclectic. The overlap also used the taste predicate (`played OR favorite`), so a bookmark could appear under "you have both watched".
 
-**What changed.** Rarity still finds the twin. What is shown is now the titles both viewers WATCHED, nearest to the pick in the raw embedding (`recommender/twinNearShared.ts`): a film both played (`played = true` on both sides), or a show each of them got at least half way through (`SERIES_SHARED_MIN_COMPLETION`, regular episodes against what the library holds). The half-way line is the review's correction: "played one episode" would mark a show someone sampled and dropped as "k1a watched this too". The rarest-title sample (`shared_top`, `sharedTopIds`) is deleted, so nothing can reach for it again. Eight rules.
+**What changed.** Rarity still finds the twin. What is shown is now the titles both viewers WATCHED, nearest to the pick in the raw embedding (`recommender/twinNearShared.ts`): a film both played (`played = true` on both sides), or a show each of them got at least half way through (`SERIES_SHARED_MIN_COMPLETION`, regular episodes against what the library holds). The half-way line is the review's correction: "played one episode" would mark a show someone sampled and dropped as "they watched this too". The rarest-title sample (`shared_top`, `sharedTopIds`) is deleted, so nothing can reach for it again. Eight rules.
 
 1. **Chosen when the run is stored, in both pipelines**, and written to `twinMatch` as `sharedIds`, `sharedSimilarities` (raw cosine, aligned) and `sharedOrder: 'nearest'` (`storedSharedFields`, one copy). Every reader (the explanation generators, the checker, the assistant, the insights panel) therefore gets the same titles without re-deriving them.
 2. **The similarity is stored, not recomputed on read**, exactly as `recommendation_evidence` stores its own. The panel merges the two lists by that number, and a read-time recompute would compare this run's evidence against whatever model is active today.
@@ -2590,7 +2590,7 @@ Not measured: whether one-at-a-time stretches the hour enough that the hourly wa
 
 **A title's page had two tabs, Related and Next from here, and the second already contained the first.** Related was `getSimilarMovies`/`getSimilarSeries` with `limit=12`: same media type only, no viewer, every title the viewer had seen included, reasons as chips (director, actor, genre, keyword, studio, "similarity"). Next from here's summary reads the same two functions (`NEIGHBOUR_POOL` = 50, films and shows together), drops what the viewer finished, started or rated, adds titles linked by major-role credits, scores by closeness rank, shared credit and the viewer's own record, and gives each title a sentence. It showed three titles, loaded when the tab was pointed at.
 
-**Measured before merging** (read-only, on the live library, inside the app container against `packages/core/dist`): 4 viewers (about 1,600 / 300 / 300 / 20 films played; 7 / 0 / 3 / 0 star ratings), 24 titles each (8 recently played films, 4 recently played shows, 8 random films, 4 random shows), 96 pairs. Next's ranking was rebuilt from its exported pieces (`resolve`, `scoreCandidates`, `tasteContext` and a copy of `loadRecord`) to take its top 12; its top 3 matched the real `getNextSummary` on all 96 pairs.
+**Measured before merging** (read-only, on the live library, inside the app container against `packages/core/dist`): viewers from a very long history to a short one, few star ratings among them, 24 titles each (8 recently played films, 4 recently played shows, 8 random films, 4 random shows), 96 pairs. Next's ranking was rebuilt from its exported pieces (`resolve`, `scoreCandidates`, `tasteContext` and a copy of `loadRecord`) to take its top 12; its top 3 matched the real `getNextSummary` on all 96 pairs.
 
 | | Result |
 |---|---|
@@ -2627,7 +2627,7 @@ So on a title page Next from here is Related's unseen same-type list in nearly t
 
 **Term by term** (`blendScore` = 0.5 closeness + 0.25 shared + 0.25 affinity, for the viewer who reported it): Justified: City Primeval 0.613 (closest show, favoured FX Productions), Killers of the Flower Moon 0.575 (closest film, DiCaprio), Task 0.568 (#4 in feel, HBO), Reservation Dogs 0.560 (#21 of 33 shows in feel, shared creator 1.0, FX). Affinity, a property of the suggestion with no relation to the start, weighed as much as a shared creator, and a shared creator weighed half of closeness: even with affinity removed, Reservation Dogs sat about seventh.
 
-**Replayed** on 128 starts (16 recently played and 16 random per viewer, 4 viewers), candidates and their terms taken from the deployed scorer and only the blend and a per-person cap varied. In 89 starts a title shared a director or creator with the start.
+**Replayed** on 128 starts (half recently played, half random, spread evenly over several viewers), candidates and their terms taken from the deployed scorer and only the blend and a per-person cap varied. In 89 starts a title shared a director or creator with the start.
 
 | Rule | same-author title in the 12 | in the top 3 | most titles from one person | mean closeness of the 12 | titles not in the neighbour pool | same titles as before |
 |---|---|---|---|---|---|---|
@@ -2645,12 +2645,12 @@ With the old role table (writer equal to director) the not-close titles came mos
 
 **Review fixes (same entry).** (1) The cap counted only a candidate's strongest shared credit, so a lead who was the second credit on a director's films could still fill more places; every shared credit now uses up a place (`takeCapped`), pinned with a director-plus-lead case. (2) The replay above was pooled across viewers and covered only the title page; it was re-run per viewer with the deployed build (`be912e50`, old scoring) against the new one, on the title page, the Next from here close list and the walk (32 starts per viewer, 6 walks each):
 
-| viewer (films played) | author in title-page list, when one exists | items with a feel rank, of 12 | mean feel rank | most titles per person | walk steps via a person, of 5 |
+| viewer, by length of history | author in title-page list, when one exists | items with a feel rank, of 12 | mean feel rank | most titles per person | walk steps via a person, of 5 |
 |---|---|---|---|---|---|
-| charos (245) | 14 → 23 of 23 | 12.0 → 11.4 | 5.5 → 5.3 | 11 → 2 | 3.7 → 3.5 |
-| k1a (1,588) | 11 → 20 of 20 | 11.6 → 11.1 | 6.0 → 5.7 | 11 → 2 | 3.8 → 4.0 |
-| electriclooser (309) | 18 → 27 of 28 | 12.0 → 11.6 | 5.1 → 4.9 | 7 → 2 | 3.7 → 4.3 |
-| afro (301) | 11 → 22 of 23 | 12.0 → 11.4 | 5.0 → 4.8 | 12 → 2 | 3.3 → 3.8 |
+| medium, 1 | 14 → 23 of 23 | 12.0 → 11.4 | 5.5 → 5.3 | 11 → 2 | 3.7 → 3.5 |
+| longest | 11 → 20 of 20 | 11.6 → 11.1 | 6.0 → 5.7 | 11 → 2 | 3.8 → 4.0 |
+| medium, 2 | 18 → 27 of 28 | 12.0 → 11.6 | 5.1 → 4.9 | 7 → 2 | 3.7 → 4.3 |
+| medium, 3 | 11 → 22 of 23 | 12.0 → 11.4 | 5.0 → 4.8 | 12 → 2 | 3.3 → 3.8 |
 
 The same direction for every viewer, the heaviest included. The close list keeps every title close in feel (it never admits a credit-only title) and its feel ranks do not move; what it loses is one person filling it. Walks lean slightly more on people (+0.3 of 5 steps on average) and never repeat a person (distinct links equal person steps). (3) `sharedRoleStrength` also orders the people rows and picks the credit a map line names: a writer's row now ranks with a lead's rather than the director's, and the guide says so. (4) The craft-role test passes on the old blend; it guards the role table against the new one (fails at 0.8), as its comment now says. (5) The web reason table holds order and tie together (`KINDS`).
 
@@ -3201,11 +3201,11 @@ Per start, shipped against before: TMDb better on 123, worse on 30, same on 60; 
 
 **What each tie is worth.** A shared lead: no consistent gain (within 0.015 either way, by judge). Cinematographer and composer: negative in a regression on cosine. Author (director, creator) and writer: gain under the critics, under 0.01 lost under TMDb. The viewer's taste: −0.001 to −0.005 on average, so it left the order.
 
-**Why a spread and not a cosine.** A fixed 0.01-per-point scale measured about 0.007 better on average, and would silently mean something else after an embedding-model change. The unit is the start's 5th to last same-type neighbour: a sequel or two at the top does not stretch it.
+**Why a spread and not a cosine.** A fixed 0.01-per-point scale measured about 0.007 better on average, and would silently mean something else after an embedding-model change. The unit is the start's 5th to 50th same-type neighbour: a sequel or two at the top does not stretch it.
 
 **Pool.** `NEIGHBOUR_POOL` went from 50 to 75, so 50 of the start's own type (33 before; a third is kept for the other type). At the shipped weights 33 / 50 / 100 of its own type give 0.324 / 0.337 / 0.348 on shows and 0.222 / 0.224 / 0.231 on films, part of it because a deeper pool widens the unit. Page time did not move (p50 323 ms before, 325 ms after).
 
-**Live, deployed build against this one**, four viewers, 16 starts each, read-only:
+**Live, deployed build against this one**, the same number of starts for each of several viewers, read-only:
 
 | | film pages (44) | show pages (20) |
 |---|---|---|
@@ -3219,4 +3219,12 @@ Same direction for each viewer. The Lowdown ([F-200](#f-200)'s case): Justified:
 
 **The walk.** With closeness in charge, sequels come next more often, and the walk's "never follow someone twice" looked only at a suggestion's strongest shared credit: a series passes behind a shared lead. Walks holding three or more titles of one series, of 26: 2 before, 4 with the new order, 1 once every shared credit counts (`chooseWalkStep`), as `takeCapped` already did.
 
-**Evidence.** `test:next-from-here`: the Christopher Robin and Lowdown cases, lifts by role, theme rarity and its ceiling, the order unchanged when the cosine band is moved or stretched, no neighbours to measure, a title off the list never above one on it, the walk. Not exercised: the lists in a browser.
+**Review fix (same entry): a show could still pass closer films.** The lookup answers with two lists, 50 of the start's own type and 25 of the other. A viewer who has seen many of the 50 runs out of them, and the 25 then filled the list although films 51 and on, never asked for, were closer. At the default 12 it was rare: one page of 33 changed. At 50, the largest setting, on the same 24 pages before and after:
+
+| of 50 places | film pages | show pages |
+|---|---|---|
+| given to the other type while an unseen title of the start's own, never searched, was closer | 6.8 → 0.2 | 6.8 → 0.3 |
+
+What is left are titles a shared theme lifts, or whose rival is over the per-person cap: every closer title was scored. Two rules (`nextFromHere/neighbours.ts`): a title of the other type further than the last own-type one of a list that was cut off is dropped (`comparableNeighbours`), and a list that comes up short searches twice as deep, up to `MAX_NEIGHBOUR_POOL` (`candidatesWithin`). The unit stays the first 50 (`SPREAD_NEIGHBOURS`), or searching deeper would reorder the page. Cost: another lookup, only when needed: page time at 12 is unchanged (p50 325 ms before, 328 after), at 50 it goes from 381 to 700. Not chosen: always searching deep (a cold lookup of 300 takes about five times one of 75), and dropping without searching further (short lists for exactly the viewers who watch most).
+
+**Evidence.** `test:next-from-here`: the Christopher Robin and Lowdown cases, lifts by role, theme rarity and its ceiling, the order unchanged when the cosine band is moved or stretched, no neighbours to measure, a title off the list never above one on it, the walk, a show beyond the last film searched, the deeper search and its limits. Not exercised: the lists in a browser.

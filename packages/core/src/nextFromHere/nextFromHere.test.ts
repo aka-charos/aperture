@@ -28,8 +28,9 @@ import {
 } from './taste.js'
 import { moreRows, peopleRows } from './people.js'
 import { mapLinks } from './map.js'
+import { candidatesWithin, comparableNeighbours, type NeighbourSearch } from './neighbours.js'
 import { chooseWalkStep, walkSteps } from './walk.js'
-import { NEIGHBOUR_POOL, STUDIO_ROWS, THEME_ROWS } from './rules.js'
+import { MAX_NEIGHBOUR_POOL, NEIGHBOUR_POOL, SPREAD_NEIGHBOURS, STUDIO_ROWS, THEME_ROWS } from './rules.js'
 import { crossMediaSlots } from '../similarity/crossMedia.js'
 import {
   SUMMARY_SIZE_DEFAULT,
@@ -575,6 +576,7 @@ test("a title page's suggestion count: refused out of range, never clamped, and 
   // The ceiling is the pool's titles of the start's own type: a longer list
   // could not stay closest-first.
   assert.equal(SUMMARY_SIZE_MAX, NEIGHBOUR_POOL - crossMediaSlots(NEIGHBOUR_POOL))
+  assert.equal(SPREAD_NEIGHBOURS, SUMMARY_SIZE_MAX)
   assert.equal(SUMMARY_SIZE_MIN, 1)
   assert.ok(SUMMARY_SIZE_DEFAULT >= SUMMARY_SIZE_MIN && SUMMARY_SIZE_DEFAULT <= SUMMARY_SIZE_MAX)
   assert.equal(summarySizeProblem(SUMMARY_SIZE_MIN), null)
@@ -740,6 +742,9 @@ test('the spread is the neighbours past the first few, and without one the embed
   // Four near-copies at the top do not stretch the unit.
   assert.ok(Math.abs(neighbourSpread([0.99, 0.98, 0.97, 0.96, 0.8, 0.78, 0.76]) - 0.04) < 1e-9)
   assert.ok(Math.abs(neighbourSpread([0.8, 0.7]) - 0.1) < 1e-9)
+  // A deeper search does not change it: it stops at the fiftieth.
+  const deep = Array.from({ length: 200 }, (_, i) => 0.9 - i / 1000)
+  assert.equal(neighbourSpread(deep), neighbourSpread(deep.slice(0, SPREAD_NEIGHBOURS)))
   // One neighbour of its own type: nothing to measure, so no lift.
   const start = title('Start', [director('Author')])
   const film = title('Film', [director('Author')])
@@ -797,4 +802,77 @@ test('one shared person fills at most MAX_PER_SHARED_ENTITY places in a list; th
   // The close list keeps the same rule.
   const director7 = Array.from({ length: CLOSE_ITEMS }, (_, i) => candidate(i + 1, 7))
   assert.equal(pickClose(director7).length, MAX_PER_SHARED_ENTITY)
+})
+
+/** A lookup's answer: films from 0.90 down and shows from 0.80 down, a thousandth apart, cut as the real one cuts them. */
+function lookup(films: number, shows: number, limit: number) {
+  const at = (type: 'movie' | 'series', top: number) => (_: unknown, i: number) => ({ type, similarity: top - i / 1000 })
+  const reserved = Math.min(crossMediaSlots(limit), shows)
+  const own = Array.from({ length: Math.min(films, limit - reserved) }, at('movie', 0.9))
+  const other = Array.from({ length: Math.min(shows, limit - own.length) }, at('series', 0.8))
+  return [...own, ...other].sort((a, b) => b.similarity - a.similarity)
+}
+const isFilm = (n: { type: string }) => n.type === 'movie'
+
+test('a show further than the last film searched is not listed, since closer films were never asked for', () => {
+  // 50 films reach down to 0.851, and every show is further away than that.
+  const cut = comparableNeighbours(lookup(400, 100, NEIGHBOUR_POOL), isFilm, NEIGHBOUR_POOL)
+  assert.equal(cut.kept.length, 50)
+  assert.ok(cut.kept.every(isFilm))
+  assert.equal(cut.more, true)
+  // Deeper, the films reach 0.701: the shows closer than that are listed again.
+  const deep = comparableNeighbours(lookup(400, 100, MAX_NEIGHBOUR_POOL), isFilm, MAX_NEIGHBOUR_POOL)
+  assert.equal(deep.kept.filter(isFilm).length, 200)
+  assert.equal(deep.kept.filter((n) => !isFilm(n)).length, 100)
+  // Every film of a small library was returned, so no closer one is missing.
+  const small = comparableNeighbours(lookup(20, 100, NEIGHBOUR_POOL), isFilm, NEIGHBOUR_POOL)
+  assert.equal(small.kept.length, NEIGHBOUR_POOL)
+  assert.equal(small.more, true)
+  const whole = comparableNeighbours(lookup(20, 10, NEIGHBOUR_POOL), isFilm, NEIGHBOUR_POOL)
+  assert.equal(whole.kept.length, 30)
+  assert.equal(whole.more, false)
+  assert.deepEqual(comparableNeighbours([], isFilm, NEIGHBOUR_POOL), { kept: [], more: false })
+})
+
+test('a viewer who has seen most of the nearest titles gets a deeper search, never a short or a padded list', async () => {
+  const start = title('Start', [])
+  const films = Array.from({ length: 200 }, (_, i) => title(`Film ${i}`, []))
+  const { view, at } = build([start, ...films])
+  const neighbours = films.map((film, i): Neighbour => ({ title: at(film), similarity: 0.9 - i / 1000 }))
+  const within = (own: number, more = true): NeighbourSearch => ({ neighbours: neighbours.slice(0, own), more })
+  const run = async (seen: number, wanted: number, answer = (limit: number) => within((limit * 2) / 3)) => {
+    const asked: number[] = []
+    const watched = new Set(films.slice(0, seen).map(at))
+    const candidates = await candidatesWithin(
+      within(50),
+      wanted,
+      (found) =>
+        scoreCandidates({ view, start: at(start), neighbours: found, record: new Map(), exclude: (t) => watched.has(t) }),
+      async (limit) => {
+        asked.push(limit)
+        return answer(limit)
+      }
+    )
+    return { asked, listed: names(view, pickClose(candidates, wanted)) }
+  }
+  // Enough unseen in the first search: nothing more is asked.
+  assert.deepEqual((await run(30, 12)).asked, [])
+  // 42 of the 50 seen: one deeper search fills the list, still closest first.
+  const filled = await run(42, 12)
+  assert.deepEqual(filled.asked, [150])
+  assert.deepEqual(filled.listed, films.slice(42, 54).map((film) => film.title))
+  // It doubles once more, then stops: what there is, is the list.
+  const most = await run(180, 50)
+  assert.deepEqual(most.asked, [150, MAX_NEIGHBOUR_POOL])
+  assert.equal(most.listed.length, 20)
+  // A deeper search that fails, or adds nothing, keeps what the first one found.
+  for (const answer of [() => within(0, false), () => within(50)]) {
+    const kept = await run(42, 12, answer)
+    assert.deepEqual(kept.asked, [150])
+    assert.equal(kept.listed.length, 8)
+  }
+  // Nothing left in the library: no second search.
+  const asked: number[] = []
+  await candidatesWithin(within(3, false), 12, () => [], async (limit) => (asked.push(limit), within(3)))
+  assert.deepEqual(asked, [])
 })

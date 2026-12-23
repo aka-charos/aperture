@@ -16,7 +16,9 @@ The page lays its posters out in whole rows, so it can show a few fewer than you
 
 ## Why It Stops at 50
 
-Suggestions are ordered by how close they feel to the title, and that closeness comes from a search of the nearest titles in your library: 50 of the same kind, plus 25 of the other (shows for a film, films for a show). Beyond those, the list could only go on with titles linked by their makers alone, ordered a different way, so a longer list would stop being "closest first" without saying so.
+Suggestions are ordered by how close they feel to the title, and that closeness comes from a search of the nearest titles in your library: 50 of the same kind, plus 25 of the other (shows for a film, films for a show). When someone has already seen too many of those to fill the list, the search goes further, up to 200 of the same kind and 100 of the other. A longer list would need that slower search on every title's page.
+
+The closer to 50 you set it, the more often a page needs the wider search, and the suggestions take a moment longer to appear.
 
 At least one suggestion is always shown. No value turns the column off.
 

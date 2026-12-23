@@ -9,13 +9,13 @@ import {
 
 test('picks borrowed from one twin share one shared-set lookup', () => {
   const grouped = groupPicksByDonor([
-    { itemId: 'synecdoche', donorId: 'k1a' },
+    { itemId: 'synecdoche', donorId: 'twin' },
     { itemId: 'stalker', donorId: 'other' },
-    { itemId: 'anomalisa', donorId: 'k1a' },
+    { itemId: 'anomalisa', donorId: 'twin' },
   ])
 
   assert.deepEqual([...grouped.entries()], [
-    ['k1a', ['synecdoche', 'anomalisa']],
+    ['twin', ['synecdoche', 'anomalisa']],
     ['other', ['stalker']],
   ])
 })

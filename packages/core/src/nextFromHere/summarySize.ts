@@ -3,11 +3,11 @@
  * setting, with limits the engine imposes. Pure, pinned by
  * nextFromHere.test.ts.
  *
- * The ceiling is the neighbours of the title's own media type the engine asks
- * for (`NEIGHBOUR_POOL` less the third kept for the other type). Past them the
- * list could only go on with titles linked by credits alone, ordered by
- * another signal, so a longer list would stop being "closest first" without
- * saying so.
+ * The ceiling is the neighbours of the title's own media type the first
+ * search returns (`NEIGHBOUR_POOL` less the third kept for the other type). A
+ * list that comes up short because the viewer has seen many of them searches
+ * deeper (neighbours.ts), which costs another lookup; a longer list would need
+ * it on every page.
  *
  * The floor is one: no setting turns the panel off, since an empty panel on
  * every title page would only read as broken.

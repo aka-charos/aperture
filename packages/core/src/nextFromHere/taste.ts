@@ -240,9 +240,10 @@ export interface CandidateInput {
   view: TrailView
   start: number
   /**
-   * The start's neighbours by embedding, closest first within each media type.
-   * All are ORDERED on one scale, their similarity to the start: a show takes
-   * a film's place only by being closer. (Ranking each type apart gave the
+   * The start's neighbours by embedding, closest first within each media type,
+   * less those `comparableNeighbours` leaves out (neighbours.ts). All are
+   * ORDERED on one scale, their similarity to the start: a show takes a film's
+   * place only by being closer. (Ranking each type apart gave the
    * closest show full marks however far off it was, F-226.) The rank a reason
    * QUOTES is still among its own type.
    */
@@ -445,10 +446,10 @@ export function sharedThemes(view: TrailView, title: number, startThemes: Readon
  * own any more: it is the people rows (people.ts), where a director's other
  * work is read as theirs rather than scattered two at a time.
  */
-export function pickClose(candidates: readonly Candidate[]): Candidate[] {
+export function pickClose(candidates: readonly Candidate[], limit: number = CLOSE_ITEMS): Candidate[] {
   return takeCapped(
     candidates.filter((c) => c.quadrant !== 'linkedDifferent'),
-    CLOSE_ITEMS
+    limit
   )
 }
 

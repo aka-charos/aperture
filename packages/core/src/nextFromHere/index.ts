@@ -19,8 +19,10 @@ import type { TrailView } from '../trails/graph.js'
 import { formatTitleRef, rolesOf, type LinkRole, type TitleRef } from '../trails/rules.js'
 import { getWatchStatusForUser } from '../watching/watchedItems.js'
 import { mapLinks } from './map.js'
+import { candidatesWithin, comparableNeighbours, type NeighbourSearch } from './neighbours.js'
 import { moreRows, peopleRows, type PeopleRow } from './people.js'
 import {
+  CLOSE_ITEMS,
   LIKED_WEIGHT,
   MAP_PER_ROW,
   NEIGHBOUR_POOL,
@@ -245,22 +247,32 @@ function pickStarts(
 }
 
 /** The start's embedding neighbours, closest first within each media type; empty when it has no embedding. */
-async function neighboursOf(view: TrailView, scope: LibraryScope, start: number): Promise<Neighbour[]> {
+async function neighboursOf(
+  view: TrailView,
+  scope: LibraryScope,
+  start: number,
+  limit: number = NEIGHBOUR_POOL
+): Promise<NeighbourSearch> {
   const title = view.index.titles[start]
-  const options = { limit: NEIGHBOUR_POOL, includeCrossMedia: true, scope }
+  const options = { limit, includeCrossMedia: true, scope }
   try {
     const result =
       title.type === 'movie' ? await getSimilarMovies(title.id, options) : await getSimilarSeries(title.id, options)
-    const out: Neighbour[] = []
-    for (const connection of result.connections) {
+    const { kept, more } = comparableNeighbours(
+      result.connections,
+      (connection) => connection.item.type === title.type,
+      limit
+    )
+    const neighbours: Neighbour[] = []
+    for (const connection of kept) {
       const position = view.index.byRef.get(formatTitleRef({ type: connection.item.type, id: connection.item.id }))
-      if (position !== undefined) out.push({ title: position, similarity: connection.similarity })
+      if (position !== undefined) neighbours.push({ title: position, similarity: connection.similarity })
     }
-    return out
+    return { neighbours, more }
   } catch (err) {
     // The credits still answer; only the "close in feel" side is lost.
     logger.warn({ err, ref: formatTitleRef(title) }, 'Next from here: no embedding neighbours')
-    return []
+    return { neighbours: [], more: false }
   }
 }
 
@@ -415,21 +427,29 @@ async function prepare(
   return { view, start, record, starts, avoided, seen, context: tasteContext(view, record.titles) }
 }
 
-function candidatesFor(
+/** The scored candidates from `start`, with at least `wanted` close ones where the library has them. */
+async function candidatesFor(
   prepared: Prepared,
+  scope: LibraryScope,
   start: number,
-  neighbours: readonly Neighbour[],
-  visited?: ReadonlySet<number>
-): Candidate[] {
+  wanted: number,
+  from: { early?: Promise<NeighbourSearch> | null; visited?: ReadonlySet<number> } = {}
+): Promise<Candidate[]> {
   const { view, record, seen, avoided, context } = prepared
-  return scoreCandidates({
-    view,
-    start,
-    neighbours,
-    record: record.titles,
-    exclude: (title) => seen(title) || avoided.has(title) || visited?.has(title) === true,
-    context,
-  })
+  return candidatesWithin(
+    await (from.early ?? neighboursOf(view, scope, start)),
+    wanted,
+    (neighbours) =>
+      scoreCandidates({
+        view,
+        start,
+        neighbours,
+        record: record.titles,
+        exclude: (title) => seen(title) || avoided.has(title) || from.visited?.has(title) === true,
+        context,
+      }),
+    (limit) => neighboursOf(view, scope, start, limit)
+  )
 }
 
 /** The person or franchise a step to `candidate` went through, from its strongest shared credit. */
@@ -459,7 +479,7 @@ export async function getNextFromHere(
 ): Promise<NextFromHere | null> {
   // With the start known, the neighbours do not wait on the viewer's record.
   // neighboursOf never rejects, so the early promise cannot go unhandled.
-  let early: Promise<Neighbour[]> | null = null
+  let early: Promise<NeighbourSearch> | null = null
   const prepared = await prepare(scope, userId, ref, avoid, {
     early: (view, start) => {
       early = neighboursOf(view, scope, start)
@@ -470,8 +490,7 @@ export async function getNextFromHere(
     return { start: null, close: [], people: [], moreRows: [], map: { refs: [], links: [] }, starts: prepared.starts }
   }
   const { view, start, record, seen, avoided, context } = prepared
-  const neighbours = await (early ?? neighboursOf(view, scope, start))
-  const candidates = candidatesFor(prepared, start, neighbours)
+  const candidates = await candidatesFor(prepared, scope, start, CLOSE_ITEMS, { early })
   const close = pickClose(candidates)
   const scores = new Map(candidates.map((candidate) => [candidate.title, candidate.score]))
   const rows = peopleRows({
@@ -526,7 +545,7 @@ export async function getNextSummary(
   userId: string,
   ref: TitleRef
 ): Promise<{ start: TrailTitle; items: NextItem[] } | null> {
-  let early: Promise<Neighbour[]> | null = null
+  let early: Promise<NeighbourSearch> | null = null
   const [prepared, count] = await Promise.all([
     prepare(scope, userId, ref, [], {
       early: (view, start) => {
@@ -538,8 +557,7 @@ export async function getNextSummary(
   ])
   if (!prepared || prepared.start == null) return null
   const { view, start } = prepared
-  const neighbours = await (early ?? neighboursOf(view, scope, start))
-  const candidates = candidatesFor(prepared, start, neighbours)
+  const candidates = await candidatesFor(prepared, scope, start, count, { early })
   return {
     start: titleView(view.index.titles[start]),
     items: takeCapped(candidates, count).map((candidate) => itemView(view, candidate)),
@@ -567,7 +585,8 @@ export async function walkNext(
   const walked = await walkSteps(
     start,
     WALK_STEPS,
-    async (title, visited) => candidatesFor(prepared, title, await neighboursOf(view, scope, title), visited),
+    // One close title is all a step needs, so a walk seldom looks deeper.
+    (title, visited) => candidatesFor(prepared, scope, title, 1, { visited }),
     [],
     () => Date.now() > deadline
   )
