@@ -1,19 +1,23 @@
 /**
  * Next from here: what to watch after a title, told in reasons a person can
- * check. Two signals, each covering the other's blind spot:
+ * check. Two signals with two different jobs:
  *
- * - **How close it feels**, from the embedding (the similarity graph's signal).
- *   It places titles well and explains nothing.
- * - **Who made it**, from the named credits (the Trails index). It explains
- *   everything and, weighted by rarity, chained bit-part actors into trivia.
+ * - **How close it feels**, from the embedding (the similarity graph's
+ *   signal), decides the ORDER, with the themes both titles carry (TMDb
+ *   keywords, by rarity) and a shared director, creator or writer lifting a
+ *   title. Nothing else moves it: an actor on both, however prominent, says
+ *   nothing about whether the two are alike (F-226).
+ * - **Who made it**, from the named credits (the Trails index), decides what
+ *   is SAID (the reasons) and what the people rows list.
  *
- * So credits are weighed here by the VIEWER'S OWN TASTE, never by how rare
- * they are in the library: a person counts when they recur across titles this
- * viewer finished and rated well, and only in a role that shapes a title
- * (director, creator, writer, cinematographer, composer, a lead, a franchise).
- * Bit parts, editors, keywords and studios link nothing here. A TV network
- * counts by the Watcher Identity's own skew measure (`skewOf`): how much more
- * of its shows the viewer finishes than its share of the library predicts.
+ * A credit is a reason only in a role that shapes a title (director, creator,
+ * writer, cinematographer, composer, a lead, a franchise); bit parts, editors
+ * and studios link nothing here. In the people rows credits are weighed by the
+ * VIEWER'S OWN TASTE, never by how rare they are in the library: a person
+ * counts when they recur across titles this viewer finished and rated well. A
+ * TV network counts by the Watcher Identity's own skew measure (`skewOf`): how
+ * much more of its shows the viewer finishes than its share of the library
+ * predicts.
  *
  * Pure, pinned by nextFromHere.test.ts. Every weight is provisional.
  */
@@ -63,26 +67,14 @@ export const LIKED_WEIGHT = 0.5
 export const MIN_PERSON_TITLES = 2
 
 /**
- * How close a neighbour is, from its rank among the start's neighbours (0 is
- * the closest). Ranked, never a raw cosine: neighbour cosines crowd into a
- * band a few points wide (the repo's cosine invariant), and a rank is true
- * without calibrating one.
- */
-export function closenessFromRank(rank: number, poolSize: number): number {
-  if (!Number.isFinite(rank) || rank < 0 || poolSize <= 0) return 0
-  return Math.max(0, 1 - rank / poolSize)
-}
-
-/**
  * How strong a reason sharing someone with the start is, by the role they
- * have here. The author of a title (its director, or a show's creator) is the
- * strongest link there is: "more from whoever made this" is the plainest
- * answer to what to watch next. A writer credit counts less, because it also
- * names source-material authors and story credits (one novelist or comics
- * creator across a dozen unrelated adaptations); measured, writers were the
- * largest source of suggestions unlike the start in feel (F-200). A lead
- * counts the same, and craft roles less. A franchise is the weakest: the
- * next part of a series is the one recommendation nobody needs.
+ * have here: which of several shared credits a card, a map line or a people
+ * row puts first. It does NOT order the suggestions (`creditLift` does). The
+ * author of a title (its director, or a show's creator) is the strongest
+ * link; a writer credit counts less, because it also names source-material
+ * authors and story credits (F-200); a lead counts the same, craft roles
+ * less, and a franchise the least: the next part of a series is the one
+ * recommendation nobody needs.
  */
 export function sharedRoleStrength(mask: number): number {
   if (mask & (roleBit('director') | roleBit('creator'))) return 1
@@ -93,40 +85,82 @@ export function sharedRoleStrength(mask: number): number {
 }
 
 /**
- * The blend. Closeness and a shared person are what tie a suggestion to the
- * start, and weigh the same, so a title by the same author ranks with the
- * closest title in feel. Affinity (a person or company the viewer favours on
- * the suggestion) says nothing about the start, so it only nudges: it adds at
- * most `affinity`, so it reorders titles whose ties to the start are within
- * that of each other, and cannot lift a merely close title over a same-author
- * title that is itself reasonably close. Measured on 128 starts across four
- * viewers (F-200). Provisional.
+ * How far a tie moves a suggestion up, in units of the start's own neighbour
+ * spread (`neighbourSpread`), never in cosine: cosine bands are a few points
+ * wide and differ by embedding model, so a fixed step would mean something
+ * else after a model change.
+ *
+ * Closeness stays in charge: no single tie is worth the whole spread, so none
+ * carries the last neighbour past the fifth. Themes at 0.6 scored higher
+ * against both judges and were rejected: they put Goodbye Christopher Robin
+ * under a run of live-action remakes on Christopher Robin's own page.
+ *
+ * Measured against TMDb's recommendations (213 starts) and the films a stored
+ * analysis compares its subject to (171), F-226. Themes help under both. A
+ * shared director, creator or writer helps under the second and costs almost
+ * nothing under the first. A shared lead gave no consistent gain, and a camera
+ * or music credit counted against, so neither lifts anything. Provisional.
  */
-export const SCORE_WEIGHTS = { closeness: 0.45, sharedWithStart: 0.45, affinity: 0.1 } as const
+export const TIE_WEIGHTS = { themes: 0.2, author: 0.8, writer: 0.4 } as const
+
+/** What a shared credit adds to the order, from the role on one side; the weaker side decides. */
+export function creditLift(mask: number): number {
+  if (mask & (roleBit('director') | roleBit('creator'))) return TIE_WEIGHTS.author
+  if (mask & roleBit('writer')) return TIE_WEIGHTS.writer
+  return 0
+}
+
+/** How much one shared keyword says: nothing on every title, the most on a handful. */
+export function keywordRarity(count: number, titles: number): number {
+  if (!(count > 0) || !(titles > 0)) return 0
+  return Math.max(0, Math.log(titles / count))
+}
+
+/**
+ * What the shared themes add, from their summed rarity. Logarithmic: the
+ * first specific theme in common says most, and a long run of production
+ * keywords ("live action remake") cannot outweigh how close two titles feel.
+ */
+export function themeLift(rarity: number): number {
+  return rarity > 0 ? TIE_WEIGHTS.themes * Math.log1p(rarity) : 0
+}
+
+/** The neighbour the spread is measured from: past the few that may be sequels or near-copies. */
+const SPREAD_FROM = 4
+
+/**
+ * The start's own unit of closeness: how far its neighbours of its own media
+ * type spread, from the fifth to the last. `similarities` closest first. 0
+ * when there is nothing to measure (one neighbour, or all as close), and the
+ * order is then the embedding's alone.
+ */
+export function neighbourSpread(similarities: readonly number[]): number {
+  if (similarities.length < 2) return 0
+  const from = similarities[Math.min(SPREAD_FROM, similarities.length - 2)]
+  const spread = from - similarities[similarities.length - 1]
+  return Number.isFinite(spread) && spread > 0 ? spread : 0
+}
 
 /**
  * At most this many titles in one list through the same shared person (or
- * franchise): with a shared author weighed as much as closeness, a prolific
- * director would otherwise fill it. The rest of their work is their row on
- * the Next from here page.
+ * franchise), so a prolific director or a long series cannot fill it. The rest
+ * of their work is their row on the Next from here page.
  */
 export const MAX_PER_SHARED_ENTITY = 2
 
 /** How strongly a favourite network counts against a favourite person. */
 export const NETWORK_AFFINITY_SHARE = 0.7
 
-export function blendScore(parts: { closeness: number; shared: number; affinity: number }): number {
-  return (
-    SCORE_WEIGHTS.closeness * parts.closeness +
-    SCORE_WEIGHTS.sharedWithStart * parts.shared +
-    SCORE_WEIGHTS.affinity * parts.affinity
-  )
-}
-
 /** Titles in the "close in feel" list. */
 export const CLOSE_ITEMS = 12
-/** Neighbours asked of the embedding (films and shows together). */
-export const NEIGHBOUR_POOL = 50
+/**
+ * Neighbours asked of the embedding, films and shows together: a third of the
+ * places are kept for the other media type (similarity/crossMedia.ts), so this
+ * is 50 of the start's own. Themes lift titles from deep in that list, and a
+ * title page may show 50 (summarySize.ts). It also sets the unit the lifts are
+ * in (`neighbourSpread`), so changing it changes every order (F-226).
+ */
+export const NEIGHBOUR_POOL = 75
 /** Shared themes (TMDb keywords) named per suggestion, rarest first. */
 export const THEMES_SHOWN = 3
 /** People, franchises and favoured companies of the start given a row of their own. */

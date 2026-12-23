@@ -2621,6 +2621,8 @@ So on a title page Next from here is Related's unseen same-type list in nearly t
 
 ## F-200
 
+*The order this entry set (the blend and its weights) was replaced by [F-226](#f-226); the reason on the card and the per-person cap stand.*
+
 **A title page's suggestions were ordered, and explained, by the viewer's taste more than by the title.** On The Lowdown (series, created by Sterlin Harjo, FX) the panel showed Killers of the Flower Moon with "Lead actor: Leonardo DiCaprio. You liked 2 of their titles…", which reads as a claim about The Lowdown. The film was there as the closest film in feel; the DiCaprio line was a second reason about the film alone, shown first because `orderReasons` ranked a favourite person (and a favoured studio or network) above closeness, and the card shows one reason. Below it, Task carried "HBO: you finish 4.1× as many…" though HBO is not on The Lowdown, and Reservation Dogs, by the same creator and also FX, was fourth.
 
 **Term by term** (`blendScore` = 0.5 closeness + 0.25 shared + 0.25 affinity, for the viewer who reported it): Justified: City Primeval 0.613 (closest show, favoured FX Productions), Killers of the Flower Moon 0.575 (closest film, DiCaprio), Task 0.568 (#4 in feel, HBO), Reservation Dogs 0.560 (#21 of 33 shows in feel, shared creator 1.0, FX). Affinity, a property of the suggestion with no relation to the start, weighed as much as a shared creator, and a shared creator weighed half of closeness: even with affinity removed, Reservation Dogs sat about seventh.
@@ -3169,3 +3171,52 @@ The library dates a film by its release here as often as by its making (*Ikiru* 
 - *Upstream's pre-filter before `ON CONFLICT` for watch history* (it spares unchanged rows a row lock): a small gain beside F-156's skip, not taken with this change.
 
 **Not covered.** The settle step's moves and widenings (always real changes, already guarded); the other jobs that UPDATE catalogue rows (enrichment, MDBList, upcoming episodes), which keep their own rules.
+
+## F-226
+
+**Next from here's order comes from the embedding, not from who two titles share (2026-12-23).**
+
+**Reported.** On Christopher Robin (2018) the first suggestion was Obi-Wan Kenobi. The closest film in the library, Goodbye Christopher Robin (cosine 0.855), was seventh.
+
+**Cause.** The matches were right; the re-sort on top of them ([F-200](#f-200): 0.45 closeness, 0.45 shared credit, 0.10 taste) was not.
+
+1. *A shared lead was worth 0.27*, about 30 of the 50 places closeness ranks over.
+2. *Closeness was a rank within the media type.* Obi-Wan was the second closest SHOW, so it scored 0.94, although all 33 film neighbours were closer than its 0.753.
+3. *Shared themes counted for nothing*, though printed on the card.
+
+On 232 starts: the closest title was missing from the top 3 on 92; the first suggestion was outside the 12 nearest on 51; on 132 of 161 film pages even the closest show was further than the 33rd film.
+
+**Judges.** (a) TMDb's own recommendations, same media type, series-mates left out: 213 usable starts (147 films, 66 shows). (b) The library films a stored title analysis compares its subject to: 171 films; and, since critics often cite the maker's other work, the same without titles by the same director or writer (105). nDCG at 12. TMDb may itself use keywords, which would flatter themes; (b) is there for that. Trakt's related titles were not available (its API refused this machine).
+
+| order | TMDb films | TMDb shows | critics | critics, other makers |
+|---|---|---|---|---|
+| before | 0.170 | 0.259 | 0.349 | 0.165 |
+| embedding alone | 0.203 | 0.295 | 0.268 | 0.211 |
+| themes 0.6, author 1, writer 0.5 | 0.252 | 0.371 | 0.327 | 0.235 |
+| **themes 0.2, author 0.8, writer 0.4 (shipped)** | 0.224 | 0.337 | 0.324 | 0.217 |
+
+Per start, shipped against before: TMDb better on 123, worse on 30, same on 60; critics level (41 / 44 / 86, −0.025 ± 0.032); critics, other makers better on 35, worse on 11, same on 59. The old order's lead under "critics" is the maker's own other films, which a shared-director bonus finds by construction.
+
+**The judges alone picked the wrong weights.** Themes at 0.6 of a spread beat 0.2 on both. Run on live data it put Pinocchio, Beauty and the Beast, Mary Poppins Returns and The Jungle Book above Winnie the Pooh, and Goodbye Christopher Robin out of the first eight: `live action remake` and `live action and animation` are rare keywords, several films carry both, and the two closest films carry neither. Same-type suggestions averaged 13th to 16th closest for film pages. Over the sample, the closest title stays in the top 3 on 81% of starts at 0.6, 96% as shipped, 100% with no lifts. So each lift is held under one spread (pinned), and a weight is changed by reading lists, not by the score alone.
+
+**What each tie is worth.** A shared lead: no consistent gain (within 0.015 either way, by judge). Cinematographer and composer: negative in a regression on cosine. Author (director, creator) and writer: gain under the critics, under 0.01 lost under TMDb. The viewer's taste: −0.001 to −0.005 on average, so it left the order.
+
+**Why a spread and not a cosine.** A fixed 0.01-per-point scale measured about 0.007 better on average, and would silently mean something else after an embedding-model change. The unit is the start's 5th to last same-type neighbour: a sequel or two at the top does not stretch it.
+
+**Pool.** `NEIGHBOUR_POOL` went from 50 to 75, so 50 of the start's own type (33 before; a third is kept for the other type). At the shipped weights 33 / 50 / 100 of its own type give 0.324 / 0.337 / 0.348 on shows and 0.222 / 0.224 / 0.231 on films, part of it because a deeper pool widens the unit. Page time did not move (p50 323 ms before, 325 ms after).
+
+**Live, deployed build against this one**, four viewers, 16 starts each, read-only:
+
+| | film pages (44) | show pages (20) |
+|---|---|---|
+| first suggestion is of the title's own type and among its 5 closest | 32 → 43 | 3 → 15 |
+| titles of the other type, of 12 | 3.5 → 0.1 | 5.5 → 1.9 |
+| titles not in the neighbour pool, of 12 | 0.6 → 0 | 0.8 → 0 |
+
+Same direction for each viewer. The Lowdown ([F-200](#f-200)'s case): Justified: City Primeval, Justified, Reservation Dogs (same creator, 22nd closest), Task.
+
+**Accepted cost.** A film's page has almost no shows. Reserving places for them was offered and not chosen.
+
+**The walk.** With closeness in charge, sequels come next more often, and the walk's "never follow someone twice" looked only at a suggestion's strongest shared credit: a series passes behind a shared lead. Walks holding three or more titles of one series, of 26: 2 before, 4 with the new order, 1 once every shared credit counts (`chooseWalkStep`), as `takeCapped` already did.
+
+**Evidence.** `test:next-from-here`: the Christopher Robin and Lowdown cases, lifts by role, theme rarity and its ceiling, the order unchanged when the cosine band is moved or stretched, no neighbours to measure, a title off the list never above one on it, the walk. Not exercised: the lists in a browser.

@@ -19,8 +19,10 @@ export interface WalkStepChoice {
 }
 
 /**
- * The suggestion to step to: the best one not on the trail whose leading
- * shared credit has not been followed yet, else the best one not on the trail.
+ * The suggestion to step to: the best one not on the trail that shares nobody
+ * already followed, else the best one not on the trail. Every shared credit
+ * counts, not only the strongest: parts of one series usually share a lead
+ * too, and the lead alone let a walk run through the whole series (F-226).
  */
 export function chooseWalkStep(
   candidates: readonly Candidate[],
@@ -30,8 +32,7 @@ export function chooseWalkStep(
   let fallback: Candidate | null = null
   for (const candidate of candidates) {
     if (visited.has(candidate.title)) continue
-    const lead = candidate.sharedEntities[0]
-    if (lead === undefined || !followed.has(lead)) return candidate
+    if (!candidate.sharedEntities.some((entity) => followed.has(entity))) return candidate
     fallback ??= candidate
   }
   return fallback
@@ -59,7 +60,7 @@ export async function walkSteps(
     if (!next) break
     walked.push({ from: current, to: next })
     visited.add(next.title)
-    if (next.sharedEntities[0] !== undefined) followed.add(next.sharedEntities[0])
+    for (const entity of next.sharedEntities) followed.add(entity)
     current = next.title
   }
   return walked

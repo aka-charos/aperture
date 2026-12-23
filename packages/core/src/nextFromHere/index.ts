@@ -35,6 +35,7 @@ import {
   takeCapped,
   tasteContext,
   type Candidate,
+  type Neighbour,
   type Reason,
   type TasteContext,
   type ViewerTitle,
@@ -243,17 +244,17 @@ function pickStarts(
   return out
 }
 
-/** The start's embedding neighbours as index positions, closest first; empty when it has no embedding. */
-async function neighboursOf(view: TrailView, scope: LibraryScope, start: number): Promise<number[]> {
+/** The start's embedding neighbours, closest first within each media type; empty when it has no embedding. */
+async function neighboursOf(view: TrailView, scope: LibraryScope, start: number): Promise<Neighbour[]> {
   const title = view.index.titles[start]
   const options = { limit: NEIGHBOUR_POOL, includeCrossMedia: true, scope }
   try {
     const result =
       title.type === 'movie' ? await getSimilarMovies(title.id, options) : await getSimilarSeries(title.id, options)
-    const out: number[] = []
+    const out: Neighbour[] = []
     for (const connection of result.connections) {
       const position = view.index.byRef.get(formatTitleRef({ type: connection.item.type, id: connection.item.id }))
-      if (position !== undefined) out.push(position)
+      if (position !== undefined) out.push({ title: position, similarity: connection.similarity })
     }
     return out
   } catch (err) {
@@ -417,7 +418,7 @@ async function prepare(
 function candidatesFor(
   prepared: Prepared,
   start: number,
-  neighbours: readonly number[],
+  neighbours: readonly Neighbour[],
   visited?: ReadonlySet<number>
 ): Candidate[] {
   const { view, record, seen, avoided, context } = prepared
@@ -458,7 +459,7 @@ export async function getNextFromHere(
 ): Promise<NextFromHere | null> {
   // With the start known, the neighbours do not wait on the viewer's record.
   // neighboursOf never rejects, so the early promise cannot go unhandled.
-  let early: Promise<number[]> | null = null
+  let early: Promise<Neighbour[]> | null = null
   const prepared = await prepare(scope, userId, ref, avoid, {
     early: (view, start) => {
       early = neighboursOf(view, scope, start)
@@ -525,7 +526,7 @@ export async function getNextSummary(
   userId: string,
   ref: TitleRef
 ): Promise<{ start: TrailTitle; items: NextItem[] } | null> {
-  let early: Promise<number[]> | null = null
+  let early: Promise<Neighbour[]> | null = null
   const [prepared, count] = await Promise.all([
     prepare(scope, userId, ref, [], {
       early: (view, start) => {

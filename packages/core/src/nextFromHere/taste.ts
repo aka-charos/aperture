@@ -16,11 +16,12 @@ import {
   MAJOR_MASK,
   MAX_PER_SHARED_ENTITY,
   MIN_PERSON_TITLES,
-  NETWORK_AFFINITY_SHARE,
   THEMES_SHOWN,
-  blendScore,
-  closenessFromRank,
+  creditLift,
+  keywordRarity,
+  neighbourSpread,
   sharedRoleStrength,
+  themeLift,
 } from './rules.js'
 
 /** What the viewer's record says about one indexed title. */
@@ -217,22 +218,35 @@ export type Quadrant = 'close' | 'closeLinked' | 'linkedDifferent'
 export interface Candidate {
   title: number
   quadrant: Quadrant
+  /**
+   * Only its order means anything. A neighbour scores 1 or more: how far it is
+   * from the furthest neighbour, in the start's own spread, plus its lifts
+   * (rules.ts `TIE_WEIGHTS`). A title off the neighbour list scores below 1,
+   * by the role it shares, so it never passes one that feels close.
+   */
   score: number
   reasons: Reason[]
   /** The shared credits, for keeping one person from filling a list. */
   sharedEntities: number[]
 }
 
+/** One of the start's neighbours by embedding: its index position and cosine similarity. */
+export interface Neighbour {
+  title: number
+  similarity: number
+}
+
 export interface CandidateInput {
   view: TrailView
   start: number
   /**
-   * The start's neighbours by embedding, as index positions. Films and shows
-   * may be interleaved (the similarity graph reserves slots for the other
-   * media type); each title is ranked only among neighbours of its own type,
-   * since film and show distances are two populations (similarity/crossMedia.ts).
+   * The start's neighbours by embedding, closest first within each media type.
+   * All are ORDERED on one scale, their similarity to the start: a show takes
+   * a film's place only by being closer. (Ranking each type apart gave the
+   * closest show full marks however far off it was, F-226.) The rank a reason
+   * QUOTES is still among its own type.
    */
-  neighbours: readonly number[]
+  neighbours: readonly Neighbour[]
   record: ReadonlyMap<number, ViewerTitle>
   /** Titles never to suggest: the viewer's finished ones. */
   exclude: (title: number) => boolean
@@ -266,13 +280,23 @@ export function scoreCandidates(input: CandidateInput): Candidate[] {
   const context = input.context ?? tasteContext(view, record)
   // Rank within the neighbour's own media type, 0 the closest.
   const rankOf = new Map<number, number>()
+  const similarityOf = new Map<number, number>()
   const typeCount = { movie: 0, series: 0 }
-  for (const title of input.neighbours) {
+  const startType = view.index.titles[start].type
+  const ownType: number[] = []
+  let furthest = Infinity
+  for (const { title, similarity } of input.neighbours) {
     if (rankOf.has(title)) continue
     const type = view.index.titles[title].type
     rankOf.set(title, typeCount[type])
     typeCount[type] += 1
+    similarityOf.set(title, similarity)
+    if (type === startType) ownType.push(similarity)
+    if (similarity < furthest) furthest = similarity
   }
+  const spread = neighbourSpread(ownType)
+  const libraryTitles = context.base.availableByType.movie + context.base.availableByType.series
+  const startKeywords = keywordsOf(view, start)
 
   const eligible = (title: number) => title !== start && view.allowed[title] === 1 && !exclude(title)
   const pool = new Set<number>(rankOf.keys())
@@ -290,6 +314,20 @@ export function scoreCandidates(input: CandidateInput): Candidate[] {
 
   const out: Candidate[] = []
 
+  /** See `Candidate.score`. The viewer's own favourites are reasons, never part of it. */
+  const scoreOf = (title: number, sharedStrength: number, credit: number): number => {
+    const similarity = similarityOf.get(title)
+    // Strengths run to 1, so halving keeps every one of these below a neighbour.
+    if (similarity === undefined) return sharedStrength / 2
+    // Nothing to measure a lift against: the embedding's order as it stands.
+    if (spread === 0) return 1 + (similarity - furthest)
+    let rarity = 0
+    for (const entity of keywordsOf(view, title)) {
+      if (startKeywords.has(entity)) rarity += keywordRarity(view.count(entity), libraryTitles)
+    }
+    return 1 + (similarity - furthest) / spread + themeLift(rarity) + credit
+  }
+
   for (const title of pool) {
     if (!eligible(title)) continue
     const type = view.index.titles[title].type
@@ -297,16 +335,17 @@ export function scoreCandidates(input: CandidateInput): Candidate[] {
     const reasons: Reason[] = []
 
     const rank = rankOf.get(title)
-    const closeness = rank == null ? 0 : closenessFromRank(rank, typeCount[type])
     if (rank != null) reasons.push({ kind: 'feel', rank: rank + 1 })
 
     // What it shares with the start, strongest first.
     const shared: Array<{ entity: number; startMask: number; hereMask: number; strength: number }> = []
+    let lift = 0
     for (const [entity, hereMask] of credits) {
       const startMask = fromStart.get(entity)
       if (startMask === undefined || (hereMask & MAJOR_MASK) === 0) continue
       const strength = Math.min(sharedRoleStrength(startMask), sharedRoleStrength(hereMask))
       if (strength > 0) shared.push({ entity, startMask, hereMask, strength })
+      lift = Math.max(lift, Math.min(creditLift(startMask), creditLift(hereMask)))
     }
     shared.sort((a, b) => b.strength - a.strength)
     for (const link of shared.slice(0, 2)) {
@@ -349,10 +388,6 @@ export function scoreCandidates(input: CandidateInput): Candidate[] {
     const themes = sharedThemes(view, title, startThemes)
     if (themes.length > 0) reasons.push({ kind: 'themes', entities: themes })
 
-    const affinity = Math.max(
-      favourite?.affinity.score ?? 0,
-      (company?.affinity.score ?? 0) * NETWORK_AFFINITY_SHARE
-    )
     const sharedStrength = shared[0]?.strength ?? 0
     if (rank == null && sharedStrength === 0) continue
     // Off the neighbour list it is "the same PEOPLE, a different feel": a
@@ -363,7 +398,7 @@ export function scoreCandidates(input: CandidateInput): Candidate[] {
     out.push({
       title,
       quadrant: rank == null ? 'linkedDifferent' : sharedStrength > 0 ? 'closeLinked' : 'close',
-      score: blendScore({ closeness, shared: sharedStrength, affinity }),
+      score: scoreOf(title, sharedStrength, lift),
       reasons,
       sharedEntities: shared.map((link) => link.entity),
     })
@@ -371,6 +406,15 @@ export function scoreCandidates(input: CandidateInput): Candidate[] {
 
   // Deterministic: score, then index position.
   out.sort((a, b) => b.score - a.score || a.title - b.title)
+  return out
+}
+
+/** Every keyword on a title, the common ones too: a rarity of near nothing adds near nothing. */
+function keywordsOf(view: TrailView, title: number): Set<number> {
+  const out = new Set<number>()
+  for (const entity of view.index.titleEntities[title]) {
+    if (view.index.entities[entity].kind === 'keyword') out.add(entity)
+  }
   return out
 }
 

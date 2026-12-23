@@ -12,7 +12,7 @@ Each title shows up to three reasons. First come the ones that tie it to the sta
 
 - **Someone on both**: "Director of both: Hal Hartley", or, when the roles differ, "Clint Eastwood: Lead actor on *Dirty Harry*, Director here". Only roles that shape a title count. An editor, a bit part or a studio never links two titles here.
 - **Themes they share**: the TMDb keywords on both titles that are specific enough to mean something in your library, rarest first ("Shares themes: abandoned asylum, psychiatric hospital"). A keyword on a large part of your library is never named.
-- **Close in feel**: where it ranks among the films, or among the shows, closest to the start (#1 is the closest of its kind in your library, counting titles you have already seen). Films and shows are ranked apart because their distances are not comparable.
+- **Close in feel**: where it ranks among the films, or among the shows, closest to the start (#1 is the closest of its kind in your library, counting titles you have already seen).
 
 Then the ones about you, which say why the suggestion suits you but not why it follows the start:
 
@@ -23,7 +23,16 @@ On a title's own page each card has room for one reason, and it is always the on
 
 ### How the list is ordered
 
-How close a title feels and who it shares with the start count equally. A title by the same director, or a show by the same creator, counts the most; a shared writer or lead less (a writer credit also names the authors of the books and comics a title adapts); a shared cinematographer or composer less again; a franchise least. Someone you keep coming back to, or a network you favour, only breaks near-ties, so a title that is merely close in feel overtakes one by the same author only when that one feels very different. No more than two titles share the same person with the start, whatever their part, so one prolific director can't fill the list; the rest of their work is in their row below. The same rules order the list here, choose each step of **Take me somewhere**, and pick which shared credit a line on the map names.
+How close a title feels decides the order. Two things can move a title up a little:
+
+- **Themes it shares with the start**, the rarer the better. A theme found all over your library moves almost nothing.
+- **The same director**, or for a show the same creator. A shared writer counts for less, because a writer credit also names the authors of the books and comics a title adapts.
+
+Each is only a nudge, so the closest titles stay near the top. A shared actor, cinematographer or composer, or being part of the same franchise, doesn't move a title at all, and neither does what you like: those are reasons you can read on a card, not part of the order.
+
+Films and shows are measured on one scale, so a show takes a film's place only by being closer. Shows usually sit further from a film than other films do, so a film's list is mostly films.
+
+No more than two titles share the same person with the start, whatever their part, so one prolific director can't fill the list; the rest of their work is in their row below. The list here, a title's own page and each step of **Take me somewhere** all use this order.
 
 What counts as liking a title: rating it 7 or higher, or finishing it without rating it. A title rated 4 or lower counts against the people on it.
 
@@ -51,7 +60,7 @@ Click a poster for its details. **Shift+click**, the poster's corner button, or 
 
 The **corner button** on any suggestion's poster (in the list, a row or the map) makes that title the new start. The page keeps the way you came as **Your trail**, posters joined by what linked each step, and never suggests a title already on it.
 
-- **Take me somewhere** walks a few steps for you. Each step goes to the best suggestion from the title before, never to anything you've seen or anything already on the trail, and it doesn't follow the same person twice while there is another way on.
+- **Take me somewhere** walks a few steps for you. Each step goes to the best suggestion from the title before, never to anything you've seen or anything already on the trail, and it doesn't follow the same person or franchise twice while there is another way on.
 - Use a poster's corner button in the trail to **go back** to that step.
 - **Save as playlist** puts the trail on your media server as a playlist.
 - **Start a new trail here** forgets the earlier steps and keeps the current title.

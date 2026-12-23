@@ -3,15 +3,11 @@
  * setting, with limits the engine imposes. Pure, pinned by
  * nextFromHere.test.ts.
  *
- * The ceiling is the neighbour pool. A suggestion is ranked first by how close
- * it feels (rules.ts `SCORE_WEIGHTS`), and only `NEIGHBOUR_POOL` titles are
- * asked of the embedding; past them the list could only go on with titles
- * linked by credits alone, ordered by another signal, so a longer list would
- * stop being "closest first" without saying so. The pool is fixed rather than
- * raised with the setting because closeness is a rank scaled by how many
- * neighbours came back (taste.ts `closenessFromRank`): a bigger pool would
- * move every closeness score against the credit and taste terms, on the
- * Next from here page and in the walk as well as here.
+ * The ceiling is the neighbours of the title's own media type the engine asks
+ * for (`NEIGHBOUR_POOL` less the third kept for the other type). Past them the
+ * list could only go on with titles linked by credits alone, ordered by
+ * another signal, so a longer list would stop being "closest first" without
+ * saying so.
  *
  * The floor is one: no setting turns the panel off, since an empty panel on
  * every title page would only read as broken.
@@ -20,11 +16,9 @@
  * is a ceiling there too: 12 on a five-column grid shows 10.
  */
 
-import { NEIGHBOUR_POOL } from './rules.js'
-
 export const SUMMARY_SIZE_DEFAULT = 12
 export const SUMMARY_SIZE_MIN = 1
-export const SUMMARY_SIZE_MAX = NEIGHBOUR_POOL
+export const SUMMARY_SIZE_MAX = 50
 
 /** The limits, as the settings route sends them (the bundle holds no copy). */
 export interface SummarySizeLimits {

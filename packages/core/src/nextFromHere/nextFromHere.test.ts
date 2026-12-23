@@ -2,14 +2,17 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { buildTrailIndex, createView, type CreditSource, type TitleSource, type TrailView } from '../trails/graph.js'
 import { roleBit, formatTitleRef } from '../trails/rules.js'
-import { LINKED_PER_ENTITY, MAX_PER_SHARED_ENTITY } from './rules.js'
+import { LINKED_PER_ENTITY, MAX_PER_SHARED_ENTITY, TIE_WEIGHTS } from './rules.js'
 import {
   CLOSE_ITEMS,
   PEOPLE_ROWS,
   ROW_MEMBERS,
   THEMES_SHOWN,
-  closenessFromRank,
+  creditLift,
+  keywordRarity,
+  neighbourSpread,
   sharedRoleStrength,
+  themeLift,
   titleWeight,
 } from './rules.js'
 import {
@@ -20,12 +23,14 @@ import {
   scoreCandidates,
   takeCapped,
   type Candidate,
+  type Neighbour,
   type ViewerTitle,
 } from './taste.js'
 import { moreRows, peopleRows } from './people.js'
 import { mapLinks } from './map.js'
 import { chooseWalkStep, walkSteps } from './walk.js'
 import { NEIGHBOUR_POOL, STUDIO_ROWS, THEME_ROWS } from './rules.js'
+import { crossMediaSlots } from '../similarity/crossMedia.js'
 import {
   SUMMARY_SIZE_DEFAULT,
   SUMMARY_SIZE_MAX,
@@ -71,6 +76,14 @@ const liked = (rating: number | null, finished = true): ViewerTitle => ({
   finished,
 })
 
+/** Neighbours closest first, a hundredth apart: the usual spacing of a real page's. */
+const near = (...titles: number[]): Neighbour[] =>
+  titles.map((title, i) => ({ title, similarity: 0.85 - i / 100 }))
+
+/** The titles suggested, best first. */
+const names = (view: TrailView, candidates: readonly Candidate[]): string[] =>
+  candidates.map((c) => view.index.titles[c.title].title)
+
 test('a rating decides a title weight alone; finishing unrated is a mild yes; dropping says nothing', () => {
   assert.equal(titleWeight({ rating: 10, finished: false }), 1)
   assert.equal(titleWeight({ rating: 7, finished: true }), 0.7)
@@ -87,11 +100,7 @@ test('a rating decides a title weight alone; finishing unrated is a mild yes; dr
   }
 })
 
-test('closeness is a rank, and a franchise is the weakest shared reason', () => {
-  assert.equal(closenessFromRank(0, 50), 1)
-  assert.equal(closenessFromRank(25, 50), 0.5)
-  assert.equal(closenessFromRank(-1, 50), 0)
-  assert.equal(closenessFromRank(3, 0), 0)
+test('a franchise is the weakest shared reason, an author the strongest', () => {
   assert.ok(sharedRoleStrength(roleBit('director')) > sharedRoleStrength(roleBit('lead')))
   assert.ok(sharedRoleStrength(roleBit('lead')) > sharedRoleStrength(roleBit('franchise')))
   // The author of a title (its director, a show's creator) is the strongest
@@ -160,18 +169,19 @@ test('a network counts by skew: finishing far more of it than its library share,
 
 test('candidates: neighbours are close, shared people in a different feel are the other side, watched never appear', () => {
   const start = title('Trust', [director('Hal Hartley'), lead('Adrienne Shelly'), editor('Nick Gomez'), studio('Big Studio')])
-  const near = title('Near', [studio('Big Studio')])
+  const nearest = title('Near', [studio('Big Studio')])
   const nearLinked = title('Simple Men', [director('Hal Hartley')])
   const farLinked = title('Henry Fool', [director('Hal Hartley')])
   const editorOnly = title('Editor Only', [editor('Nick Gomez')])
   const watched = title('Amateur', [director('Hal Hartley')])
   const bitPart = title('Cameo', [actor('Adrienne Shelly')])
-  const { view, at } = build([start, near, nearLinked, farLinked, editorOnly, watched, bitPart, title('X', [studio('Big Studio')])])
+  const further = Array.from({ length: 4 }, (_, i) => title(`X ${i}`, [studio('Big Studio')]))
+  const { view, at } = build([start, nearest, nearLinked, farLinked, editorOnly, watched, bitPart, ...further])
   const record = new Map<number, ViewerTitle>([[at(watched), liked(9)]])
   const candidates = scoreCandidates({
     view,
     start: at(start),
-    neighbours: [at(watched), at(near), at(nearLinked)],
+    neighbours: near(...[watched, nearest, nearLinked, ...further].map(at)),
     record,
     exclude: (t) => record.has(t),
   })
@@ -188,7 +198,7 @@ test('candidates: neighbours are close, shared people in a different feel are th
   assert.deepEqual(byTitle.get('Near')?.reasons[0], { kind: 'feel', rank: 2 })
   const shared = byTitle.get('Henry Fool')?.reasons.find((r) => r.kind === 'shared')
   assert.ok(shared && shared.kind === 'shared')
-  // Close and linked beats close alone.
+  // The same director's next-closest title passes one that is only a little closer.
   assert.ok(byTitle.get('Simple Men')!.score > byTitle.get('Near')!.score)
 })
 
@@ -211,7 +221,7 @@ test('a favourite person on a candidate becomes a reason, and the same person is
   const candidates = scoreCandidates({
     view,
     start: at(start),
-    neighbours: [at(candidate)],
+    neighbours: near(at(candidate)),
     record,
     exclude: (t) => record.has(t),
   })
@@ -250,14 +260,14 @@ test('shared themes are the keywords that still link, rarest first, and say what
     keyword('psychiatric hospital'),
     keyword('common'),
   ])
-  const near = title('Stonehearst Asylum', [
+  const close = title('Stonehearst Asylum', [
     keyword('asylum'),
     keyword('horror'),
     keyword('psychiatric hospital'),
     keyword('abandoned building'),
     keyword('common'),
   ])
-  const sources = [start, near, title('Other asylum', [keyword('asylum')])]
+  const sources = [start, close, title('Other asylum', [keyword('asylum')])]
   // "horror" on five titles, and "common" on twenty-two: past the floor cap
   // of 8, so it links nothing.
   for (let i = 0; i < 3; i += 1) sources.push(title(`Horror ${i}`, [keyword('horror')]))
@@ -267,7 +277,7 @@ test('shared themes are the keywords that still link, rarest first, and say what
   const [candidate] = scoreCandidates({
     view,
     start: at(start),
-    neighbours: [at(near)],
+    neighbours: near(at(close)),
     record: new Map(),
     exclude: () => false,
   })
@@ -426,7 +436,7 @@ test('the map joins a pair once, by the strongest thing it shares, a person befo
   ])
 })
 
-test('neighbours are ranked within their own media type, and a lone franchise link stays off the different side', () => {
+test('the rank a reason quotes is within the media type, and a lone franchise link stays off the different side', () => {
   const start = title('Alien', [director('Ridley Scott'), { role: 'franchise', name: 'Alien Collection', key: '8091' }])
   const film = title('Near Film', [])
   const show = title('Near Show', [], 'series')
@@ -436,7 +446,7 @@ test('neighbours are ranked within their own media type, and a lone franchise li
   const candidates = scoreCandidates({
     view,
     start: at(start),
-    neighbours: [at(show), at(film)],
+    neighbours: near(at(show), at(film)),
     record: new Map(),
     exclude: () => false,
   })
@@ -517,7 +527,7 @@ function candidate(titleId: number, score: number, sharedEntities: number[] = []
   return { title: titleId, quadrant: 'close', score, reasons: [], sharedEntities }
 }
 
-test('a walk step takes the best suggestion off the trail whose lead credit is not followed yet', () => {
+test('a walk step takes the best suggestion off the trail that shares nobody already followed', () => {
   const list = [candidate(1, 0.9, [10]), candidate(2, 0.8, [10]), candidate(3, 0.7, [11])]
   assert.equal(chooseWalkStep(list, new Set(), new Set())?.title, 1)
   assert.equal(chooseWalkStep(list, new Set([1]), new Set())?.title, 2)
@@ -525,6 +535,10 @@ test('a walk step takes the best suggestion off the trail whose lead credit is n
   // When every suggestion repeats a followed credit, the best off the trail still goes.
   assert.equal(chooseWalkStep(list.slice(0, 2), new Set(), new Set([10]))?.title, 1)
   assert.equal(chooseWalkStep(list, new Set([1, 2, 3]), new Set()), null)
+  // A series hides behind a shared lead: 10 is the lead of each part, 20 the
+  // series, and the third part has another lead. The series is still followed.
+  const parts = [candidate(1, 0.9, [12, 20]), candidate(2, 0.5)]
+  assert.equal(chooseWalkStep(parts, new Set(), new Set([10, 20]))?.title, 2)
 })
 
 test('a walk never revisits a title, stops when nothing is left, and does not follow one person twice', async () => {
@@ -539,6 +553,7 @@ test('a walk never revisits a title, stops when nothing is left, and does not fo
     return from[titleId] ?? []
   })
   // 0 → 1 (via 10); from 1, 3 would follow 10 again, so 4; from 4 only 1, already walked.
+  // (Every credit a step shares is followed, see chooseWalkStep.)
   assert.deepEqual(
     walked.map((step) => [step.from, step.to.title]),
     [
@@ -557,8 +572,9 @@ test('a walk never revisits a title, stops when nothing is left, and does not fo
 })
 
 test("a title page's suggestion count: refused out of range, never clamped, and capped by the neighbour pool", () => {
-  // The ceiling follows the pool: a longer list could not stay closest-first.
-  assert.equal(SUMMARY_SIZE_MAX, NEIGHBOUR_POOL)
+  // The ceiling is the pool's titles of the start's own type: a longer list
+  // could not stay closest-first.
+  assert.equal(SUMMARY_SIZE_MAX, NEIGHBOUR_POOL - crossMediaSlots(NEIGHBOUR_POOL))
   assert.equal(SUMMARY_SIZE_MIN, 1)
   assert.ok(SUMMARY_SIZE_DEFAULT >= SUMMARY_SIZE_MIN && SUMMARY_SIZE_DEFAULT <= SUMMARY_SIZE_MAX)
   assert.equal(summarySizeProblem(SUMMARY_SIZE_MIN), null)
@@ -577,10 +593,11 @@ test("a title page's suggestion count: refused out of range, never clamped, and 
   assert.equal(readSummarySize('twelve'), SUMMARY_SIZE_DEFAULT)
 })
 
-test('a show by the same creator outranks the closest show that only carries a network the viewer favours', () => {
-  // The Lowdown case: the closest show in feel shares nothing with the start
-  // but comes from a network the viewer finishes far more of than its share;
-  // the creator's other show is only middling in feel. The shared author wins.
+test('a show by the same creator climbs, and a network the viewer favours moves nothing', () => {
+  // The Lowdown case: the closest show shares nothing with the start but comes
+  // from a network this viewer finishes far more of than its share. That is
+  // said on its card and is no part of the order. The creator's other show,
+  // middling in feel, moves up past the ones it nearly matches.
   const start = title('Start', [creator('Sterlin Harjo'), network('Start Net')], 'series')
   const favoured = Array.from({ length: 4 }, (_, i) => title(`Fav ${i}`, [network('Fav Net')], 'series'))
   const others = Array.from({ length: 30 }, (_, i) => title(`Other ${i}`, [network(`Net ${i}`)], 'series'))
@@ -589,13 +606,170 @@ test('a show by the same creator outranks the closest show that only carries a n
   const { view, at } = build([start, ...favoured, ...others, closest, sameCreator])
   const record = new Map<number, ViewerTitle>(favoured.slice(0, 3).map((t) => [at(t), liked(null)]))
   for (const t of others.slice(0, 6)) record.set(at(t), liked(null))
-  // Closest first; the creator's show halfway down a ten-show neighbour list.
-  const neighbours = [closest, ...others.slice(10, 14), sameCreator, ...others.slice(14, 18)].map(at)
-  const candidates = scoreCandidates({ view, start: at(start), neighbours, record, exclude: (t) => record.has(t) })
-  const order = candidates.map((c) => view.index.titles[c.title].title)
-  const closestCandidate = candidates.find((c) => view.index.titles[c.title].title === 'Closest')!
-  assert.ok(closestCandidate.reasons.some((r) => r.kind === 'company'), 'the network is a favourite here')
-  assert.ok(order.indexOf('Same Creator') < order.indexOf('Closest'), order.join(', '))
+  const neighbours = near(...[others[10], closest, ...others.slice(11, 15), sameCreator, ...others.slice(15, 19)].map(at))
+  const exclude = (t: number) => record.has(t)
+  const candidates = scoreCandidates({ view, start: at(start), neighbours, record, exclude })
+  const order = names(view, candidates)
+  assert.ok(
+    candidates[order.indexOf('Closest')].reasons.some((r) => r.kind === 'company'),
+    'the network is a favourite here'
+  )
+  assert.equal(order[0], 'Other 10')
+  assert.ok(order.indexOf('Same Creator') < 4, order.join(', '))
+  // The same page for a viewer with no record at all.
+  const blank = scoreCandidates({ view, start: at(start), neighbours, record: new Map(), exclude })
+  assert.deepEqual(names(view, blank), order)
+})
+
+test('one scale for films and shows: the closest show with the same lead does not pass closer films', () => {
+  // The Christopher Robin case: Obi-Wan Kenobi, the second closest SHOW and led
+  // by the same actor, opened the list above every film about the subject.
+  const start = title('Christopher Robin', [lead('Ewan McGregor'), keyword('winnie the pooh')])
+  const films = Array.from({ length: 10 }, (_, i) => title(`Film ${i}`, []))
+  const show = title('Obi-Wan Kenobi', [lead('Ewan McGregor')], 'series')
+  const { view, at } = build([start, ...films, show])
+  const neighbours: Neighbour[] = [
+    ...films.map((film, i) => ({ title: at(film), similarity: 0.855 - i * 0.008 })),
+    { title: at(show), similarity: 0.753 },
+  ]
+  const candidates = scoreCandidates({ view, start: at(start), neighbours, record: new Map(), exclude: () => false })
+  const order = names(view, candidates)
+  assert.deepEqual(order, [...films.map((f) => f.title), 'Obi-Wan Kenobi'])
+  // What they share is still said; it only stopped deciding.
+  assert.ok(candidates.at(-1)!.reasons.some((r) => r.kind === 'shared'))
+  // A show that really is closer takes its place by that alone.
+  const closer = neighbours.map((n) => (n.title === at(show) ? { ...n, similarity: 0.86 } : n))
+  const again = scoreCandidates({ view, start: at(start), neighbours: closer, record: new Map(), exclude: () => false })
+  assert.equal(names(view, again)[0], 'Obi-Wan Kenobi')
+})
+
+test('themes in common lift by rarity, and a catch-all keyword lifts nothing', () => {
+  const start = title('Start', [keyword('asylum'), keyword('everywhere')])
+  const first = title('First', [])
+  const catchAll = title('Catch-all', [keyword('everywhere')])
+  const rare = title('Rare', [keyword('asylum')])
+  const fillers = Array.from({ length: 6 }, (_, i) => title(`F ${i}`, []))
+  const library = Array.from({ length: 200 }, (_, i) => title(`L ${i}`, [keyword('everywhere')]))
+  const { view, at } = build([start, first, catchAll, rare, ...fillers, ...library])
+  const neighbours = near(...[first, catchAll, rare, ...fillers].map(at))
+  const order = names(
+    view,
+    scoreCandidates({ view, start: at(start), neighbours, record: new Map(), exclude: () => false })
+  )
+  // It passes the one just above it, and not one further off: themes nudge.
+  assert.deepEqual(order.slice(0, 3), ['First', 'Rare', 'Catch-all'])
+
+  assert.equal(keywordRarity(200, 200), 0)
+  assert.ok(keywordRarity(2, 200) > keywordRarity(50, 200))
+  // More titles than the scope counts, or none, is no signal rather than a negative one.
+  assert.equal(keywordRarity(300, 200), 0)
+  assert.equal(keywordRarity(0, 200), 0)
+  assert.equal(themeLift(0), 0)
+  // The first theme says most: ten times the rarity is nowhere near ten times the lift.
+  assert.ok(themeLift(50) < 2.5 * themeLift(5))
+  // No tie is worth the whole spread, however many themes two titles share, or
+  // Christopher Robin's page opens with live-action remakes (F-226).
+  assert.ok(themeLift(80) < 1 && TIE_WEIGHTS.author < 1)
+})
+
+test('only an author lifts: not a lead, a camera credit or the next part of a series', () => {
+  assert.equal(creditLift(roleBit('director')), TIE_WEIGHTS.author)
+  assert.equal(creditLift(roleBit('creator')), TIE_WEIGHTS.author)
+  assert.equal(creditLift(roleBit('writer')), TIE_WEIGHTS.writer)
+  for (const role of ['lead', 'cinematographer', 'composer', 'franchise', 'actor', 'editor', 'studio'] as const) {
+    assert.equal(creditLift(roleBit(role)), 0, role)
+  }
+  // The weaker side decides: wrote one and directed the other counts as a writer.
+  const start = title('Start', [writer('Two Hats')])
+  const first = title('First', [])
+  const directed = title('Directed', [director('Two Hats')])
+  const fillers = Array.from({ length: 8 }, (_, i) => title(`F ${i}`, []))
+  const { view, at } = build([start, first, directed, ...fillers])
+  const neighbours = near(...[first, directed, ...fillers].map(at))
+  const candidates = scoreCandidates({ view, start: at(start), neighbours, record: new Map(), exclude: () => false })
+  const scoreOf = (name: string) => candidates[names(view, candidates).indexOf(name)].score
+  // Nine steps from first to last, five of them the spread: a step is a fifth.
+  assert.ok(Math.abs(scoreOf('Directed') - (scoreOf('First') - 1 / 5 + TIE_WEIGHTS.writer)) < 1e-9)
+})
+
+test('a shared cinematographer is a reason on the card and moves nothing', () => {
+  const start = title('Start', [cinematographer('Roger Deakins')])
+  const closest = title('Closest', [])
+  const shot = title('Shot', [cinematographer('Roger Deakins')])
+  const fillers = Array.from({ length: 8 }, (_, i) => title(`F ${i}`, []))
+  const { view, at } = build([start, closest, shot, ...fillers])
+  const listed = [closest, ...fillers.slice(0, 4), shot, ...fillers.slice(4)]
+  const candidates = scoreCandidates({
+    view,
+    start: at(start),
+    neighbours: near(...listed.map(at)),
+    record: new Map(),
+    exclude: () => false,
+  })
+  assert.deepEqual(names(view, candidates), listed.map((t) => t.title))
+  assert.ok(candidates[5].reasons.some((r) => r.kind === 'shared'))
+})
+
+test('the order does not depend on how wide or how high the cosine band sits', () => {
+  // Another embedding model puts the same neighbours in another band.
+  const start = title('Start', [director('Author'), keyword('heist')])
+  const titles = Array.from({ length: 20 }, (_, i) =>
+    title(`T ${i}`, [...(i === 7 ? [director('Author')] : []), ...(i % 6 === 5 ? [keyword('heist')] : [])])
+  )
+  const { view, at } = build([start, ...titles])
+  const order = (scale: number, offset: number) =>
+    names(
+      view,
+      scoreCandidates({
+        view,
+        start: at(start),
+        neighbours: titles.map((t, i) => ({ title: at(t), similarity: offset + scale * (1 - i / 20) ** 2 })),
+        record: new Map(),
+        exclude: () => false,
+      })
+    )
+  const narrow = order(0.05, 0.75)
+  assert.notDeepEqual(narrow, titles.map((t) => t.title), 'the lifts do something')
+  assert.deepEqual(order(0.4, 0.2), narrow)
+})
+
+test('the spread is the neighbours past the first few, and without one the embedding order stands', () => {
+  assert.equal(neighbourSpread([]), 0)
+  assert.equal(neighbourSpread([0.9]), 0)
+  assert.equal(neighbourSpread([0.8, 0.8, 0.8]), 0)
+  // Four near-copies at the top do not stretch the unit.
+  assert.ok(Math.abs(neighbourSpread([0.99, 0.98, 0.97, 0.96, 0.8, 0.78, 0.76]) - 0.04) < 1e-9)
+  assert.ok(Math.abs(neighbourSpread([0.8, 0.7]) - 0.1) < 1e-9)
+  // One neighbour of its own type: nothing to measure, so no lift.
+  const start = title('Start', [director('Author')])
+  const film = title('Film', [director('Author')])
+  const show = title('Show', [], 'series')
+  const { view, at } = build([start, film, show])
+  const candidates = scoreCandidates({
+    view,
+    start: at(start),
+    neighbours: near(at(show), at(film)),
+    record: new Map(),
+    exclude: () => false,
+  })
+  assert.deepEqual(names(view, candidates), ['Show', 'Film'])
+  assert.ok(candidates.every((c) => Number.isFinite(c.score)))
+})
+
+test('a title off the neighbour list never passes one on it, however strong the credit', () => {
+  const start = title('Start', [director('Author')])
+  const neighbours = Array.from({ length: 6 }, (_, i) => title(`N ${i}`, []))
+  const off = title('Off', [director('Author')])
+  const { view, at } = build([start, ...neighbours, off])
+  const candidates = scoreCandidates({
+    view,
+    start: at(start),
+    neighbours: near(...neighbours.map(at)),
+    record: new Map(),
+    exclude: () => false,
+  })
+  assert.equal(names(view, candidates).at(-1), 'Off')
+  assert.equal(candidates.at(-1)!.quadrant, 'linkedDifferent')
 })
 
 test('one shared person fills at most MAX_PER_SHARED_ENTITY places in a list; the rest move up', () => {
@@ -623,20 +797,4 @@ test('one shared person fills at most MAX_PER_SHARED_ENTITY places in a list; th
   // The close list keeps the same rule.
   const director7 = Array.from({ length: CLOSE_ITEMS }, (_, i) => candidate(i + 1, 7))
   assert.equal(pickClose(director7).length, MAX_PER_SHARED_ENTITY)
-})
-
-// Guards the craft-role strength against the blend: with a shared person worth
-// as much as closeness, a cinematographer at the old 0.8 would lift a title
-// halfway down the neighbours above the closest one (0.225 + 0.36 > 0.45).
-test('a cinematographer alone does not outrank the closest title', () => {
-  const start = title('Start', [cinematographer('Roger Deakins')])
-  const closest = title('Closest', [])
-  const shot = title('Shot', [cinematographer('Roger Deakins')])
-  const fillers = Array.from({ length: 8 }, (_, i) => title(`F ${i}`, []))
-  const { view, at } = build([start, closest, shot, ...fillers])
-  const neighbours = [closest, ...fillers.slice(0, 4), shot, ...fillers.slice(4)].map(at)
-  const order = scoreCandidates({ view, start: at(start), neighbours, record: new Map(), exclude: () => false }).map(
-    (c) => view.index.titles[c.title].title
-  )
-  assert.ok(order.indexOf('Closest') < order.indexOf('Shot'), order.join(', '))
 })
