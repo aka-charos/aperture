@@ -3321,6 +3321,10 @@ Qwen against DeepSeek is −0.063 ± 0.022 (7 / 20): it agrees on 68% of the pic
 
 Checked with the table temporary: noting 13,702 offerable titles takes 2.3 s; a page with a stored order takes about 370 ms against 340 on a single connection (14 titles, warm). The job was run against a stand-in model server, not a real model.
 
+**First live batches (2026-12-25).** 40 titles, two Sonnet 5.6 agents, 530,000 tokens in all (about 13,000 a title) and 50 to 80 seconds a batch of 20; every title got its full number of picks. A page keeps 5.8 of its 12 titles on average, and takes as long as before.
+
+- **The import dropped picks whose title lacked its closing bracket.** One agent copied the year after each title, the other left off what the library ends some titles with ("Kingdom Of Heaven" for "Kingdom Of Heaven (Directors Cut)", "The Outsider" for "The Outsider (2020)"): 25 of 573 picks, the first three of The Rings of Power among them. All 25 numbers were right. The import now compares both sides without closing brackets too; the number tells two editions apart. Three other numbers were miscounted, and their titles settled them.
+
 Checked on the live library with the table temporary: Session 9 loses 9 and House of 9, Paddington 2 loses The Conjuring 2, Christopher Robin gains Paddington and Finding Neverland. The whole library (12,711 films, 991 shows) is about $21 at the rate paid here, plus about $0.0015 per new title.
 
 **Cost of the trial:** $0.66 over 482 calls. The app recorded $0.51 of it: OpenRouter reports `cost` 0 with a real `upstream_inference_cost` for calls it routes to DeepSeek itself, which is how it reports a request made on the account's own provider key. Anything that caps spend by `llm_inference_calls.cost` must take the greater of the two columns.

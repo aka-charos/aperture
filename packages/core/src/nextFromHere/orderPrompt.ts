@@ -234,6 +234,13 @@ Example: {"${firstNumber}": ["17|Some Title", "4|Another Title"], "${Math.min(fi
 const comparable = (title: string) => title.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 /** Drops the "(1999)" or "(2017, series)" an agent may copy along with a title. */
 const withoutFacts = (title: string) => title.replace(/\s*\(\d{4}(?:, series)?\)(?:\s*\|.*)?\s*$/, '')
+/**
+ * Drops every bracket a title ends with. A library's own titles carry them
+ * ("Kingdom Of Heaven (Directors Cut)", "The Outsider (2020)") and an agent
+ * leaves them off, so the two sides are also compared without them. "(500)
+ * Days of Summer" keeps its own, and a title that is all bracket stays whole.
+ */
+const withoutEnding = (title: string) => withoutFacts(title).replace(/(?:\s*\([^()]*\))+\s*$/, '') || title
 
 /** One title of a batch, read back. */
 export interface BatchAnswer {
@@ -242,7 +249,7 @@ export interface BatchAnswer {
   title: string
   /** Refs, closest first. */
   picks: string[]
-  /** Entries whose number and title disagreed: taken by title when the list holds it once, else dropped. */
+  /** Entries whose number and title disagreed: taken by title when only one line has it, else dropped. */
   mismatched: number
   /** Enough to store. */
   usable: boolean
@@ -261,16 +268,22 @@ export function readBatchAnswers(key: OrderBatchKey, answers: unknown): BatchAns
     for (const entry of entries) {
       const text = String(entry)
       const bar = text.indexOf('|')
-      const named = [text.slice(bar + 1), withoutFacts(text.slice(bar + 1))].map(comparable)
-      const matches = ([, title]: [string, string]) => named.includes(comparable(title))
+      const said = text.slice(bar + 1)
+      const named = [said, withoutFacts(said)].map(comparable)
+      const inFull = ([, title]: [string, string]) => named.includes(comparable(title))
+      const shortened = ([, title]: [string, string]) =>
+        comparable(withoutEnding(title)) === comparable(withoutEnding(said))
       const line = bar > 0 ? asked.candidates[Number(text.slice(0, bar)) - 1] : undefined
-      if (line && matches(line)) {
+      // The number says which "Dune" was meant, so here the shorter name is enough.
+      if (line && (inFull(line) || shortened(line))) {
         picks.add(line[0])
         continue
       }
       mismatched += 1
-      const byTitle = asked.candidates.filter(matches)
-      if (bar > 0 && byTitle.length === 1) picks.add(byTitle[0][0])
+      if (bar <= 0) continue
+      const full = asked.candidates.filter(inFull)
+      const byTitle = full.length > 0 ? full : asked.candidates.filter(shortened)
+      if (byTitle.length === 1) picks.add(byTitle[0][0])
     }
     out.push({
       number: asked.number,

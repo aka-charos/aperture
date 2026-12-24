@@ -250,6 +250,32 @@ test('an agent’s answers count only where number and title agree, or the title
   assert.deepEqual(readBatchAnswers(key, null), [])
 })
 
+test('a title without the bracket the library ends it with is still that title', () => {
+  const titles = [
+    'Kingdom Of Heaven (Directors Cut)',
+    'The Outsider (2020)',
+    'Dune',
+    'Dune (Extended)',
+    'Raised by Wolves (2020)',
+    'Cursed (2005)',
+    'Cursed (2020)',
+    '(500) Days of Summer',
+    'Alien (Remastered)',
+  ]
+  const key = {
+    version: 1 as const,
+    exportedAt: '2026-12-25T00:00:00.000Z',
+    titles: [{ number: 1, ref: 'movie:0', title: 'Start', candidates: titles.map((title, i): [string, string] => [`movie:${i + 1}`, title]) }],
+  }
+  const read = (...entries: string[]) => readBatchAnswers(key, { 1: entries })[0]
+  const agreed = read('1|Kingdom of Heaven', '2|The Outsider (2020, series)', '4|Dune', '3|Dune (2021)', '9|Alien (Remastered) (1979)')
+  assert.deepEqual(agreed.picks, ['movie:1', 'movie:2', 'movie:4', 'movie:3', 'movie:9'], 'the number tells two editions apart')
+  assert.equal(agreed.mismatched, 0)
+  const slipped = read('9|Raised by Wolves', '1|Dune', '1|Cursed', '1|Days of Summer', '7|Dune (Remastered)')
+  assert.deepEqual(slipped.picks, ['movie:5', 'movie:3'], 'by title alone, a full match counts first and two short ones count for nothing')
+  assert.equal(slipped.mismatched, 5)
+})
+
 // ---------------------------------------------------------------------------
 
 test('a run stopped by failures in a row puts no title aside', () => {
