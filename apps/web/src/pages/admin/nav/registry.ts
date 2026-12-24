@@ -671,6 +671,11 @@ export const ADMIN_ENTRIES: readonly AdminEntry[] = [
         labelKey: 'settingsNextFromHere.sizeLabel',
         aliases: ['count', 'how many', 'related items', 'limit'],
       },
+      {
+        anchor: 'next-model-order',
+        labelKey: 'settingsNextFromHere.orderTitle',
+        aliases: ['ai order', 'rerank', 're-order', 'llm', 'deepseek'],
+      },
     ],
   },
   {

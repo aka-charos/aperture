@@ -771,6 +771,10 @@
           "title": "Recommendation Explanations",
           "description": "Rewrite the explanations on everyone's current picks without re-scoring anything"
         },
+        "globalNext": {
+          "title": "Next from here",
+          "description": "Order the titles closest to each film and show, for the suggestions on every title's page"
+        },
         "globalAnalysis": {
           "title": "Title Analysis",
           "description": "Write grounded critical analysis for titles that have none, a few hundred per run"
@@ -901,6 +905,10 @@
         "configPreviewManualRuns": "Manual only - no automatic runs",
         "configRunLimit": "Items per run",
         "configRunLimit_titles": "Titles per run",
+        "configRunLimit_nextOrders": "Titles per run",
+        "configRunLimitHint_nextOrders": "The most titles one run will ask about, scheduled or manual. Each is one short model call. Leave blank for the default ({{default}}).",
+        "runLimitCaption_nextOrders_one": "Up to {{count}} title per run",
+        "runLimitCaption_nextOrders_other": "Up to {{count}} titles per run",
         "configRunLimitHint": "The most items one run will work through, scheduled or manual. Leave blank for the default ({{default}}).",
         "configRunLimitHint_titles": "The most titles one run will attempt, scheduled or manual. Each takes about one to three minutes, and a run still going when the next one is due makes that one skip. Leave blank for the default ({{default}}).",
         "configRunLimitInvalid": "Enter a whole number from {{min}} to {{max}}.",
@@ -1396,7 +1404,7 @@
     },
     "nextFromHere": {
       "title": "Next from here",
-      "blurb": "How many suggestions a title's page shows"
+      "blurb": "How many suggestions a title's page shows, and the model that orders them"
     },
     "discoveryTuning": {
       "title": "Discovery tuning",
@@ -3999,7 +4007,13 @@
     "save": "Save",
     "saved": "Saved.",
     "loadError": "Couldn't load this setting.",
-    "saveError": "Couldn't save this setting."
+    "saveError": "Couldn't save this setting.",
+    "orderTitle": "Ordered by a language model",
+    "orderDescription": "Similarity alone can put a title high for a number, a place or a word it shares with another. For each title, a language model can choose from the nearest ones the titles that really feel alike, and those are listed first. The choice is made once per title, stored, and used for everyone. Titles without one keep the similarity order.",
+    "orderSwitch": "List titles in the model's order",
+    "orderCoverage": "{{ordered}} of {{total}} titles have been ordered",
+    "orderByModel": "{{model}}: {{titles}}",
+    "orderJob": "Open the ordering job"
   },
   "settingsDiscoveryGenreStrips": {
     "title": "Discovery — genre strips (TMDb)",

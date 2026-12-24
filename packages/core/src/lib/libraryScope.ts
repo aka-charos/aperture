@@ -220,6 +220,19 @@ export async function getLibraryScopeForUser(
 }
 
 /**
+ * The household's scope: every library the operator switched on, no account's
+ * narrowing and no rating ceiling. For work done once for everyone, whose
+ * results are narrowed again for each reader.
+ */
+export async function getHouseholdLibraryScope(): Promise<LibraryScope> {
+  return resolveLibraryScope({
+    libraries: await loadConfiguredLibraries(),
+    userLibraryIds: null,
+    maxParentalRating: null,
+  })
+}
+
+/**
  * Store one account's library permission as the server reports it. Called by
  * the user sync and at sign-in; a failed read leaves the stored value alone.
  */

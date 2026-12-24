@@ -378,6 +378,7 @@ Upstream had the Watch Stats page — genres, decades, ratings, people, studios 
 
 - **What to watch after a title** (`/next`), starting from your most recent title you finished and did not rate badly, or any title you pick, or **Surprise me**.
 - **Close in feel**: the title's nearest neighbours, each with up to three reasons you can check — someone on both, someone whose titles you keep coming back to, shared themes, a studio or network you favour, and where it ranks among titles of its kind.
+- **Ordered by a language model, if you want it** (`order-next-from-here`): once per title, the Text Generation model picks from the nearest titles the ones that really feel alike, so a film no longer stands high for sharing a number or a place. Stored for everyone, never sent anyone's viewing; titles without an order keep the similarity order, and an agent outside Aperture can do the work in batches instead.
 - **People rows**: what the director, writers, leads and others made in a different feel, weighed by how you have answered their titles rather than by how rare the credit is; then rows for the title's themes, studios and networks.
 - **Take me somewhere** walks several steps for you, and the page keeps your trail as you follow one suggestion to the next; save it as a playlist, or switch to a map of the same suggestions.
 - Only titles you have not finished, started or rated are suggested as close in feel, from the libraries you can open; the people rows show what you have seen too, faded, and **Hide what I've seen** leaves it out.
@@ -667,9 +668,9 @@ Everything runs as a named job with live progress, a log, cancellation and run h
 | `generate-movie-recommendations`, `generate-series-recommendations`             | 04:00   |
 | `refresh-assistant-suggestions`, `refresh-ai-pricing`, `auto-request-top-picks` | 00:00   |
 
-**Manual by default** (`generate-title-analysis`, `link-analysis-mentions`, the three translation jobs, `refresh-library-gaps` and `refresh-series-gaps` can be given a schedule; the rest are manual only)
+**Manual by default** (`generate-title-analysis`, `link-analysis-mentions`, `order-next-from-here`, the three translation jobs, `refresh-library-gaps` and `refresh-series-gaps` can be given a schedule; the rest are manual only)
 
-`full-reset-movie-recommendations` · `full-reset-series-recommendations` · `rebuild-taste-profiles` · `refresh-recommendation-explanations` · `check-recommendation-explanations` · `refresh-embedding-centering` · `evaluate-recommender` · `generate-title-analysis` · `link-analysis-mentions` · `translate-title-synopses` · `translate-title-analyses` · `translate-person-biographies` · `remove-legacy-libraries` · `refresh-library-gaps` · `refresh-series-gaps`
+`full-reset-movie-recommendations` · `full-reset-series-recommendations` · `rebuild-taste-profiles` · `refresh-recommendation-explanations` · `check-recommendation-explanations` · `refresh-embedding-centering` · `evaluate-recommender` · `generate-title-analysis` · `link-analysis-mentions` · `order-next-from-here` · `translate-title-synopses` · `translate-title-analyses` · `translate-person-biographies` · `remove-legacy-libraries` · `refresh-library-gaps` · `refresh-series-gaps`
 
 > Jobs at the same cadence are staggered by minute offset to avoid contention. `reconcile-discovery-requests` runs ahead of the discovery run so a title declined in Seerr can return the same night, and `sync-home-sections` runs after Top Picks refresh so the home row reads that morning's list. Anything that spends money on model calls polls for cancellation between calls, not just between users. With [legacy library output](#legacy-library-output--now-a-switch) off, `sync-movie-libraries`, `sync-series-libraries` and `refresh-top-picks` still run but write nothing, and their cards say so.
 

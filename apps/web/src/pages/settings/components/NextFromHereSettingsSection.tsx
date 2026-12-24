@@ -7,11 +7,13 @@ import {
   Card,
   CardContent,
   CircularProgress,
+  Stack,
   TextField,
   Typography,
 } from '@mui/material'
 import SkipNextOutlinedIcon from '@mui/icons-material/SkipNextOutlined'
 import SaveIcon from '@mui/icons-material/Save'
+import { NextModelOrderCard, type ModelOrderStatus } from './NextModelOrderCard'
 
 /** The setting with its limits, all decided by the API (core `nextFromHere/summarySize.ts`). */
 interface SummarySize {
@@ -19,10 +21,12 @@ interface SummarySize {
   default: number
   min: number
   max: number
+  modelOrder: ModelOrderStatus
 }
 
 /**
- * How many suggestions Next from here shows on a title's page. The limits come
+ * How many suggestions Next from here shows on a title's page, and below it the
+ * orders a language model made (`NextModelOrderCard`). The limits come
  * with the value and are stated and offered as the field's range, but whether a
  * value is accepted is the API's decision alone (core `summarySize.ts`): the
  * card sends what was typed and reports a refusal.
@@ -91,6 +95,25 @@ export function NextFromHereSettingsSection() {
     }
   }
 
+  /** False when the switch could not be saved. */
+  const saveUseModelOrder = async (useModelOrder: boolean): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/settings/next-from-here', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ useModelOrder }),
+      })
+      if (!res.ok) return false
+      // Only the switch's own part: a size being typed above stays as it is.
+      const { modelOrder } = (await res.json()) as SummarySize
+      setSetting((current) => (current ? { ...current, modelOrder } : current))
+      return true
+    } catch {
+      return false
+    }
+  }
+
   if (loading) {
     return (
       <Card>
@@ -101,7 +124,7 @@ export function NextFromHereSettingsSection() {
     )
   }
 
-  return (
+  const sizeCard = (
     <Card>
       <CardContent>
         <Box display="flex" alignItems="center" gap={1} mb={2}>
@@ -160,5 +183,12 @@ export function NextFromHereSettingsSection() {
         )}
       </CardContent>
     </Card>
+  )
+
+  return (
+    <Stack spacing={3}>
+      {sizeCard}
+      {setting && <NextModelOrderCard status={setting.modelOrder} onChange={saveUseModelOrder} />}
+    </Stack>
   )
 }

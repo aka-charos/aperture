@@ -1,12 +1,13 @@
 # Next from here
 
-The admin side of [Next from here](../features/next-from-here.md): how many suggestions every title's page shows in its right column.
+The admin side of [Next from here](../features/next-from-here.md): how many suggestions every title's page shows in its right column, and the language model that can put them in order.
 
 ## Where It Lives
 
-Admin console → **Recommendations** → **Next from here** (`/admin/recommendations/next-from-here`). One number:
+Admin console → **Recommendations** → **Next from here** (`/admin/recommendations/next-from-here`):
 
-**"Suggestions on a title page"**: 12 by default, from 1 to 50.
+- **"Suggestions on a title page"**: 12 by default, from 1 to 50.
+- **"List titles in the model's order"**: on by default, with how many titles have been ordered and by which model.
 
 ## What the Number Controls
 
@@ -21,6 +22,46 @@ Suggestions are ordered by how close they feel to the title, and that closeness 
 The closer to 50 you set it, the more often a page needs the wider search, and the suggestions take a moment longer to appear.
 
 At least one suggestion is always shown. No value turns the column off.
+
+## Ordering by a Language Model
+
+Similarity compares descriptions, so it can put a title high for a number, a place or a word: *9* near *Session 9*, *The Conjuring 2* near *Paddington 2*. A language model knows the titles themselves. Given the nearest ones, it picks up to 30 that really feel alike, best first, and those lead the list on the title's page, on the Next from here page and in **Take me somewhere**. On a real library this beat the similarity order for films and for shows.
+
+**What to expect:**
+
+- Nothing changes until a title has been ordered. A title without an order keeps the similarity order.
+- An order is made once per title, stored, and shared by everyone. What each person has already seen, and the libraries they can open, are left out when the page is drawn.
+- The model gets titles, years, genres, keywords and synopses. It never gets anyone's viewing.
+- Switching **List titles in the model's order** off keeps the stored orders, so you can switch back at any time.
+
+### With the job
+
+`order-next-from-here` (Jobs → **Global**) asks the [Text Generation](text-models.md) model, one short call per title, your household's most watched titles first. It is manual until you give it a schedule, and stops after 500 titles a run unless you change that in its schedule. With DeepSeek V4.1 Flash the trial paid about $0.0015 a title, so a library of 13,700 titles is roughly $20 once.
+
+After the first pass, give it a daily schedule: a run then asks only about titles added since. A new title also appears on the pages of the few titles it is closest to, without asking about those again. A title is asked about again only when five newer ones have picked it.
+
+If the model gives no usable answer, the title keeps what it had and is tried again after a week. Five failures in a row stop the run.
+
+A small local model may not be worth running: in the trial a 35B one did no better than the similarity order. After a change of model, open a few pages you know before ordering the whole library.
+
+### With an agent outside Aperture
+
+The same questions can be answered in batches by an agent such as Claude Code, and imported. The job and the batches can take turns: each skips what the other has done.
+
+1. Write the batches inside the container, 20 titles in each:
+
+   ```
+   docker exec aperture node /app/apps/api/dist/nextOrders.js export /tmp/next-orders --titles 200
+   ```
+
+2. Copy the folder out with `docker cp aperture:/tmp/next-orders .`. Each `batch-001.txt` holds its own instructions. Give one file to each agent, and have it write `batch-001.picks.json` beside it.
+3. Copy the folder back with `docker cp next-orders/. aperture:/tmp/next-orders` and import it. The name after `--model` is what the console shows:
+
+   ```
+   docker exec aperture node /app/apps/api/dist/nextOrders.js import /tmp/next-orders --model claude-sonnet
+   ```
+
+Every pick carries its number and its title, so a miscounted line is caught. Batches without answers are left alone, and an answer never replaces a newer one. Use an empty folder for the next export, after importing this one, or it asks about the same titles again.
 
 ## What Changed from "Related"
 

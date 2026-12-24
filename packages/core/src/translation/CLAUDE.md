@@ -4,7 +4,7 @@ Loaded when working in `packages/core/src/translation/`. The integration's share
 
 ## People's biographies
 
-- **Switch and job.** Own switch `biographyEnabled` (absent = off), job `translate-person-biographies`, seeded manual. It runs over the people `refresh-analysis-people` keeps (`analysisLinkedPeople` via `householdScope()`), using the synopsis `instruction` under a biography prompt (`buildBiographySystemPrompt`).
+- **Switch and job.** Own switch `biographyEnabled` (absent = off), job `translate-person-biographies`, seeded manual. It runs over the people `refresh-analysis-people` keeps (`analysisLinkedPeople` via `getHouseholdLibraryScope()`), using the synopsis `instruction` under a biography prompt (`buildBiographySystemPrompt`).
 - **The job translates what the profile shows, decided by the API.** The job never reads the person caches itself. The executor hands it each person's text from `storedShownBiographies` (`apps/api/src/routes/discover/personPage.ts`).
   - That function decides from stored answers only, never asking TMDb or the media server. Its rule is `storedBiographyState`, pure, pinned against `profileFrom` in `test:routes`.
   - The media server's biography comes first, merged by `shownBiography` as the route merges it.

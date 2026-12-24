@@ -39,6 +39,12 @@ The ratings job runs deliberately ahead of the recommendation run, so a regenera
 | `refresh-recommendation-explanations` | manual | Rewrite explanations for the newest completed run **without re-scoring** — use after changing the Text Generation model, to apply [decision model](decision-model.md) verdicts, or to repair generic fallbacks; cancellable |
 | `check-recommendation-explanations` | manual | Ask the decision model four questions about each current explanation (context title claimed as the reason, unsupported link, invented fact, spoiler). Stores the answers for the Decision model card and changes nothing viewers see |
 
+## Next from Here
+
+| Job | Default schedule | What it does |
+|-----|------------------|--------------|
+| `order-next-from-here` | manual (schedulable) | Ask the Text Generation model to order the titles nearest to each film and show, so [Next from here](next-from-here.md#ordering-by-a-language-model) lists what really feels alike; one short call per title, the most watched first, then only titles added since. **Titles per run**: default 500 |
+
 ## Title Analysis & Translation
 
 | Job | Default schedule | What it does |

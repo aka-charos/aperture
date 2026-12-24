@@ -40,7 +40,9 @@ import {
   getJobProgress,
   updateJobProgress,
   generateTitleAnalyses,
+  getHouseholdLibraryScope,
   linkAnalysisMentions,
+  orderNextFromHere,
   mentionsRoleLabel,
   generateTitleTranslations,
   generateAnalysisTranslations,
@@ -75,7 +77,7 @@ import { releaseJob, runTriggers } from './state.js'
 import { MEDIA_SERVER_JOBS, mediaServerTurns, runInTurn } from './mediaServerTurns.js'
 import { jobDefinitions } from './definitions.js'
 import { resolveRunLimit } from './runLimit.js'
-import { UNANSWERED_IN_A_ROW_LIMIT, householdScope, refreshAnalysisPeople } from '../discover/refreshAnalysisPeople.js'
+import { UNANSWERED_IN_A_ROW_LIMIT, refreshAnalysisPeople } from '../discover/refreshAnalysisPeople.js'
 import { storedShownBiographies } from '../discover/personPage.js'
 
 const logger = createChildLogger('jobs-executor')
@@ -453,6 +455,33 @@ async function executeJob(name: string, jobId: string, trigger: JobTrigger): Pro
         }
         break
       }
+      // The language model's order of each title's nearest neighbours, read by
+      // Next from here (core nextFromHere/orderJob.ts).
+      case 'order-next-from-here': {
+        createJobProgress(jobId, name, 1)
+        setJobStep(jobId, 0, 'Ordering the titles closest to each title')
+
+        const runLimit = jobDefinitions.find((j) => j.name === name)?.runLimit
+        const maxTitles = runLimit
+          ? resolveRunLimit(runLimit, (await getJobConfig(name)).maxItemsPerRun)
+          : undefined
+
+        const result = await orderNextFromHere({
+          scope: await getHouseholdLibraryScope(),
+          maxTitles,
+          onLog: (level, message) => addLog(jobId, level, message),
+          shouldCancel: () => isJobCancelled(jobId),
+          onProgress: ({ processed, total, current }) =>
+            updateJobProgress(jobId, processed, total, current),
+        })
+        logger.info({ job: name, jobId, ...result }, `✅ Next from here ordering complete`)
+        if (result.stopped) {
+          failJob(jobId, 'Five titles in a row could not be ordered; check the Text Generation role in Admin > AI')
+        } else if (!result.cancelled) {
+          completeJob(jobId, { ...result })
+        }
+        break
+      }
       // TMDb data for every person the analyses link, so a hover card answers
       // from the cache (routes/discover/refreshAnalysisPeople.ts). Asks TMDb
       // only about people never looked up or older than 90 days.
@@ -566,7 +595,7 @@ async function executeJob(name: string, jobId: string, trigger: JobTrigger): Pro
           // The biography each profile shows, decided by the profile's own rule
           // from stored answers, so the job translates what readers see.
           listPeople: async () => {
-            const scope = await householdScope()
+            const scope = await getHouseholdLibraryScope()
             const shouldCancel = () => isJobCancelled(jobId)
             const listed = await analysisLinkedPeople(scope, { shouldCancel })
             if (listed.cancelled) {

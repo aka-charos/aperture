@@ -23,15 +23,13 @@ import type { FastifyBaseLogger } from 'fastify'
 import {
   analysisLinkedPeople,
   forgetPersonDetails,
-  loadConfiguredLibraries,
+  getHouseholdLibraryScope,
   loadPersonCacheStates,
   getPersonMediaServerDetails,
   personMediaServerDetailsDue,
   normalizePersonNameKey,
   PERSON_DATA_MAX_AGE_MS,
   personDataDue,
-  resolveLibraryScope,
-  type LibraryScope,
   type PersonCacheState,
 } from '@aperture/core'
 import { loadPersonProfile } from './personPage.js'
@@ -80,20 +78,6 @@ const NEVER_LOOKED_UP: PersonCacheState = {
   detailsCachedAt: null,
 }
 
-/**
- * The scope the analyses' people are listed in: the household, every library
- * the operator has switched on, no account's narrowing, no rating ceiling.
- * Shared with `translate-person-biographies`, which translates for the same
- * people.
- */
-export async function householdScope(): Promise<LibraryScope> {
-  return resolveLibraryScope({
-    libraries: await loadConfiguredLibraries(),
-    userLibraryIds: null,
-    maxParentalRating: null,
-  })
-}
-
 /** A stored answer missing, or past the refresh job's age. */
 function answerIsOld(at: Date | string | null): boolean {
   if (at == null) return true
@@ -109,7 +93,9 @@ export async function refreshAnalysisPeople(
   options: RefreshAnalysisPeopleOptions
 ): Promise<RefreshAnalysisPeopleResult> {
   const { log, onLog, shouldCancel } = options
-  const scope = await householdScope()
+  // As the household, like `translate-person-biographies`, which translates
+  // for the same people.
+  const scope = await getHouseholdLibraryScope()
 
   const listed = await analysisLinkedPeople(scope, { shouldCancel })
   const result: RefreshAnalysisPeopleResult = {

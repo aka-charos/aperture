@@ -28,6 +28,7 @@ import BiotechIcon from '@mui/icons-material/Biotech'
 import HomeIcon from '@mui/icons-material/Home'
 import DeleteSweepIcon from '@mui/icons-material/DeleteSweep'
 import FactCheckIcon from '@mui/icons-material/FactCheck'
+import SkipNextIcon from '@mui/icons-material/SkipNext'
 import SlideshowIcon from '@mui/icons-material/Slideshow'
 import SubtitlesIcon from '@mui/icons-material/Subtitles'
 import TranslateIcon from '@mui/icons-material/Translate'
@@ -75,6 +76,7 @@ export const JOB_ICONS: Record<string, React.ReactNode> = {
   'generate-title-analysis': <TheatersIcon />,
   'link-analysis-mentions': <LinkIcon />,
   'refresh-analysis-people': <PeopleIcon />,
+  'order-next-from-here': <SkipNextIcon />,
   'find-season-recaps': <SlideshowIcon />,
   'translate-title-synopses': <SubtitlesIcon />,
   'translate-title-analyses': <TranslateIcon />,
@@ -118,6 +120,7 @@ export const JOB_COLORS: Record<string, string> = {
   'generate-title-analysis': '#e91e63',
   'link-analysis-mentions': '#c2185b',
   'refresh-analysis-people': '#ad1457',
+  'order-next-from-here': '#7c3aed',
   'find-season-recaps': '#c2410c',
   'translate-title-synopses': '#0d9488',
   'translate-title-analyses': '#0d9488',

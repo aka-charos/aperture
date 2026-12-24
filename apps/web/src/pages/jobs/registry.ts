@@ -117,6 +117,13 @@ export const GLOBAL_JOB_CATEGORIES: JobCategory[] = [
     color: '#e91e63',
     jobs: ['generate-title-analysis', 'link-analysis-mentions', 'refresh-analysis-people'],
   },
+  // What a language model puts closest to each title, for every title's page.
+  {
+    titleKey: 'admin.jobsPage.categories.globalNext.title',
+    descriptionKey: 'admin.jobsPage.categories.globalNext.description',
+    color: '#7c3aed',
+    jobs: ['order-next-from-here'],
+  },
   // Its own category: these write no analysis — they translate text the
   // library already holds (the plot and full synopsis, and the stored film
   // analyses, and the biographies of the people they link), sharing one

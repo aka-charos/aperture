@@ -230,8 +230,8 @@ System configuration including media server, AI providers, recommendation algori
 | GET | `/api/settings/n8n` | — |
 | PUT | `/api/settings/n8n` | — |
 | POST | `/api/settings/n8n/test` | — |
-| GET | `/api/settings/next-from-here` | Suggestions shown on a title's page |
-| PATCH | `/api/settings/next-from-here` | Set how many suggestions a title's page shows |
+| GET | `/api/settings/next-from-here` | Suggestions shown on a title's page, and the stored model orders |
+| PATCH | `/api/settings/next-from-here` | Set how many suggestions a title's page shows, or whether the stored model orders are used |
 | GET | `/api/settings/omdb` | Get OMDb configuration |
 | PATCH | `/api/settings/omdb` | Update OMDb configuration |
 | POST | `/api/settings/omdb/test` | Test OMDb connection |

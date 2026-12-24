@@ -4,33 +4,36 @@
  *
  * It reads three things it does not own: the Trails credits index (people,
  * franchises, studios and networks per title, narrowed to the viewer's scope
- * by `libraryScopeSql`), the similarity graph's embedding neighbours, and the
- * viewer's own record — what they finished (the watched tick's reading,
- * `getWatchStatusForUser`) and how they rated it.
+ * by `libraryScopeSql`), the similarity graph's embedding neighbours (search.ts),
+ * and the viewer's own record — what they finished (the watched tick's reading,
+ * `getWatchStatusForUser`) and how they rated it. Where a language model has
+ * ordered a title's neighbours, that stored order leads (modelOrder.ts,
+ * orderStore.ts); the page itself never calls a model.
  */
 
 import { query } from '../lib/db.js'
 import type { LibraryScope } from '../lib/libraryScope.js'
 import { createChildLogger } from '../lib/logger.js'
 import { WATCH_HISTORY_EXCLUDABLE_SQL, WATCH_HISTORY_PLAYED_SQL } from '../recommender/watchedExclusion.js'
-import { getSimilarMovies, getSimilarSeries } from '../similarity/index.js'
 import { entityView, resolve, titleView, viewFor, type TrailEntity, type TrailTitle } from '../trails/index.js'
 import type { TrailView } from '../trails/graph.js'
 import { formatTitleRef, rolesOf, type LinkRole, type TitleRef } from '../trails/rules.js'
 import { getWatchStatusForUser } from '../watching/watchedItems.js'
 import { mapLinks } from './map.js'
-import { candidatesWithin, comparableNeighbours, type NeighbourSearch } from './neighbours.js'
+import { withPickedNeighbours } from './modelOrder.js'
+import { candidatesWithin, type NeighbourSearch } from './neighbours.js'
+import { loadModelOrder } from './orderStore.js'
 import { moreRows, peopleRows, type PeopleRow } from './people.js'
 import {
   CLOSE_ITEMS,
   LIKED_WEIGHT,
   MAP_PER_ROW,
-  NEIGHBOUR_POOL,
   STARTS_OFFERED,
   WALK_BUDGET_MS,
   WALK_STEPS,
   titleWeight,
 } from './rules.js'
+import { neighboursOf, similaritiesTo } from './search.js'
 import {
   pickClose,
   scoreCandidates,
@@ -43,9 +46,24 @@ import {
   type ViewerTitle,
 } from './taste.js'
 import { walkSteps } from './walk.js'
-import { getNextSummarySize } from './settings.js'
+import { getNextSummarySize, getUseModelOrder } from './settings.js'
 
-export { getNextSummarySizeLimits, setNextSummarySize } from './settings.js'
+export { getNextSummarySizeLimits, getUseModelOrder, setNextSummarySize, setUseModelOrder } from './settings.js'
+export { modelOrderCoverage, type ModelOrderCoverage } from './orderStore.js'
+export {
+  DEFAULT_MAX_NEXT_ORDERS_PER_RUN,
+  orderNextFromHere,
+  type NextOrdersOptions,
+  type NextOrdersResult,
+} from './orderJob.js'
+export {
+  exportOrderBatches,
+  importOrderBatch,
+  picksFileName,
+  type ExportedBatch,
+  type ImportedBatch,
+} from './orderBatches.js'
+export type { OrderBatchKey } from './orderPrompt.js'
 
 export {
   CLOSE_ITEMS as NEXT_CLOSE_ITEMS,
@@ -246,33 +264,26 @@ function pickStarts(
   return out
 }
 
-/** The start's embedding neighbours, closest first within each media type; empty when it has no embedding. */
-async function neighboursOf(
-  view: TrailView,
-  scope: LibraryScope,
-  start: number,
-  limit: number = NEIGHBOUR_POOL
-): Promise<NeighbourSearch> {
-  const title = view.index.titles[start]
-  const options = { limit, includeCrossMedia: true, scope }
+/**
+ * What a language model put closest to the start, closest first, each with its
+ * similarity; empty when nothing is stored for it, the operator switched the
+ * stored orders off, or they could not be read (the page then lists by
+ * similarity, as it does for a title never asked about). Picks outside the
+ * viewer's scope are left out.
+ */
+async function picksOf(view: TrailView, start: number): Promise<Neighbour[]> {
+  const ref = view.index.titles[start]
   try {
-    const result =
-      title.type === 'movie' ? await getSimilarMovies(title.id, options) : await getSimilarSeries(title.id, options)
-    const { kept, more } = comparableNeighbours(
-      result.connections,
-      (connection) => connection.item.type === title.type,
-      limit
-    )
-    const neighbours: Neighbour[] = []
-    for (const connection of kept) {
-      const position = view.index.byRef.get(formatTitleRef({ type: connection.item.type, id: connection.item.id }))
-      if (position !== undefined) neighbours.push({ title: position, similarity: connection.similarity })
+    if (!(await getUseModelOrder())) return []
+    const titles: number[] = []
+    for (const pick of await loadModelOrder(ref)) {
+      const title = view.index.byRef.get(pick)
+      if (title !== undefined && title !== start && view.allowed[title]) titles.push(title)
     }
-    return { neighbours, more }
+    return await similaritiesTo(view, start, titles)
   } catch (err) {
-    // The credits still answer; only the "close in feel" side is lost.
-    logger.warn({ err, ref: formatTitleRef(title) }, 'Next from here: no embedding neighbours')
-    return { neighbours: [], more: false }
+    logger.warn({ err, ref: formatTitleRef(ref) }, 'Next from here: the stored order could not be read')
+    return []
   }
 }
 
@@ -436,19 +447,27 @@ async function candidatesFor(
   from: { early?: Promise<NeighbourSearch> | null; visited?: ReadonlySet<number> } = {}
 ): Promise<Candidate[]> {
   const { view, record, seen, avoided, context } = prepared
+  const [first, picked] = await Promise.all([from.early ?? neighboursOf(view, scope, start), picksOf(view, start)])
+  const picks = picked.map(({ title }) => title)
+  // A pick may lie deeper than the page searches, so it is added at each depth.
+  const withPicks = (search: NeighbourSearch): NeighbourSearch => ({
+    ...search,
+    neighbours: withPickedNeighbours(search.neighbours, picked),
+  })
   return candidatesWithin(
-    await (from.early ?? neighboursOf(view, scope, start)),
+    withPicks(first),
     wanted,
     (neighbours) =>
       scoreCandidates({
         view,
         start,
         neighbours,
+        picks,
         record: record.titles,
         exclude: (title) => seen(title) || avoided.has(title) || from.visited?.has(title) === true,
         context,
       }),
-    (limit) => neighboursOf(view, scope, start, limit)
+    async (limit) => withPicks(await neighboursOf(view, scope, start, limit))
   )
 }
 

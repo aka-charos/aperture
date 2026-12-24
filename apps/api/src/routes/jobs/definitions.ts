@@ -7,6 +7,7 @@ import {
   DEFAULT_MAX_ANALYSIS_TRANSLATIONS_PER_RUN,
   DEFAULT_MAX_BIOGRAPHY_TRANSLATIONS_PER_RUN,
   DEFAULT_MAX_MENTION_TITLES_PER_RUN,
+  DEFAULT_MAX_NEXT_ORDERS_PER_RUN,
   DEFAULT_MAX_RECAP_SEASONS_PER_RUN,
   DEFAULT_MAX_TITLES_PER_RUN,
   DEFAULT_MAX_TRANSLATIONS_PER_RUN,
@@ -148,6 +149,21 @@ export const jobDefinitions: JobDefinition[] = [
     description:
       'Looks up on TMDb every person the film and series analyses link who has never been looked up, and anyone whose stored TMDb data is older than 90 days, so the card shown on hovering a name opens at once. A run where nobody is due asks TMDb nothing. People someone views are also checked again in the background at most once a week, without waiting.',
     cron: null,
+  },
+  // === Next from here (core nextFromHere/orderJob.ts, F-228) ===
+  // Schedulable with a cap, seeded manual: a first pass is one paid call for
+  // every title in the library, which is the operator's to start.
+  {
+    name: 'order-next-from-here',
+    description:
+      "Asks the Text Generation model to order the titles nearest to each film and show, so Next from here lists what really feels alike rather than what only shares a word, a place or a number. One short call per title, the most watched titles first, up to the per-run limit; the list is stored for everyone and nobody's viewing is sent. A title without a list keeps the similarity order. Once the library is done, a run asks only about titles added since, and about the few that many newer titles now sit close to.",
+    cron: null,
+    runLimit: {
+      default: DEFAULT_MAX_NEXT_ORDERS_PER_RUN,
+      min: 1,
+      max: 20000,
+      unit: 'nextOrders',
+    },
   },
   // === Season recaps (YouTube, through fastCRW; core recaps/) ===
   // Seeded daily with a small cap: no model calls, but every season is a

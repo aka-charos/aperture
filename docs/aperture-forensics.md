@@ -3232,3 +3232,85 @@ Same direction for each viewer. The Lowdown ([F-200](#f-200)'s case): Justified:
 What is left are titles a shared theme lifts, or whose rival is over the per-person cap: every closer title was scored. Two rules (`nextFromHere/neighbours.ts`): a title of the other type further than the last own-type one of a list that was cut off is dropped (`comparableNeighbours`), and a list that comes up short searches twice as deep, up to `MAX_NEIGHBOUR_POOL` (`candidatesWithin`). The unit stays the first 50 (`SPREAD_NEIGHBOURS`), or searching deeper would reorder the page. Cost: another lookup, only when needed: page time at 12 is unchanged (p50 325 ms before, 328 after), at 50 it goes from 381 to 700. Not chosen: always searching deep (a cold lookup of 300 takes about five times one of 75), and dropping without searching further (short lists for exactly the viewers who watch most).
 
 **Evidence.** `test:next-from-here`: the Christopher Robin and Lowdown cases, lifts by role, theme rarity and its ceiling, the order unchanged when the cosine band is moved or stretched, no neighbours to measure, a title off the list never above one on it, the walk, a show beyond the last film searched, the deeper search and its limits. Not exercised: the lists in a browser.
+
+## F-227
+
+**Taking the title, the network and studio, or the country and language out of the embedded text does not fix odd neighbours (trial, 2026-12-24; nothing shipped).**
+
+**Why it was tried.** On 33 title pages of the deployed build most lists read well and about nine did not: Session 9 listed 9 and House of 9, Paddington 2 listed The Conjuring 2, nine of Severance's twelve were Apple TV shows, six of The Machinist's twelve were Spanish. Across the library 23% of the ten nearest to a film whose title ends in "2" (its own series out) end in "2" too, against 0.85% of all films. `gemini-embedding-001`, called immune to title words in [F-095](#f-095), does worse on numbers: 32%.
+
+**Trial.** 628 titles, each embedded three more ways through the app's own text builders: no title (T); also no network or studio (TN); also no country or language (TNC). `now` is the stored vector. Judges as in [F-226](#f-226), series-mates left out, nDCG at 12, difference ± standard error.
+
+| | starts | now | T | TN | TNC |
+|---|---|---|---|---|---|
+| films, both sides re-embedded, among 370 | 30 | 0.372 | +0.052 ± 0.028 | +0.044 ± 0.024 | +0.050 ± 0.025 |
+| shows, both sides re-embedded, among 258 | 62 | 0.330 | −0.010 ± 0.014 | −0.003 ± 0.016 | −0.011 ± 0.016 |
+| films, only the start re-embedded, whole library | 80 | 0.117 | +0.002 ± 0.005 | +0.003 ± 0.005 | +0.006 ± 0.006 |
+| shows, the same | 63 | 0.237 | −0.001 ± 0.009 | +0.011 ± 0.009 | +0.002 ± 0.010 |
+| films judged by the analyses, the same | 59 | 0.145 | +0.020 ± 0.014 | +0.020 ± 0.013 | +0.016 ± 0.014 |
+
+The film gain with both sides changed is the one hint, at under two standard errors on 30 starts. Re-embedding only the start understates a change (compare the first two rows with the same pools scored that way), so the whole-library rows are a floor, not a refusal.
+
+**The facts are said elsewhere in the document.** Same-country share of the ten nearest among films went 70.3% → 67.7% without the country and language lines, among shows 74.7% → 70.6%: names and settings carry it. Same-network share among shows went 22.5% → 14.7% without the network and studio lines, with no change in the score. Two of the odd pairs were never about the title: "Session 9" is in that film's synopsis and the hero of 9 has the number on his back; Paddington 2 and The Conjuring 2 are both sequels set in London, and among the 370 films The Conjuring 2 stayed the closest or second closest to Paddington 2 in every version.
+
+**Also tried: TMDb's own recommendations as a lift** on the shipped order, judged by the analyses (185 starts, both of TMDb's pages, titles outside the search included). At a lift of 0.2 to 1.0 spreads the change was +0.002 to +0.004 ± 0.005, and more starts got worse than better at every size. Read by eye the lists are odd in their own way (Not Without Hope for The Machinist).
+
+**Decision.** No re-embed: it costs `rebuild-taste-profiles` and a regenerate for everyone, against a gain not shown for shows and only hinted at for films. The better matches are often near but not at the top (from The Machinist, Jacob's Ladder is 87th and Transsiberian 91st), which points at judging the nearest titles again with something that knows the films, not at the text; tried next in [F-228](#f-228). To reopen the title question for films, re-embed both sides of a larger film pool; the whole trial cost $0.07.
+
+## F-228
+
+**A language model picking from a title's nearest 100 beats the shipped order, on films and on shows (trial, 2026-12-24; built 2026-12-25).**
+
+**Method.** For each start, the first 100 titles of its own type in the shipped order ([F-226](#f-226)) were shuffled and sent with title, year, genres and 170 characters of synopsis; the start with 700 characters and its keywords. The model returns its 15 closest, best first. The prompt asks for closeness as an experience (story, tone, mood, themes, pace, style, audience) and says a shared word or number in the title, place, network, studio, year or one actor is not closeness. Blend = reciprocal ranks, `1/(10 + model rank) + w/(10 + shipped rank)`; w = 0 is the model's order, w = 0.25 keeps its picks and lets the shipped order arrange them, w = 1 lets passed-over titles back in. The cap of two per shared person applies to both sides. Judges as in F-226.
+
+**Choosing the setup**, 40 films judged by the analyses, nDCG at 12, shipped 0.264:
+
+| | w = 0 | w = 0.5 | w = 1 | cost per title |
+|---|---|---|---|---|
+| `deepseek-v4.1-flash-1017`, effort low | +0.032 | +0.063 | +0.061 | $0.0015 |
+| the same, titles and genres only | +0.032 | +0.061 | +0.052 | $0.0011 |
+| the same, effort none | −0.001 | +0.036 | +0.038 | $0.0005 |
+| `deepseek-v4.1-flash-1214`, effort low | −0.005 | +0.011 | +0.029 | $0.0019 |
+
+Standard errors are 0.027 to 0.040, so only the last two rows' weakness was used: effort low with synopses went on.
+
+**Result on titles not used above** (difference ± standard error; better / worse, the rest unchanged):
+
+| | starts | shipped | w = 0 | w = 0.25 | w = 1 |
+|---|---|---|---|---|---|
+| films judged by the analyses | 150 | 0.225 | +0.044 ± 0.019 (52 / 34) | +0.045 ± 0.018 (54 / 33) | +0.040 ± 0.013 (51 / 25) |
+| shows judged by TMDb | 68 | 0.260 | +0.031 ± 0.020 (33 / 30) | +0.037 ± 0.019 (31 / 31) | +0.046 ± 0.013 (40 / 22) |
+
+The gain does not hang on the weight. A perfect order of the same 100 would score 0.65 and 0.73, so most of what a judge names is still missed, and about half of what the analyses name is outside the 100. About five of the twelve shown titles stay.
+
+**What the model adds is knowing the titles, not reading the synopses and not fame.** With the 100 candidates given as title, year and genres alone (the start kept its synopsis and keywords) it gained as much as with their synopses and chose 74% of the same titles (40 films). Fame was the other candidate, since both judges name well-known titles. Ordering the same 100 by IMDb votes loses 0.105 on films and 0.151 on shows; votes blended in as a second rank gain +0.023 ± 0.012 on films at the best of four weights and nothing on shows; and swapping each of the model's twelve for the passed-over title nearest to it in votes loses 0.206 and 0.218. The model does lean to better-known titles (median votes on films 36,000 against 28,000 shipped). Its gain on films is largest where the start is least known (+0.080 ± 0.027 for the bottom third by votes), though the thirds are not clearly apart. Not run: the same with titles hidden, which would show what the synopses give by themselves.
+
+**By eye**, 23 pages with up to 30 titles of the other type added to the prompt: the nine odd pages of [F-227](#f-227) read well (Session 9 gains Jacob's Ladder and The Ward and loses 9 and House of 9; The Machinist gains Memento, The Jacket and One Hour Photo; Severance gains Maniac and Homecoming) and none of the fourteen others reads worse. w = 1 leaves 9 on Session 9 and The Conjuring 2 on Paddington 2; w = 0.25 removes both. The model takes more titles of the other type than the shipped order (half of Se7en's twelve are shows); that mix was read, not scored.
+
+**Other models, same prompt and candidates, films judged by the analyses, w = 0.25.** Qwen4-35B-A3B (8 bits, the operator's own machine, effort low) was stopped by the operator after 70 films. Sonnet did 40 as two Claude Code agents of 20 films each, candidates without synopses.
+
+| | films | against the shipped order | right titles in its 15 |
+|---|---|---|---|
+| shipped order | 70 | | 59 of 100 |
+| DeepSeek | 70 | +0.030 ± 0.026 (21 / 13) | 66 |
+| Qwen4-35B-A3B | 70 | −0.033 ± 0.030 (15 / 19) | 58 |
+| shipped order | 40 | | 35 of 55 |
+| DeepSeek | 40 | +0.050 ± 0.034 (13 / 8) | 38 |
+| Sonnet | 40 | +0.065 ± 0.043 (14 / 10) | 40 |
+
+Qwen against DeepSeek is −0.063 ± 0.022 (7 / 20): it agrees on 68% of the picks and finds no more than the shipped order already holds. Letting the shipped order arrange its picks brings it level with today (0.000 ± 0.021), no better, and without thinking it is worse still (−0.089 ± 0.047 on 35). Sonnet and DeepSeek are not apart. By eye Qwen's odd pages read better than the shipped ones, about 8 of 12 titles the same as DeepSeek's, with misses such as Ghost Ship for Session 9. Speed and use: Qwen 14 s a title, one at a time (the whole library in 2.3 days); Sonnet about 250,000 tokens per 20 films, so some 170 million for the library, and the app cannot start it. Qwen returns its picks as plain numbers or as objects with the position beside the number; a reader that takes the first field reads 1 to 15.
+
+**Upkeep.** A vector depends only on its own title's text, so an arrival changes an older title's list only by entering it. Over 500 older films, the newest 271 (a year's arrivals here) hold 1.5 places of the nearest 100 and no film has ten; the newest 1,000 hold 6, and 18% of films have ten or more. So a new title needs one call, and an older one a repeat only once enough of its 100 are new.
+
+**Built** (`next_title_orders`, `0239`; job `order-next-from-here`; batches through `apps/api/src/nextOrders.ts`). What the numbers settled:
+
+- **Thirty picks, or a third of a short list.** Over 133 pairs of a viewer and a film they had watched, half had seen more than three of its 15 picks, so 12 places ran past them. Sonnet asked again for 26 to 30 on the 40 films scored +0.057 ± 0.034 (17 / 8) against +0.065 with 15, and held 50 of the 55 right titles instead of 42. Not repeated with DeepSeek.
+- **80 candidates of the title's own type**, not 100: places 81 to 100 held 5 of the 183 right picks. Up to 30 of the other type, only as close as the search can vouch for (`comparableNeighbours`), which for most films is a handful.
+- **An arrival joins an older list only from its own first five** (`JOIN_WITHIN`). Among 127 picks between two titles that were both asked, a title ranked 1 to 5 picked the other back 75% of the time, 30 of 51 in its own first five; ranked 6 to 10, 44%; 11 to 15, 40%. A pair neither way: 11%.
+- **A title is asked again when five newer ones picked it** (`ASK_AGAIN_AFTER`). A judgement, not measured.
+- The page reads the stored row, the arrivals and the picks' similarities by id, and adds no deeper search: asking 150 places instead of 75 costs about 200 ms a page.
+- Batches leave synopses out except for recent titles, as the trial's cheaper prompt did as well; the job keeps them.
+
+Checked on the live library with the table temporary: Session 9 loses 9 and House of 9, Paddington 2 loses The Conjuring 2, Christopher Robin gains Paddington and Finding Neverland. The whole library (12,711 films, 991 shows) is about $21 at the rate paid here, plus about $0.0015 per new title.
+
+**Cost of the trial:** $0.66 over 482 calls. The app recorded $0.51 of it: OpenRouter reports `cost` 0 with a real `upstream_inference_cost` for calls it routes to DeepSeek itself, which is how it reports a request made on the account's own provider key. Anything that caps spend by `llm_inference_calls.cost` must take the greater of the two columns.

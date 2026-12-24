@@ -23,7 +23,9 @@ On a title's own page each card has room for one reason, and it is always the on
 
 ### How the list is ordered
 
-How close a title feels decides the order. Two things can move a title up a little:
+How close a title feels decides the order. Aperture finds the nearest titles in your library by comparing what each one is about. Your admin can also have an AI model go through those nearest titles once and pick the ones that really feel alike; those picks then come first, and the numbers in **Close in feel** follow them. It knows a title only by its description and by what it has learned about films and shows, never by who watched it.
+
+For a title nobody has asked the model about yet, and for everything after its picks, the comparison alone decides, and two things can move a title up a little:
 
 - **Themes it shares with the start**, the rarer the better. A theme found all over your library moves almost nothing.
 - **The same director**, or for a show the same creator. A shared writer counts for less, because a writer credit also names the authors of the books and comics a title adapts.

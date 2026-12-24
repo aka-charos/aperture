@@ -1,10 +1,12 @@
 /**
- * The stored size of a title page's suggestion list (summarySize.ts holds the
- * rule). One `system_settings` row; absent means the default.
+ * The two stored settings of Next from here, each one `system_settings` row:
+ * the size of a title page's suggestion list (summarySize.ts holds the rule;
+ * absent means the default), and whether the orders a language model made are
+ * used (orderStore.ts; absent means yes, and off leaves them stored).
  *
- * Read on every title page, so the value is kept in memory for
- * `SIZE_CACHE_MS`; a save here replaces it at once, and a change made any
- * other way (a restore, a hand edit) shows within that time.
+ * Both are read on every title page, so a value is kept in memory for
+ * `CACHE_MS`; a save here replaces it at once, and a change made any other way
+ * (a restore, a hand edit) shows within that time.
  */
 
 import { getSystemSetting, setSystemSetting } from '../settings/systemSettings.js'
@@ -18,12 +20,13 @@ import {
 } from './summarySize.js'
 
 const KEY = 'next_summary_size'
-const SIZE_CACHE_MS = 60_000
+const MODEL_ORDER_KEY = 'next_model_order'
+const CACHE_MS = 60_000
 
 let cached: { value: number; readAt: number } | null = null
 
 export async function getNextSummarySize(): Promise<number> {
-  if (cached && Date.now() - cached.readAt < SIZE_CACHE_MS) return cached.value
+  if (cached && Date.now() - cached.readAt < CACHE_MS) return cached.value
   const value = readSummarySize(await getSystemSetting(KEY))
   cached = { value, readAt: Date.now() }
   return value
@@ -44,4 +47,18 @@ export async function setNextSummarySize(value: number): Promise<void> {
   if (problem) throw new RangeError(`Suggestions on a title page ${problem}`)
   await setSystemSetting(KEY, String(value), "Suggestions on a title's page (Next from here)")
   cached = { value, readAt: Date.now() }
+}
+
+let useModelOrder: { value: boolean; readAt: number } | null = null
+
+export async function getUseModelOrder(): Promise<boolean> {
+  if (useModelOrder && Date.now() - useModelOrder.readAt < CACHE_MS) return useModelOrder.value
+  const value = (await getSystemSetting(MODEL_ORDER_KEY)) !== 'false'
+  useModelOrder = { value, readAt: Date.now() }
+  return value
+}
+
+export async function setUseModelOrder(value: boolean): Promise<void> {
+  await setSystemSetting(MODEL_ORDER_KEY, String(value), 'Next from here: list titles in the order a model gave them')
+  useModelOrder = { value, readAt: Date.now() }
 }

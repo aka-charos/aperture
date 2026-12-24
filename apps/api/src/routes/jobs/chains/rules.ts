@@ -291,6 +291,9 @@ export const JOB_FEEDS: ReadonlyArray<readonly [string, string]> = [
   ['refresh-top-picks', 'auto-request-top-picks'],
   // The exclusion set is rebuilt from request status at the start of a run.
   ['reconcile-discovery-requests', 'generate-discovery-suggestions'],
+  // Next from here compares the titles nearest by embedding.
+  ['generate-movie-embeddings', 'order-next-from-here'],
+  ['generate-series-embeddings', 'order-next-from-here'],
   ['generate-title-analysis', 'link-analysis-mentions'],
   ['generate-title-analysis', 'translate-title-analyses'],
   ['link-analysis-mentions', 'refresh-analysis-people'],

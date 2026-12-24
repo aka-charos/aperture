@@ -238,6 +238,8 @@ export const JOB_SCHEDULE_DEFAULTS: Record<
   'translate-person-biographies': { scheduleType: 'manual', hour: 0, minute: 0 },
   // One model call per analysis; a cadence is the operator's decision.
   'link-analysis-mentions': { scheduleType: 'manual', hour: 0, minute: 0 },
+  // One paid model call a title, and a first pass is the whole library.
+  'order-next-from-here': { scheduleType: 'manual', hour: 0, minute: 0 },
 }
 
 const CONFIG_COLUMNS = `job_name, schedule_type, schedule_hour, schedule_minute,

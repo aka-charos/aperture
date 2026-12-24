@@ -9,6 +9,7 @@
 import { MIN_SKEW_SCORE, skewOf } from '../lib/tasteEvidence.js'
 import type { TrailView } from '../trails/graph.js'
 import { roleBit } from '../trails/rules.js'
+import { closestFirst, picksFirst } from './modelOrder.js'
 import {
   CLOSE_ITEMS,
   LIKED_WEIGHT,
@@ -222,7 +223,8 @@ export interface Candidate {
    * Only its order means anything. A neighbour scores 1 or more: how far it is
    * from the furthest neighbour, in the start's own spread, plus its lifts
    * (rules.ts `TIE_WEIGHTS`). A title off the neighbour list scores below 1,
-   * by the role it shares, so it never passes one that feels close.
+   * by the role it shares, so it never passes one that feels close. A title a
+   * model picked scores above them all (modelOrder.ts `picksFirst`).
    */
   score: number
   reasons: Reason[]
@@ -248,6 +250,12 @@ export interface CandidateInput {
    * QUOTES is still among its own type.
    */
   neighbours: readonly Neighbour[]
+  /**
+   * What a language model put closest to the start, closest first (modelOrder.ts):
+   * these come before everything else. Absent or empty, the order is the one
+   * described above.
+   */
+  picks?: readonly number[]
   record: ReadonlyMap<number, ViewerTitle>
   /** Titles never to suggest: the viewer's finished ones. */
   exclude: (title: number) => boolean
@@ -279,21 +287,25 @@ export function scoreCandidates(input: CandidateInput): Candidate[] {
   const fromStart = majorCredits(view, start)
   const startThemes = linkingKeywords(view, start)
   const context = input.context ?? tasteContext(view, record)
-  // Rank within the neighbour's own media type, 0 the closest.
-  const rankOf = new Map<number, number>()
+  const picks = input.picks ?? []
   const similarityOf = new Map<number, number>()
-  const typeCount = { movie: 0, series: 0 }
   const startType = view.index.titles[start].type
   const ownType: number[] = []
   let furthest = Infinity
   for (const { title, similarity } of input.neighbours) {
+    if (similarityOf.has(title)) continue
+    similarityOf.set(title, similarity)
+    if (view.index.titles[title].type === startType) ownType.push(similarity)
+    if (similarity < furthest) furthest = similarity
+  }
+  // Rank within the neighbour's own media type, 0 the closest.
+  const rankOf = new Map<number, number>()
+  const typeCount = { movie: 0, series: 0 }
+  for (const title of closestFirst(input.neighbours, picks)) {
     if (rankOf.has(title)) continue
     const type = view.index.titles[title].type
     rankOf.set(title, typeCount[type])
     typeCount[type] += 1
-    similarityOf.set(title, similarity)
-    if (type === startType) ownType.push(similarity)
-    if (similarity < furthest) furthest = similarity
   }
   const spread = neighbourSpread(ownType)
   const libraryTitles = context.base.availableByType.movie + context.base.availableByType.series
@@ -407,7 +419,7 @@ export function scoreCandidates(input: CandidateInput): Candidate[] {
 
   // Deterministic: score, then index position.
   out.sort((a, b) => b.score - a.score || a.title - b.title)
-  return out
+  return picksFirst(out, picks)
 }
 
 /** Every keyword on a title, the common ones too: a rarity of near nothing adds near nothing. */
