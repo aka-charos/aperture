@@ -90,7 +90,7 @@ The job stops after five failures in a row and says the problem is the retrieval
 
 ## Season Recaps
 
-The `find-season-recaps` job ([Global jobs](global-jobs.md#season-recaps)) uses the service too, in a way analysis does not: its **YouTube** engine for one search per season (links only, no pages fetched), then a raw read of each candidate's YouTube watch page for the facts the recap rules check (length, views, upload date, channel, whether it may be embedded, English captions). It needs no setting of its own and no YouTube key; with the service off the job does nothing and says why. Its requests queue behind an analysis run like any other.
+The `find-season-recaps` job ([Series jobs](series-jobs.md#season-recaps)) uses the service too, in a way analysis does not: its **YouTube** engine for one search per season (links only, no pages fetched), then a raw read of each candidate's YouTube watch page for the facts the recap rules check (length, views, upload date, channel, whether it may be embedded, English captions). It needs no setting of its own and no YouTube key; with the service off the job does nothing and says why. Its requests queue behind an analysis run like any other.
 
 ## The Assistant's Web Search
 

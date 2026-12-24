@@ -739,6 +739,10 @@
           "title": "{{appName}} Libraries",
           "description": "Build AI recommendation libraries in your media server"
         },
+        "seriesRecaps": {
+          "title": "Season Recaps",
+          "description": "Find a YouTube recap for each season of the shows people watch, checked before it is offered on the show's page"
+        },
         "globalMeta": {
           "title": "Metadata Enrichment",
           "description": "Enrich with TMDb, OMDb, MDBList data and studio logos"
@@ -782,10 +786,6 @@
         "globalSynopsisTranslation": {
           "title": "Synopsis Translation",
           "description": "Machine-translate plots, full synopses, film analyses and people's biographies into the enabled interface languages"
-        },
-        "globalRecaps": {
-          "title": "Season Recaps",
-          "description": "Find a YouTube recap for each season of the shows people watch, checked before it is offered on the show's page"
         }
       },
       "jobNames": {

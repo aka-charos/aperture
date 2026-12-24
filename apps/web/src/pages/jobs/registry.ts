@@ -58,6 +58,14 @@ export const SERIES_JOB_CATEGORIES: JobCategory[] = [
     color: '#4f46e5',
     jobs: ['sync-series-libraries'],
   },
+  // TV only: it finds a YouTube recap per season (core recaps/) for the show
+  // pages, so it sits with the series jobs, not with analysis under Global.
+  {
+    titleKey: 'admin.jobsPage.categories.seriesRecaps.title',
+    descriptionKey: 'admin.jobsPage.categories.seriesRecaps.description',
+    color: '#c2410c',
+    jobs: ['find-season-recaps'],
+  },
 ]
 
 export const GLOBAL_JOB_CATEGORIES: JobCategory[] = [
@@ -108,14 +116,6 @@ export const GLOBAL_JOB_CATEGORIES: JobCategory[] = [
     descriptionKey: 'admin.jobsPage.categories.globalAnalysis.description',
     color: '#e91e63',
     jobs: ['generate-title-analysis', 'link-analysis-mentions', 'refresh-analysis-people'],
-  },
-  // Its own category: it reads no library text and writes no analysis; it
-  // finds YouTube videos (core recaps/) for the show pages.
-  {
-    titleKey: 'admin.jobsPage.categories.globalRecaps.title',
-    descriptionKey: 'admin.jobsPage.categories.globalRecaps.description',
-    color: '#c2410c',
-    jobs: ['find-season-recaps'],
   },
   // Its own category: these write no analysis — they translate text the
   // library already holds (the plot and full synopsis, and the stored film

@@ -41,6 +41,16 @@ In the legacy libraries, the writer keeps specials from jumping the queue on Emb
 - Its NFO plot carries an explanatory note, so it's identifiable if it's ever seen
 - Nothing is skipped — specials remain playable and progress-tracked
 
+## Season Recaps
+
+| Job | Default schedule | What it does |
+|-----|------------------|--------------|
+| `find-season-recaps` | daily 04:50 | Find one YouTube recap for each season, of the shows people have played or follow, that has a next season. Candidates come from TMDb's own recap listings and from fastCRW's YouTube search; each video's page is read through fastCRW for its length, views, upload date, channel and whether it may be embedded. A video is kept only when its title names the show and exactly that season (or seasons ending at it), it was uploaded after the season finished, it runs 2.5 to 45 minutes, has 5,000 views or more (TMDb's listings excepted), plays and may be embedded; anything unconfirmed is left out. A found recap is checked again every 30 days; a season with none is asked again weekly within 60 days of a new season, otherwise every 60 days. No model calls. Needs [fastCRW](crw.md). **Seasons per run**: default 25, 1–1,000 |
+
+Each season costs one fastCRW search (about ten seconds) and up to six page reads (a few seconds each), and fastCRW serves one request at a time, so a run beside a title analysis run makes both slower. A run's log lists every season with the video chosen, or what was refused and why. If fastCRW fails three seasons in a row (a search that answers no videos at all counts as a failure, since YouTube always answers something) the run stops as failed and the stored recaps stay as they were. The show's page offers a recap only where your server numbers the seasons as TMDb does: a show with a season past TMDb's last, or fuller than TMDb's, gets none. YouTube's search and watch pages are read as pages, not through its API: if YouTube changes them, runs find nothing new until fastCRW catches up, and nothing wrong is shown meanwhile.
+
+Viewers can report a recap as the wrong video on the show's page. That video is never picked for that season again, and the season is looked up on the next run.
+
 ## Reading the Results
 
 - `selected_rank` from the newest completed run is the order on My Recommendations, and in the legacy AI Picks libraries and their poster badges; [Emby home rows](home-rows.md) read the same run
