@@ -24,11 +24,14 @@ export interface StoredSeasonState {
   attemptedAt: string | null
   /** Premiere of the season after this one, as TMDb last said. */
   nextSeasonAirDate: string | null
+  /** The recap it shows has an open report: left alone until an admin rules (core recaps/reports.ts). Absent = no. */
+  underReport?: boolean
 }
 
 /** Whether a season is due a lookup at `now` (null state = never looked up). */
 export function seasonDue(state: StoredSeasonState | null, now: number): boolean {
   if (!state) return true
+  if (state.underReport === true) return false
   if (state.attemptedAt && now - Date.parse(state.attemptedAt) < FAILURE_BACKOFF_HOURS * 60 * 60 * 1000) {
     return false
   }

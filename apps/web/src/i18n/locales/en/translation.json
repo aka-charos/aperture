@@ -1202,6 +1202,33 @@
     },
     "nav": {
       "admin": "Admin"
+    },
+    "recapReports": {
+      "intro": "Season recaps viewers reported as the wrong video. Until you rule, each stays on its show page for everyone under a cover saying it was reported, and the Season Recaps job leaves that season alone. Confirm rejects the video for that season, and the next run looks for another one. Dismiss shows it again as before.",
+      "empty": "No reported recaps. Nothing is waiting for you.",
+      "loadFailed": "The reports could not be loaded. Try again later.",
+      "season": "Season {{n}}",
+      "seasonRange": "Season {{n}} (recaps seasons {{from}}–{{to}})",
+      "videoMeta": "{{minutes}} min · {{channel}} on YouTube",
+      "watch": "Watch",
+      "confirm": "Confirm: wrong video",
+      "dismiss": "Dismiss: video is fine",
+      "confirmed": "Confirmed. {{show}} season {{season}} will get a different recap on the next run.",
+      "dismissed": "Dismissed. The recap for {{show}} season {{season}} is shown again.",
+      "closedMeanwhile": "This report was already closed: someone ruled on it, the reporter withdrew it, or the season shows another video now.",
+      "resolveFailed": "The ruling could not be saved. Try again.",
+      "reportedBy": "{{name}}, {{when}}",
+      "formerUser": "A removed account",
+      "reasons": {
+        "wrongSeason": "Different season",
+        "wrongShow": "Different show",
+        "notRecap": "Not a recap",
+        "unavailable": "Does not play",
+        "other": "Something else",
+        "unknown": "No reason given"
+      },
+      "badge_one": "{{count}} reported recap waiting for you",
+      "badge_other": "{{count}} reported recaps waiting for you"
     }
   },
   "adminDocs": {
@@ -1465,6 +1492,10 @@
     "bitwarden": {
       "title": "Bitwarden secrets",
       "blurb": "Read API keys from Bitwarden Secrets Manager"
+    },
+    "recapReports": {
+      "title": "Recap reports",
+      "blurb": "Season recaps viewers reported as the wrong video"
     }
   },
   "watchStats": {
@@ -1889,8 +1920,25 @@
         "coveredBody": "Hidden in case you haven't seen this season yet.",
         "reveal": "I've seen it, show",
         "report": "Wrong video?",
-        "reported": "Thanks. This video won't be offered for this season again.",
-        "reportFailed": "The report couldn't be sent. Try again later."
+        "reportFailed": "The report couldn't be sent. Try again later.",
+        "reportedBody": "Reported as the wrong video. An admin will check it.",
+        "reportedByYouBody": "You reported this as the wrong video. An admin will check it.",
+        "watchAnyway": "Watch anyway",
+        "withdraw": "Undo report",
+        "withdrawFailed": "The report couldn't be undone. Try again later.",
+        "reportDialog": {
+          "title": "What's wrong with this recap?",
+          "body": "An admin will check your report. Until then the recap stays on this page for everyone, under a cover saying it was reported.",
+          "reasons": {
+            "wrongSeason": "It recaps a different season",
+            "wrongShow": "It's about a different show",
+            "notRecap": "It isn't a recap (an episode, trailer, review…)",
+            "unavailable": "It doesn't play",
+            "other": "Something else"
+          },
+          "note": "Anything to add? (optional)",
+          "send": "Send report"
+        }
       }
     },
     "missingSeasons": {

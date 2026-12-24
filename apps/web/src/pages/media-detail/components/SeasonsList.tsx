@@ -230,6 +230,7 @@ export function SeasonsList({ seasons, seasonAvailability, seriesId }: SeasonsLi
             recap={activeRecap}
             onReveal={recaps.reveal}
             onReport={recaps.report}
+            onWithdraw={recaps.withdraw}
           />
         )}
 

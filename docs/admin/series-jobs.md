@@ -51,7 +51,7 @@ Each season costs one fastCRW search (about ten seconds) and up to six page read
 
 Some shows have no season recaps on YouTube at all (a case-of-the-week mystery gets episode uploads and compilations, never "Season 3 Recap"). When two seasons of one show in a row turn up no video titled as a recap of that show, the run stops searching it: its other due seasons are stored as having none, without a search and without using up the run's season cap, and are asked again on the usual 60-day cadence. A season that already has a recap keeps it. The run's log says which show was skipped and why.
 
-Viewers can report a recap as the wrong video on the show's page. That video is never picked for that season again, by anyone, and the season is looked up on the next run.
+Viewers can report a recap as the wrong video on the show's page. A report removes nothing by itself: the recap stays for everyone under a cover saying it was reported, the job leaves that season alone, and you confirm or dismiss it under [Recap reports](recap-reports.md). Confirming means that video is never picked for that season again, by anyone, and the season is looked up on the next run.
 
 ## Reading the Results
 

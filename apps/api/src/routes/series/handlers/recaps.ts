@@ -3,7 +3,12 @@
  *
  * GET  /api/series/:id/recaps                  every season with a recap, and whether this viewer sees it covered
  * POST /api/series/:id/recaps/reveal           "I've seen this season": covers lift through it
- * POST /api/series/:id/recaps/:season/report   "wrong video": never shown for that season again
+ * POST /api/series/:id/recaps/:season/report   "wrong video?": an open report, for an admin to rule on
+ * DELETE /api/series/:id/recaps/:season/report the reporter withdraws their open report
+ *
+ * A report changes nothing until an admin rules (core recaps/reports.ts,
+ * admin routes in ./recapReports.ts), except that the recap is sent covered,
+ * with `reported: true`, to everyone: a wrong recap is usually a spoiler.
  *
  * A recap is never withheld because of the viewer's record: people watch
  * elsewhere. The record only decides the spoiler cover (`covered`, decided
@@ -15,12 +20,18 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import {
   highestPlayedSeason,
   numberingAgrees,
+  openRecapReport,
+  readRecapReportFlags,
   readSeasonNumbering,
   readShowRecaps,
   recapCovered,
+  recapReportNote,
   recordReveal,
-  reportWrongRecap,
   revealedThrough,
+  withdrawRecapReport,
+  RECAP_REPORT_NOTE_MAX,
+  RECAP_REPORT_REASONS,
+  type RecapReportReason,
 } from '@aperture/core'
 import { queryOne } from '../../../lib/db.js'
 import { requireAuth } from '../../../plugins/auth.js'
@@ -64,18 +75,29 @@ export function registerRecapsHandlers(fastify: FastifyInstance) {
         return reply.send({ seasons: [] })
       }
       const userId = request.user!.id
-      const [recaps, played, revealed, numbering] = await Promise.all([
+      const [recaps, played, revealed, numbering, reports] = await Promise.all([
         readShowRecaps(tmdbId),
         highestPlayedSeason(userId, tmdbId),
         revealedThrough(userId, tmdbId),
         readSeasonNumbering(tmdbId, request.params.id),
+        readRecapReportFlags(tmdbId, userId),
       ])
       return reply.send({
         // Recaps are stored by TMDb season and drawn on this library copy's
         // season: where the two numberings may disagree, none is sent.
         seasons: recaps
           .filter((r) => numberingAgrees({ season: r.season, ...numbering }))
-          .map((r) => ({ ...r, covered: recapCovered(r.season, played, revealed) })),
+          .map((r) => {
+            const flag = reports.get(r.season)
+            const reported = flag?.reported === true
+            return {
+              ...r,
+              // A reported recap is covered for everyone until an admin rules, "I've seen it" or not.
+              covered: reported || recapCovered(r.season, played, revealed),
+              reported,
+              reportedByYou: flag?.reportedByYou === true,
+            }
+          }),
       })
     }
   )
@@ -103,44 +125,87 @@ export function registerRecapsHandlers(fastify: FastifyInstance) {
     }
   )
 
-  fastify.post<{ Params: { id: string; season: number }; Body: { videoId: string } }>(
+  const reportParams = {
+    type: 'object',
+    properties: {
+      id: { type: 'string', format: 'uuid' },
+      season: { type: 'integer', minimum: 1, maximum: 1000 },
+    },
+    required: ['id', 'season'],
+  } as const
+  const videoIdProperty = { type: 'string', pattern: '^[A-Za-z0-9_-]{11}$' } as const
+
+  fastify.post<{
+    Params: { id: string; season: number }
+    Body: { videoId: string; reason: RecapReportReason; note?: string }
+  }>(
     '/api/series/:id/recaps/:season/report',
     {
       preHandler: requireAuth,
       schema: {
         tags: ['series'],
-        summary: 'Report a season\'s recap as the wrong video (it is never picked for that season again)',
-        params: {
-          type: 'object',
-          properties: {
-            id: { type: 'string', format: 'uuid' },
-            season: { type: 'integer', minimum: 1, maximum: 1000 },
-          },
-          required: ['id', 'season'],
-        },
+        summary: 'Report a season\'s recap as the wrong video, for an admin to confirm or dismiss',
+        params: reportParams,
         body: {
           type: 'object',
-          properties: { videoId: { type: 'string', pattern: '^[A-Za-z0-9_-]{11}$' } },
-          required: ['videoId'],
+          properties: {
+            videoId: videoIdProperty,
+            reason: { type: 'string', enum: [...RECAP_REPORT_REASONS] },
+            note: { type: 'string', maxLength: RECAP_REPORT_NOTE_MAX * 2 },
+          },
+          required: ['videoId', 'reason'],
         },
       },
     },
     async (request, reply) => {
       const tmdbId = await showTmdbId(request, request.params.id)
       if (tmdbId === null) return reply.status(404).send({ error: 'Series not found' })
-      const reported = await reportWrongRecap({
+      const outcome = await openRecapReport({
         tmdbId,
         season: request.params.season,
         videoId: request.body.videoId,
         userId: request.user!.id,
+        reason: request.body.reason,
+        note: recapReportNote(request.body.note),
       })
-      if (reported) {
+      if (outcome === 'reported') {
         logger.info(
-          { tmdbId, season: request.params.season, videoId: request.body.videoId, userId: request.user!.id },
+          {
+            tmdbId,
+            season: request.params.season,
+            videoId: request.body.videoId,
+            reason: request.body.reason,
+            userId: request.user!.id,
+          },
           'Season recap reported as wrong'
         )
       }
-      return reply.send({ reported })
+      // An earlier report of theirs on the same video is still a report: the same answer.
+      return reply.send({ reported: outcome !== 'notShown' })
+    }
+  )
+
+  fastify.delete<{ Params: { id: string; season: number }; Querystring: { videoId: string } }>(
+    '/api/series/:id/recaps/:season/report',
+    {
+      preHandler: requireAuth,
+      schema: {
+        tags: ['series'],
+        summary: 'Withdraw the viewer\'s own open report on a season\'s recap',
+        params: reportParams,
+        querystring: { type: 'object', properties: { videoId: videoIdProperty }, required: ['videoId'] },
+      },
+    },
+    async (request, reply) => {
+      const tmdbId = await showTmdbId(request, request.params.id)
+      if (tmdbId === null) return reply.status(404).send({ error: 'Series not found' })
+      const withdrawn = await withdrawRecapReport({
+        tmdbId,
+        season: request.params.season,
+        videoId: request.query.videoId,
+        userId: request.user!.id,
+      })
+      return reply.send({ withdrawn })
     }
   )
 }

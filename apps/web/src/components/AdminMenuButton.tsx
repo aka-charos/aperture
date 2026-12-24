@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
+  Badge,
   Box,
   Divider,
   IconButton,
@@ -14,9 +15,12 @@ import {
   Typography,
 } from '@mui/material'
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings'
+import FlagIcon from '@mui/icons-material/Flag'
 import SearchIcon from '@mui/icons-material/Search'
 import { useAdminSearch } from '@/hooks/useAdminSearch'
+import { useRecapReportCount } from '@/hooks/recapReportCount'
 import {
+  ADMIN_ENTRIES,
   ADMIN_GROUPS,
   adminEntriesInGroup,
   adminEntryPath,
@@ -35,12 +39,17 @@ import { ADMIN_ELEMENTS } from '@/pages/admin/nav/elements'
  * The popover opens on search, because naming the setting is faster than
  * finding it — the tree below is for when you do not have a name yet.
  */
+const recapReportsEntry = ADMIN_ENTRIES.find((entry) => entry.id === 'recap-reports')
+
 export function AdminMenuButton() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
   const { open: openSearch } = useAdminSearch()
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null)
+  // Only mounted for admins (Layout). Something waiting for an admin's ruling
+  // shows on the button itself, so nobody has to open the console to find out.
+  const recapReports = useRecapReportCount(true)
   // Same platform sniff GlobalSearch uses for its own shortcut hint.
   const shortcut = useMemo(
     () =>
@@ -61,14 +70,22 @@ export function AdminMenuButton() {
 
   return (
     <>
-      <Tooltip title={t('admin.nav.admin')}>
+      <Tooltip
+        title={
+          recapReports > 0
+            ? `${t('admin.nav.admin')} · ${t('admin.recapReports.badge', { count: recapReports })}`
+            : t('admin.nav.admin')
+        }
+      >
         <IconButton
           onClick={(e) => setAnchorEl(e.currentTarget)}
           size="small"
           aria-label={t('admin.nav.admin')}
           sx={{ mr: 0.5, color: inAdmin ? 'primary.main' : 'inherit' }}
         >
-          <AdminPanelSettingsIcon />
+          <Badge color="warning" badgeContent={recapReports} max={99}>
+            <AdminPanelSettingsIcon />
+          </Badge>
         </IconButton>
       </Tooltip>
 
@@ -110,6 +127,21 @@ export function AdminMenuButton() {
           </ListItemButton>
 
           <Divider sx={{ my: 0.5 }} />
+
+          {recapReportsEntry && recapReports > 0 && (
+            <>
+              <ListItemButton onClick={() => go(adminEntryPath(recapReportsEntry))}>
+                <ListItemIcon sx={{ minWidth: 36, color: 'warning.main' }}>
+                  <FlagIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText
+                  primary={t('admin.recapReports.badge', { count: recapReports })}
+                  primaryTypographyProps={{ fontSize: '0.875rem', fontWeight: 600 }}
+                />
+              </ListItemButton>
+              <Divider sx={{ my: 0.5 }} />
+            </>
+          )}
 
           {ADMIN_GROUPS.map((group) => {
             const entries = adminEntriesInGroup(group.id)

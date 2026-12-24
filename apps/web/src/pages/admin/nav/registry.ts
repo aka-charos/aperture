@@ -184,6 +184,15 @@ export const ADMIN_ENTRIES: readonly AdminEntry[] = [
     aliases: ['gaps', 'missing', 'collections', 'franchise', 'tmdb collection', 'seasons', 'tv', 'series', 'network'],
     ownsHeading: true,
   },
+  {
+    id: 'recap-reports',
+    group: 'library',
+    segment: 'recap-reports',
+    titleKey: 'adminNav.recapReports.title',
+    blurbKey: 'adminNav.recapReports.blurb',
+    docs: ['recap-reports', 'series-jobs'],
+    aliases: ['recap', 'recaps', 'youtube', 'wrong video', 'reported', 'reports', 'season recap'],
+  },
 
   // ------------------------------------------------------------ integrations
   {

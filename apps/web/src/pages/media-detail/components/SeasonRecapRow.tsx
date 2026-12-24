@@ -4,8 +4,10 @@ import { Box, Button, Typography } from '@mui/material'
 import SlideshowIcon from '@mui/icons-material/Slideshow'
 import VisibilityIcon from '@mui/icons-material/Visibility'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
+import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
 import { TrailerModal } from '@aperture/ui'
-import type { SeasonRecap } from '../hooks/useSeasonRecaps'
+import type { RecapReportReason, SeasonRecap } from '../hooks/useSeasonRecaps'
+import { RecapReportDialog } from './RecapReportDialog'
 
 /**
  * One season's YouTube recap inside the Episodes card. A season the viewer
@@ -13,19 +15,26 @@ import type { SeasonRecap } from '../hooks/useSeasonRecaps'
  * that one exists and a way to lift the cover ("I've seen it"), because they
  * may well have watched it somewhere else. The video's own title is never
  * shown (it can carry spoilers); the heading is ours.
+ *
+ * A recap someone reported as the wrong video stays, covered for everyone
+ * with a label saying so, until an admin rules; "Watch anyway" plays it, and
+ * the reporter may undo the report.
  */
 export function SeasonRecapRow({
   recap,
   onReveal,
   onReport,
+  onWithdraw,
 }: {
   recap: SeasonRecap
   onReveal: (season: number) => void
-  onReport: (season: number, videoId: string) => Promise<boolean>
+  onReport: (season: number, videoId: string, reason: RecapReportReason, note: string) => Promise<boolean>
+  onWithdraw: (season: number, videoId: string) => Promise<boolean>
 }) {
   const { t } = useTranslation()
   const [playing, setPlaying] = useState(false)
-  const [reported, setReported] = useState<'yes' | 'failed' | null>(null)
+  const [reporting, setReporting] = useState(false)
+  const [failure, setFailure] = useState<'report' | 'withdraw' | null>(null)
 
   const heading =
     recap.covers.from === recap.covers.to
@@ -34,9 +43,27 @@ export function SeasonRecapRow({
   const captions = t(`mediaDetail.seasons.recap.captions.${recap.englishCaptions}`)
   const minutes = Math.max(1, Math.round(recap.lengthSeconds / 60))
 
-  const report = async () => {
-    setReported((await onReport(recap.season, recap.videoId)) ? 'yes' : 'failed')
+  const send = async (reason: RecapReportReason, note: string) => {
+    const ok = await onReport(recap.season, recap.videoId, reason, note)
+    setFailure(ok ? null : 'report')
+    return ok
   }
+  const withdraw = async () => {
+    setFailure((await onWithdraw(recap.season, recap.videoId)) ? null : 'withdraw')
+  }
+
+  const body =
+    failure === 'report'
+      ? t('mediaDetail.seasons.recap.reportFailed')
+      : failure === 'withdraw'
+        ? t('mediaDetail.seasons.recap.withdrawFailed')
+        : recap.reported
+          ? recap.reportedByYou
+            ? t('mediaDetail.seasons.recap.reportedByYouBody')
+            : t('mediaDetail.seasons.recap.reportedBody')
+          : recap.covered
+            ? t('mediaDetail.seasons.recap.coveredBody')
+            : `${t('mediaDetail.seasons.recap.meta', { minutes, channel: recap.channelName })} · ${captions}`
 
   return (
     <>
@@ -52,22 +79,37 @@ export function SeasonRecapRow({
           flexWrap: 'wrap',
         }}
       >
-        <SlideshowIcon sx={{ color: 'primary.main' }} />
+        {recap.reported ? (
+          <FlagOutlinedIcon sx={{ color: 'warning.main' }} />
+        ) : (
+          <SlideshowIcon sx={{ color: 'primary.main' }} />
+        )}
         <Box sx={{ flex: 1, minWidth: 180 }}>
           <Typography variant="body2" fontWeight={600}>
             {heading}
           </Typography>
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-            {reported === 'yes'
-              ? t('mediaDetail.seasons.recap.reported')
-              : reported === 'failed'
-                ? t('mediaDetail.seasons.recap.reportFailed')
-                : recap.covered
-                  ? t('mediaDetail.seasons.recap.coveredBody')
-                  : `${t('mediaDetail.seasons.recap.meta', { minutes, channel: recap.channelName })} · ${captions}`}
+            {body}
           </Typography>
         </Box>
-        {reported === 'yes' ? null : recap.covered ? (
+        {recap.reported ? (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<PlayArrowIcon />}
+              onClick={() => setPlaying(true)}
+              sx={{ textTransform: 'none' }}
+            >
+              {t('mediaDetail.seasons.recap.watchAnyway')}
+            </Button>
+            {recap.reportedByYou && (
+              <Button size="small" color="inherit" onClick={withdraw} sx={{ textTransform: 'none', opacity: 0.7 }}>
+                {t('mediaDetail.seasons.recap.withdraw')}
+              </Button>
+            )}
+          </Box>
+        ) : recap.covered ? (
           <Button
             size="small"
             variant="outlined"
@@ -88,12 +130,18 @@ export function SeasonRecapRow({
             >
               {t('mediaDetail.seasons.recap.play')}
             </Button>
-            <Button size="small" color="inherit" onClick={report} sx={{ textTransform: 'none', opacity: 0.7 }}>
+            <Button
+              size="small"
+              color="inherit"
+              onClick={() => setReporting(true)}
+              sx={{ textTransform: 'none', opacity: 0.7 }}
+            >
               {t('mediaDetail.seasons.recap.report')}
             </Button>
           </Box>
         )}
       </Box>
+      <RecapReportDialog open={reporting} onClose={() => setReporting(false)} onSend={send} />
       <TrailerModal
         open={playing}
         onClose={() => setPlaying(false)}

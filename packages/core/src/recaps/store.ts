@@ -45,10 +45,14 @@ export async function loadSeasonStates(tmdbId: number): Promise<Map<number, Stor
     attempted_at: Date | null
     next_season_air_date: string | null
     rejected_video_ids: string[]
+    under_report: boolean
   }>(
-    `SELECT season_number, status, checked_at, attempted_at,
-            to_char(next_season_air_date, 'YYYY-MM-DD') AS next_season_air_date, rejected_video_ids
-       FROM season_recaps WHERE tmdb_id = $1`,
+    `SELECT s.season_number, s.status, s.checked_at, s.attempted_at,
+            to_char(s.next_season_air_date, 'YYYY-MM-DD') AS next_season_air_date, s.rejected_video_ids,
+            EXISTS (SELECT 1 FROM season_recap_reports r
+                     WHERE r.tmdb_id = s.tmdb_id AND r.season_number = s.season_number
+                       AND r.status = 'open' AND r.video_id = s.video_id) AS under_report
+       FROM season_recaps s WHERE s.tmdb_id = $1`,
     [tmdbId]
   )
   return new Map(
@@ -61,6 +65,7 @@ export async function loadSeasonStates(tmdbId: number): Promise<Map<number, Stor
         attemptedAt: isoOrNull(r.attempted_at),
         nextSeasonAirDate: r.next_season_air_date,
         rejected: r.rejected_video_ids ?? [],
+        underReport: r.under_report === true,
       },
     ])
   )
@@ -237,35 +242,6 @@ export async function recordReveal(userId: string, tmdbId: number, season: numbe
       WHERE season_recap_reveals.through_season < EXCLUDED.through_season`,
     [userId, tmdbId, season]
   )
-}
-
-/**
- * A viewer reports the season's recap as wrong. Only the video currently
- * shown can be reported; it joins the season's rejected list and the season
- * is looked up again on the next run. Answers whether anything changed.
- */
-export async function reportWrongRecap(input: {
-  tmdbId: number
-  season: number
-  videoId: string
-  userId: string
-}): Promise<boolean> {
-  const updated = await query(
-    `UPDATE season_recaps SET
-        rejected_video_ids = array_append(rejected_video_ids, $3),
-        status = 'unknown', video_id = NULL, title = NULL, channel_name = NULL, channel_id = NULL,
-        length_seconds = NULL, view_count = NULL, published_at = NULL, english_captions = NULL,
-        source = NULL, covers_from = NULL, covers_to = NULL,
-        checked_at = NULL, attempted_at = NULL, updated_at = NOW()
-      WHERE tmdb_id = $1 AND season_number = $2 AND video_id = $3`,
-    [input.tmdbId, input.season, input.videoId]
-  )
-  if ((updated.rowCount ?? 0) === 0) return false
-  await query(
-    `INSERT INTO season_recap_reports (tmdb_id, season_number, video_id, user_id) VALUES ($1, $2, $3, $4)`,
-    [input.tmdbId, input.season, input.videoId, input.userId]
-  )
-  return true
 }
 
 /** A show the finder looks at: watched by someone (played, or followed on the Watching page). */

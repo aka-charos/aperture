@@ -14,6 +14,7 @@ import DashboardIcon from '@mui/icons-material/Dashboard'
 import DnsIcon from '@mui/icons-material/Dns'
 import DriveFileRenameOutlineIcon from '@mui/icons-material/DriveFileRenameOutline'
 import FactCheckIcon from '@mui/icons-material/FactCheck'
+import FlagIcon from '@mui/icons-material/Flag'
 import GavelIcon from '@mui/icons-material/Gavel'
 import FolderOpenIcon from '@mui/icons-material/FolderOpen'
 import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted'
@@ -108,6 +109,10 @@ export const ADMIN_ELEMENTS: Record<string, AdminElement> = {
   'gap-analysis': {
     icon: <FactCheckIcon />,
     Component: section(() => import('@/pages/admin/GapAnalysisPage'), 'GapAnalysisPage'),
+  },
+  'recap-reports': {
+    icon: <FlagIcon />,
+    Component: lazy(() => import('@/pages/admin/routes/RecapReportsRoute')),
   },
 
   // ------------------------------------------------------------ integrations

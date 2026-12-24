@@ -26,6 +26,7 @@ import {
 } from '@/pages/admin/nav/registry'
 import { ADMIN_ELEMENTS } from '@/pages/admin/nav/elements'
 import { countRunning, useActiveJobs } from '@/hooks/activeJobs'
+import { useRecapReportCount } from '@/hooks/recapReportCount'
 import { GATE_TOOLTIP_KEYS, useAdminGates } from '@/pages/admin/nav/gates'
 
 /**
@@ -61,13 +62,15 @@ export function AdminNavColumn({ onOpenSearch, onNavigate }: AdminNavColumnProps
   // Only rendered inside the console, and the console is admin-only. Reads the
   // same poll the app bar's jobs widget uses, so the badge is free.
   const runningJobs = countRunning(useActiveJobs(true))
+  // Season recaps viewers reported as the wrong video, waiting for a ruling.
+  const recapReports = useRecapReportCount(true)
 
   /**
    * A count worth interrupting the reader for. Kept as a lookup rather than a
    * special case in the JSX so a second badge is a line here, not a new branch.
    */
   const badgeFor = (entryId: string): number =>
-    entryId === 'jobs' && runningJobs > 0 ? runningJobs : 0
+    entryId === 'jobs' ? runningJobs : entryId === 'recap-reports' ? recapReports : 0
 
   const gates = useAdminGates()
 

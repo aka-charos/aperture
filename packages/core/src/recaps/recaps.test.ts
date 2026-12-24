@@ -15,6 +15,7 @@ import {
 } from './choose.js'
 import { numberingAgrees, recapCovered, seasonDue, FAILURE_BACKOFF_HOURS } from './due.js'
 import { seasonFinishedOn } from './job.js'
+import { isRecapReportReason, recapReportNote, RECAP_REPORT_NOTE_MAX } from './reportRules.js'
 
 const covers = (title: string, names: string[] = []) => {
   const v = readRecapTitle(title, names)
@@ -245,6 +246,20 @@ test('when a season is due', () => {
   )
   // A failure after an answer backs off too, and keeps the answer.
   assert.equal(seasonDue({ status: 'found', checkedAt: iso(now - 40 * DAY), attemptedAt: iso(now - 3600_000), nextSeasonAirDate: null }, now), false)
+  // A recap under an open report waits for the admin, however old; absent means not reported.
+  const stale = { ...base, status: 'found' as const, checkedAt: iso(now - 90 * DAY), attemptedAt: iso(now - 90 * DAY) }
+  assert.equal(seasonDue({ ...stale, underReport: true }, now), false)
+  assert.equal(seasonDue({ ...stale, underReport: false }, now), true)
+  assert.equal(seasonDue(stale, now), true)
+})
+
+test('what a report may say', () => {
+  for (const r of ['wrongSeason', 'wrongShow', 'notRecap', 'unavailable', 'other']) assert.equal(isRecapReportReason(r), true)
+  for (const r of ['spoiler', '', null, undefined, 3, 'WrongSeason']) assert.equal(isRecapReportReason(r), false)
+  assert.equal(recapReportNote(undefined), null)
+  assert.equal(recapReportNote('   \n  '), null)
+  assert.equal(recapReportNote('  it is   season\n2 '), 'it is season 2')
+  assert.equal(recapReportNote('x'.repeat(RECAP_REPORT_NOTE_MAX + 50))?.length, RECAP_REPORT_NOTE_MAX)
 })
 
 test('the spoiler cover never hides, only covers', () => {
