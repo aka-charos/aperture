@@ -95,17 +95,12 @@ export function NextFromHereSettingsSection() {
     }
   }
 
-  /** False when the switch could not be saved. */
-  const saveUseModelOrder = async (useModelOrder: boolean): Promise<boolean> => {
+  /** One change to the model orders; false when it could not be made. */
+  const changeModelOrder = async (url: string, init: RequestInit): Promise<boolean> => {
     try {
-      const res = await fetch('/api/settings/next-from-here', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ useModelOrder }),
-      })
+      const res = await fetch(url, { ...init, credentials: 'include' })
       if (!res.ok) return false
-      // Only the switch's own part: a size being typed above stays as it is.
+      // Only the orders' own part: a size being typed above stays as it is.
       const { modelOrder } = (await res.json()) as SummarySize
       setSetting((current) => (current ? { ...current, modelOrder } : current))
       return true
@@ -113,6 +108,16 @@ export function NextFromHereSettingsSection() {
       return false
     }
   }
+
+  const saveUseModelOrder = (useModelOrder: boolean) =>
+    changeModelOrder('/api/settings/next-from-here', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ useModelOrder }),
+    })
+
+  const removeModelOrders = (model: string) =>
+    changeModelOrder(`/api/settings/next-from-here/orders?${new URLSearchParams({ model })}`, { method: 'DELETE' })
 
   if (loading) {
     return (
@@ -188,7 +193,9 @@ export function NextFromHereSettingsSection() {
   return (
     <Stack spacing={3}>
       {sizeCard}
-      {setting && <NextModelOrderCard status={setting.modelOrder} onChange={saveUseModelOrder} />}
+      {setting && (
+        <NextModelOrderCard status={setting.modelOrder} onChange={saveUseModelOrder} onRemove={removeModelOrders} />
+      )}
     </Stack>
   )
 }

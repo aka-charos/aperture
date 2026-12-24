@@ -3309,7 +3309,17 @@ Qwen against DeepSeek is −0.063 ± 0.022 (7 / 20): it agrees on 68% of the pic
 - **An arrival joins an older list only from its own first five** (`JOIN_WITHIN`). Among 127 picks between two titles that were both asked, a title ranked 1 to 5 picked the other back 75% of the time, 30 of 51 in its own first five; ranked 6 to 10, 44%; 11 to 15, 40%. A pair neither way: 11%.
 - **A title is asked again when five newer ones picked it** (`ASK_AGAIN_AFTER`). A judgement, not measured.
 - The page reads the stored row, the arrivals and the picks' similarities by id, and adds no deeper search: asking 150 places instead of 75 costs about 200 ms a page.
-- Batches leave synopses out except for recent titles, as the trial's cheaper prompt did as well; the job keeps them.
+- Batches leave synopses out except for recent titles, as the trial's cheaper prompt did as well; the job keeps them, except for a model on the operator's own server.
+
+**Review fixes, before the first release (2026-12-25).**
+
+- **Picks first hid every title added since.** Up to 30 picks stood above a new title however close it was, and a title page shows 12, so Paddington In Peru would have been missing from Paddington 2's page until a run asked about it, which a manual job may never do. A title never compared with the start now keeps the place its similarity gives it, the picks around it.
+- **`created_at` is not when a title became a candidate.** A film synced at 02:40 and embedded at 06:10 was not offered to a run at 03:00, yet read as older than the lists that run made, so it could neither join them nor count toward asking again; the same for every title of a library switched on later. `first_offered_at` is set before each run on every title that could be offered, and never moved: re-dating titles that drop out for a while (a new embedding set half made) would make every pair look never compared and ask about the whole library again. Counting pickers missing from the offered candidates was rejected too: a much-picked title has them for good, and would be asked again on every run.
+- **A provider that is down put the most watched titles aside for a week**, since each failure was stored as it happened. A failure is now held until another title is answered. Failed similarity lookups read as "0 titles to compare it with"; they are failures now and never stored.
+- **A local server got six non-streaming calls at once**, and Node drops a request after five minutes without a reply; and about 5,500 tokens, where Ollama cuts a prompt past its window (4,096 by default) without an error. One call at a time, and no candidate synopses: 5,400 to 7,800 characters, about 2,000 tokens.
+- **An object answer could have its scores stored as picks**: the first all-integer field won. Now the field named for a number, else the only one whose values are all different candidates, else no answer.
+
+Checked with the table temporary: noting 13,702 offerable titles takes 2.3 s; a page with a stored order takes about 370 ms against 340 on a single connection (14 titles, warm). The job was run against a stand-in model server, not a real model.
 
 Checked on the live library with the table temporary: Session 9 loses 9 and House of 9, Paddington 2 loses The Conjuring 2, Christopher Robin gains Paddington and Finding Neverland. The whole library (12,711 films, 991 shows) is about $21 at the rate paid here, plus about $0.0015 per new title.
 

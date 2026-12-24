@@ -22,7 +22,7 @@ import { getWatchStatusForUser } from '../watching/watchedItems.js'
 import { mapLinks } from './map.js'
 import { withPickedNeighbours } from './modelOrder.js'
 import { candidatesWithin, type NeighbourSearch } from './neighbours.js'
-import { loadModelOrder } from './orderStore.js'
+import { loadModelOrder, neverComparedWith, type StoredOrder } from './orderStore.js'
 import { moreRows, peopleRows, type PeopleRow } from './people.js'
 import {
   CLOSE_ITEMS,
@@ -49,7 +49,7 @@ import { walkSteps } from './walk.js'
 import { getNextSummarySize, getUseModelOrder } from './settings.js'
 
 export { getNextSummarySizeLimits, getUseModelOrder, setNextSummarySize, setUseModelOrder } from './settings.js'
-export { modelOrderCoverage, type ModelOrderCoverage } from './orderStore.js'
+export { clearModelOrders, modelOrderCoverage, type ModelOrderCoverage } from './orderStore.js'
 export {
   DEFAULT_MAX_NEXT_ORDERS_PER_RUN,
   orderNextFromHere,
@@ -264,27 +264,52 @@ function pickStarts(
   return out
 }
 
+interface ModelOrderOf {
+  /** What a language model put closest to the start, closest first, each with its similarity. */
+  picked: Neighbour[]
+  order: StoredOrder
+}
+
 /**
- * What a language model put closest to the start, closest first, each with its
- * similarity; empty when nothing is stored for it, the operator switched the
- * stored orders off, or they could not be read (the page then lists by
+ * The start's stored order; null when it has none, the operator switched the
+ * stored orders off, or it could not be read (the page then lists by
  * similarity, as it does for a title never asked about). Picks outside the
  * viewer's scope are left out.
  */
-async function picksOf(view: TrailView, start: number): Promise<Neighbour[]> {
+async function modelOrderOf(view: TrailView, start: number): Promise<ModelOrderOf | null> {
   const ref = view.index.titles[start]
   try {
-    if (!(await getUseModelOrder())) return []
+    if (!(await getUseModelOrder())) return null
+    const order = await loadModelOrder(ref)
+    if (!order) return null
     const titles: number[] = []
-    for (const pick of await loadModelOrder(ref)) {
+    for (const pick of order.picks) {
       const title = view.index.byRef.get(pick)
       if (title !== undefined && title !== start && view.allowed[title]) titles.push(title)
     }
-    return await similaritiesTo(view, start, titles)
+    return { picked: await similaritiesTo(view, start, titles), order }
   } catch (err) {
     logger.warn({ err, ref: formatTitleRef(ref) }, 'Next from here: the stored order could not be read')
-    return []
+    return null
   }
+}
+
+/** The neighbours no model compared with the start (orderStore.ts); none when that could not be read. */
+async function neverComparedAmong(
+  view: TrailView,
+  order: StoredOrder,
+  neighbours: readonly Neighbour[]
+): Promise<Set<number>> {
+  const out = new Set<number>()
+  try {
+    for (const ref of await neverComparedWith(order, neighbours.map(({ title }) => view.index.titles[title]))) {
+      const title = view.index.byRef.get(ref)
+      if (title !== undefined) out.add(title)
+    }
+  } catch (err) {
+    logger.warn({ err, ref: formatTitleRef(order.ref) }, 'Next from here: could not tell which neighbours are new')
+  }
+  return out
 }
 
 function reasonView(view: TrailView, reason: Reason): NextReason {
@@ -447,15 +472,17 @@ async function candidatesFor(
   from: { early?: Promise<NeighbourSearch> | null; visited?: ReadonlySet<number> } = {}
 ): Promise<Candidate[]> {
   const { view, record, seen, avoided, context } = prepared
-  const [first, picked] = await Promise.all([from.early ?? neighboursOf(view, scope, start), picksOf(view, start)])
-  const picks = picked.map(({ title }) => title)
+  const [first, stored] = await Promise.all([from.early ?? neighboursOf(view, scope, start), modelOrderOf(view, start)])
+  const picks = stored?.picked.map(({ title }) => title) ?? []
+  let neverCompared = new Set<number>()
   // A pick may lie deeper than the page searches, so it is added at each depth.
-  const withPicks = (search: NeighbourSearch): NeighbourSearch => ({
-    ...search,
-    neighbours: withPickedNeighbours(search.neighbours, picked),
-  })
+  const withPicks = async (search: NeighbourSearch): Promise<NeighbourSearch> => {
+    if (!stored) return search
+    neverCompared = await neverComparedAmong(view, stored.order, search.neighbours)
+    return { ...search, neighbours: withPickedNeighbours(search.neighbours, stored.picked) }
+  }
   return candidatesWithin(
-    withPicks(first),
+    await withPicks(first),
     wanted,
     (neighbours) =>
       scoreCandidates({
@@ -463,6 +490,7 @@ async function candidatesFor(
         start,
         neighbours,
         picks,
+        neverCompared,
         record: record.titles,
         exclude: (title) => seen(title) || avoided.has(title) || from.visited?.has(title) === true,
         context,

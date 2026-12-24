@@ -12,7 +12,7 @@ import { resolve } from '../trails/index.js'
 import { formatTitleRef, type TitleRef } from '../trails/rules.js'
 import { MIN_CANDIDATES, type OrderQuestion, type OrderSubject } from './orderPrompt.js'
 import { creditLift } from './rules.js'
-import { neighboursOf, similaritiesTo } from './search.js'
+import { searchNeighbours, similaritiesTo } from './search.js'
 import { scoreCandidates, tasteContext, type Candidate } from './taste.js'
 
 /** Candidates of the title's own media type, and of the other. Past the 80th of its own, a model found almost nothing right. */
@@ -72,13 +72,17 @@ async function loadFacts(refs: readonly string[]): Promise<Map<string, OrderSubj
   return facts
 }
 
+/**
+ * Throws when a lookup fails: that says nothing about the title, and reading it
+ * as `tooFew` would put the title aside for a week.
+ */
 export async function orderQuestion(scope: LibraryScope, ref: TitleRef): Promise<QuestionResult> {
   const { view, titles } = await resolve(scope, [ref])
   const start = titles[0]
   if (start == null) return { status: 'missing' }
   const startRef = formatTitleRef(ref)
 
-  const { neighbours } = await neighboursOf(view, scope, start, SEARCH_LIMIT)
+  const { neighbours } = await searchNeighbours(view, scope, start, SEARCH_LIMIT)
   const record = new Map()
   const context = tasteContext(view, record)
   const score = (near: typeof neighbours): Candidate[] =>

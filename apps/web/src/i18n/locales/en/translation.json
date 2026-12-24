@@ -4013,6 +4013,12 @@
     "orderSwitch": "List titles in the model's order",
     "orderCoverage": "{{ordered}} of {{total}} titles have been ordered",
     "orderByModel": "{{model}}: {{titles}}",
+    "orderCoverageError": "Couldn't count the titles that have been ordered.",
+    "orderRemove": "Remove",
+    "orderRemoveLabel": "Remove the lists {{model}} made",
+    "orderRemoveTitle": "Remove this model's lists?",
+    "orderRemoveBody": "The {{titles}} lists {{model}} made are deleted. Those titles go back to the similarity order, and the job or the next batch asks about them again. This can't be undone.",
+    "orderRemoveError": "Couldn't remove these lists.",
     "orderJob": "Open the ordering job"
   },
   "settingsDiscoveryGenreStrips": {

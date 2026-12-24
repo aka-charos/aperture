@@ -49,13 +49,15 @@ async function exportTo(folder: string, args: readonly string[]): Promise<void> 
   if ((await readdir(folder)).some((file) => KEY_FILE.test(file))) {
     throw new Error(`${folder} already holds batches; import them and use an empty folder`)
   }
-  const { batches, due, skipped } = await exportOrderBatches(await getHouseholdLibraryScope(), { titles, perBatch })
+  const { batches, due, skipped, failed } = await exportOrderBatches(await getHouseholdLibraryScope(), { titles, perBatch })
   for (const batch of batches) {
     await writeFile(path.join(folder, `${batch.name}.txt`), batch.text)
     await writeFile(path.join(folder, `${batch.name}.key.json`), JSON.stringify(batch.key))
   }
   const written = batches.reduce((sum, batch) => sum + batch.key.titles.length, 0)
-  console.log(`${written} titles in ${batches.length} batches, of ${due} due; ${skipped} had too little to compare`)
+  console.log(
+    `${written} titles in ${batches.length} batches, of ${due} due; ${skipped} had too little to compare${failed ? `; ${failed} could not be read and stay due` : ''}`
+  )
 }
 
 async function importFrom(folder: string, args: readonly string[]): Promise<void> {

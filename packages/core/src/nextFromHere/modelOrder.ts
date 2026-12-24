@@ -12,6 +12,10 @@
  * follows. Within the picks the model's order leads and the embedding's nudges
  * it (`EMBEDDING_NUDGE`): the blend that did best on the films it was tuned on
  * without letting a passed-over title back above a pick.
+ *
+ * Only a title the model could choose from is ever passed over. One the
+ * library gained since, and that has no order of its own yet, was never
+ * compared with the start, so it keeps the place its similarity gives it.
  */
 
 import type { Candidate, Neighbour } from './taste.js'
@@ -32,7 +36,7 @@ const EMBEDDING_NUDGE = 0.25
  */
 export const JOIN_WITHIN = 5
 
-/** A title whose order was made before it, and the place it gave the start (1 is closest). */
+/** A title that came after the start's order was made, and the place its own order gave the start (1 is closest). */
 export interface Arrival {
   ref: string
   place: number
@@ -67,31 +71,70 @@ export function withPickedNeighbours(found: readonly Neighbour[], picks: readonl
 }
 
 /**
- * The neighbours in the order "closest in feel" counts them: the picks as the
- * model placed them, then the rest by similarity. It is what a reason quotes
- * ("#4"), so it must follow the judgement the list was made by.
+ * `after`, a re-ordering of `before`, with the titles that keep their place
+ * put back where they stood. The rest fill the places left, in `after`'s order.
  */
-export function closestFirst(neighbours: readonly Neighbour[], picks: readonly number[]): number[] {
-  const near = new Set(neighbours.map(({ title }) => title))
-  const picked = new Set(picks.filter((title) => near.has(title)))
-  return [...picked, ...neighbours.map(({ title }) => title).filter((title) => !picked.has(title))]
+function keepingPlaces(before: readonly number[], after: readonly number[], keeps: (title: number) => boolean): number[] {
+  const rest = after.filter((title) => !keeps(title))
+  let next = 0
+  return before.map((title) => (keeps(title) ? title : rest[next++]))
 }
 
 /**
- * The candidates with the picks first. `candidates` in the order they already
- * had. Only a neighbour is lifted: a pick with no embedding left is a title
- * that shares someone, and stays where that puts it.
+ * The neighbours in the order "closest in feel" counts them: the picks as the
+ * model placed them, then the rest by similarity, with a title never compared
+ * with the start at its own place. It is what a reason quotes ("#4"), so it
+ * must follow the judgement the list was made by. `neighbours` closest first.
  */
-export function picksFirst(candidates: readonly Candidate[], picks: readonly number[]): Candidate[] {
-  if (picks.length === 0 || candidates.length === 0) return [...candidates]
+export function closestFirst(
+  neighbours: readonly Neighbour[],
+  picks: readonly number[],
+  neverCompared: ReadonlySet<number> = new Set()
+): number[] {
+  const byCloseness = [...new Set(neighbours.map(({ title }) => title))]
+  if (picks.length === 0) return byCloseness
+  const near = new Set(byCloseness)
+  const picked = new Set(picks.filter((title) => near.has(title)))
+  return keepingPlaces(
+    byCloseness,
+    [...picked, ...byCloseness.filter((title) => !picked.has(title))],
+    (title) => neverCompared.has(title) && !picked.has(title)
+  )
+}
+
+/**
+ * The candidates with the picks first, and a title never compared with the
+ * start still at the place it had. `candidates` in the order they already had,
+ * neighbours before the rest. Only a neighbour is lifted: a pick with no
+ * embedding left is a title that shares someone, and stays where that puts it.
+ */
+export function picksFirst(
+  candidates: readonly Candidate[],
+  picks: readonly number[],
+  neverCompared: ReadonlySet<number> = new Set()
+): Candidate[] {
+  if (picks.length === 0) return [...candidates]
   const placeOf = new Map(picks.map((title, place) => [title, place]))
-  const top = candidates[0].score
-  return candidates
-    .map((candidate, standing) => {
-      const place = placeOf.get(candidate.title)
-      if (place === undefined || candidate.quadrant === 'linkedDifferent') return candidate
-      const score = top + 1 / (PLACE_SMOOTHING + place) + EMBEDDING_NUDGE / (PLACE_SMOOTHING + standing)
-      return { ...candidate, score }
+  const near = candidates.filter((candidate) => candidate.quadrant !== 'linkedDifferent')
+  const blended = near
+    .flatMap(({ title }, standing) => {
+      const place = placeOf.get(title)
+      if (place === undefined) return []
+      return [{ title, weight: 1 / (PLACE_SMOOTHING + place) + EMBEDDING_NUDGE / (PLACE_SMOOTHING + standing) }]
     })
-    .sort((a, b) => b.score - a.score || a.title - b.title)
+    .sort((a, b) => b.weight - a.weight || a.title - b.title)
+    .map(({ title }) => title)
+  const picked = new Set(blended)
+  const byCloseness = near.map(({ title }) => title)
+  const order = keepingPlaces(
+    byCloseness,
+    [...blended, ...byCloseness.filter((title) => !picked.has(title))],
+    (title) => neverCompared.has(title) && !picked.has(title)
+  )
+  const byTitle = new Map(near.map((candidate) => [candidate.title, candidate]))
+  return [
+    // Only the order means anything; 1 or more keeps them above the rest (taste.ts `Candidate.score`).
+    ...order.map((title, place) => ({ ...byTitle.get(title)!, score: order.length - place })),
+    ...candidates.filter((candidate) => candidate.quadrant === 'linkedDifferent'),
+  ]
 }

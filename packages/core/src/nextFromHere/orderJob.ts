@@ -8,23 +8,40 @@
  * again only when enough newer titles picked it.
  */
 
+import { thinkingIsUnknown } from '../analysis/mentionsWriterRules.js'
+import { isLocalModelProvider } from '../lib/ai-capabilities/customModels.js'
 import type { LibraryScope } from '../lib/libraryScope.js'
 import { createChildLogger } from '../lib/logger.js'
-import { generateShortText, getShortTextWriter } from '../lib/shortText.js'
+import { getOpenRouterModelInfo, isOpenRouterCatalogReadable } from '../lib/openrouter-capabilities.js'
+import { generateShortText, getShortTextWriter, type ShortTextWriter } from '../lib/shortText.js'
+import { UnusableAnswerError } from '../lib/shortTextPolicy.js'
+import { viewFor } from '../trails/index.js'
 import type { TitleRef } from '../trails/rules.js'
-import { enoughPicks, orderPrompt, orderSystemPrompt, picksWanted, readNumbers } from './orderPrompt.js'
+import { CONSECUTIVE_FAILURE_LIMIT, FailureLedger, type OrderFailure, type OrderFault } from './orderFailures.js'
+import {
+  MIN_CONTEXT_TOKENS,
+  enoughPicks,
+  orderPrompt,
+  orderSystemPrompt,
+  picksWanted,
+  readNumbers,
+  type OrderQuestion,
+} from './orderPrompt.js'
 import { orderQuestion } from './orderQuestions.js'
-import { dueOrders, removeOrphanedOrders, storeModelOrder, storeOrderFailure } from './orderStore.js'
+import { dueOrders, noteOfferableTitles, removeOrphanedOrders, storeModelOrder, storeOrderFailure } from './orderStore.js'
 
 const logger = createChildLogger('next-order-job')
 
 export const DEFAULT_MAX_NEXT_ORDERS_PER_RUN = 500
-/** Calls in flight at once. */
+/**
+ * Calls in flight at once, to a hosted model. A server on the operator's own
+ * machine gets one: it usually answers one at a time, the calls do not stream,
+ * and Node drops a request that has had no reply for five minutes, so the last
+ * of six would time out in the queue the job itself made.
+ */
 const CONCURRENCY = 6
 /** Asked again once when an answer cannot be used. */
 const ATTEMPTS = 2
-/** This many titles failing in a row is a provider problem, not theirs: the run stops. */
-const CONSECUTIVE_FAILURE_LIMIT = 5
 
 export interface NextOrdersOptions {
   /** The enabled libraries, whoever they are open to. */
@@ -46,6 +63,38 @@ export interface NextOrdersResult {
   stopped: boolean
 }
 
+/**
+ * Refuses a model this run should not start on. The model is chosen once for
+ * the whole run, so what is wrong with it is wrong for every paid call.
+ */
+async function checkWriter(writer: ShortTextWriter): Promise<void> {
+  if (writer.provider !== 'openrouter') return
+  const { provider, effort } = writer
+  if (thinkingIsUnknown({ provider, effort, catalogReadable: await isOpenRouterCatalogReadable() })) {
+    throw new Error(
+      "OpenRouter's model list could not be read, so this run cannot tell how to keep the model's thinking short. No title was asked about; run the job again in a few minutes."
+    )
+  }
+  const window = (await getOpenRouterModelInfo(writer.modelId))?.contextLength
+  if (window != null && window < MIN_CONTEXT_TOKENS) {
+    throw new Error(
+      `${writer.modelId} reads at most ${window} tokens at a time and this job needs ${MIN_CONTEXT_TOKENS}. Choose another model for the Text Generation role in Admin > AI.`
+    )
+  }
+}
+
+/** A title that could not be ordered, with whose fault it looks like. */
+class OrderError extends Error {
+  constructor(
+    message: string,
+    readonly fault: OrderFault
+  ) {
+    super(message)
+  }
+}
+
+const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err))
+
 export async function orderNextFromHere(options: NextOrdersOptions): Promise<NextOrdersResult> {
   const { scope } = options
   const log = options.onLog ?? (() => undefined)
@@ -53,13 +102,16 @@ export async function orderNextFromHere(options: NextOrdersOptions): Promise<Nex
   const result: NextOrdersResult = { ordered: 0, failed: 0, skipped: 0, remaining: 0, cancelled: false, stopped: false }
 
   const writer = await getShortTextWriter()
+  await checkWriter(writer)
   const model = `${writer.provider}:${writer.modelId}`
+  const local = isLocalModelProvider(writer.provider)
   const orphans = await removeOrphanedOrders()
   if (orphans > 0) log('info', `Removed the stored lists of ${orphans} titles no longer in the library`)
+  await noteOfferableTitles(scope, await viewFor(scope), new Date())
   const due = await dueOrders(scope, Math.max(1, options.maxTitles ?? DEFAULT_MAX_NEXT_ORDERS_PER_RUN))
   log(
     'info',
-    `${due.refs.length} of ${due.total} titles due, asked of ${model}${writer.effort ? ` (reasoning ${writer.effort})` : ''}`
+    `${due.refs.length} of ${due.total} titles due, asked of ${model}${writer.effort ? ` (reasoning ${writer.effort})` : ''}${local ? ', one at a time and without synopses' : ''}`
   )
 
   const askOnce = async (system: string, prompt: string, candidates: number): Promise<number[]> => {
@@ -73,9 +125,26 @@ export async function orderNextFromHere(options: NextOrdersOptions): Promise<Nex
     })
     const numbers = readNumbers(text, candidates)
     if (!enoughPicks(numbers.length, candidates)) {
-      throw new Error(`The answer held ${numbers.length} usable picks of ${picksWanted(candidates)}`)
+      throw new UnusableAnswerError(`The answer held ${numbers.length} usable picks of ${picksWanted(candidates)}`)
     }
     return numbers.slice(0, picksWanted(candidates))
+  }
+
+  const ask = async (question: OrderQuestion): Promise<string[]> => {
+    const { candidates } = question
+    const system = orderSystemPrompt(picksWanted(candidates.length))
+    const prompt = orderPrompt(question, { synopses: !local })
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return (await askOnce(system, prompt, candidates.length)).map((n) => candidates[n - 1].ref)
+      } catch (err) {
+        if (attempt < ATTEMPTS && !shouldCancel()) continue
+        throw new OrderError(
+          `${question.subject.title}: ${messageOf(err)}`,
+          err instanceof UnusableAnswerError ? 'answer' : 'provider'
+        )
+      }
+    }
   }
 
   const order = async (ref: TitleRef): Promise<{ title?: string; status: 'ordered' | 'skipped' }> => {
@@ -86,25 +155,24 @@ export async function orderNextFromHere(options: NextOrdersOptions): Promise<Nex
       await storeOrderFailure(ref, `Only ${found.candidates} titles to compare it with`)
       return { status: 'skipped', title: found.title }
     }
-    const { subject, candidates } = found.question
-    const system = orderSystemPrompt(picksWanted(candidates.length))
-    const prompt = orderPrompt(found.question)
-    for (let attempt = 1; ; attempt += 1) {
-      try {
-        const numbers = await askOnce(system, prompt, candidates.length)
-        await storeModelOrder({ ref, picks: numbers.map((n) => candidates[n - 1].ref), model, askedAt })
-        return { status: 'ordered', title: subject.title }
-      } catch (err) {
-        if (attempt >= ATTEMPTS || shouldCancel()) {
-          throw new Error(`${subject.title}: ${err instanceof Error ? err.message : String(err)}`)
-        }
-      }
+    const picks = await ask(found.question)
+    await storeModelOrder({ ref, picks, model, askedAt })
+    return { status: 'ordered', title: found.question.subject.title }
+  }
+
+  const ledger = new FailureLedger<TitleRef>()
+  let putAside = 0
+  const keep = async (failures: readonly OrderFailure<TitleRef>[]) => {
+    putAside += failures.length
+    for (const { title, message } of failures) {
+      await storeOrderFailure(title, message).catch((err) =>
+        logger.warn({ err, ref: title }, 'Could not record a failed order')
+      )
     }
   }
 
   let next = 0
   let done = 0
-  let failedInARow = 0
   const worker = async () => {
     while (next < due.refs.length && !result.stopped) {
       if (shouldCancel()) {
@@ -117,20 +185,19 @@ export async function orderNextFromHere(options: NextOrdersOptions): Promise<Nex
         const { status, title } = await order(ref)
         result[status] += 1
         current = title
-        if (status === 'ordered') failedInARow = 0
+        if (status === 'ordered') await keep(ledger.ordered())
       } catch (err) {
         // A stopped job's calls end early; that says nothing about the title.
         if (shouldCancel()) continue
-        const message = err instanceof Error ? err.message : String(err)
+        const message = messageOf(err)
+        const fault = err instanceof OrderError ? err.fault : 'lookup'
         result.failed += 1
-        failedInARow += 1
-        log('warn', `Could not order ${message.slice(0, 200)}`)
-        await storeOrderFailure(ref, message).catch((storeErr) =>
-          logger.warn({ err: storeErr, ref }, 'Could not record a failed order')
-        )
-        if (failedInARow >= CONSECUTIVE_FAILURE_LIMIT && !result.stopped) {
+        if (fault === 'lookup') logger.warn({ err, ref }, 'Next from here: a title could not be looked up')
+        const what = fault === 'lookup' ? `look up what stands near ${ref.type} ${ref.id}:` : 'order'
+        log('warn', `Could not ${what} ${message.slice(0, 200)}`)
+        if (ledger.failed({ title: ref, message, fault })) {
           result.stopped = true
-          log('error', `${CONSECUTIVE_FAILURE_LIMIT} titles failed in a row; stopping`)
+          log('error', `${CONSECUTIVE_FAILURE_LIMIT} titles failed in a row; stopping. They stay due.`)
         }
       } finally {
         done += 1
@@ -138,7 +205,8 @@ export async function orderNextFromHere(options: NextOrdersOptions): Promise<Nex
       }
     }
   }
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, due.refs.length) }, worker))
-  result.remaining = Math.max(0, due.total - result.ordered - result.failed - result.skipped)
+  await Promise.all(Array.from({ length: Math.min(local ? 1 : CONCURRENCY, due.refs.length) }, worker))
+  await keep(ledger.finish())
+  result.remaining = Math.max(0, due.total - result.ordered - result.skipped - putAside)
   return result
 }

@@ -8,8 +8,11 @@
 -- tried again after a wait; a failed re-ask keeps the picks it already had.
 --
 -- `ordered_at` is when the candidates were READ, not when the answer was
--- stored: a title added to the library after it was never offered to the
--- model, so it may join the list by its own order (modelOrder.ts).
+-- stored. `first_offered_at` is when a title could first be one of them (in an
+-- enabled library, embedded, in the credits index), noted before every run, so
+-- every such title has a row, asked or not. A title first offered after another
+-- was ordered was never compared with it: it may join that list by its own
+-- order (modelOrder.ts), or keeps its place by similarity until it has one.
 --
 -- No foreign key, as on title_analysis: media_id is movies.id OR series.id. The
 -- job removes the rows of titles the library no longer holds.
@@ -22,6 +25,7 @@ CREATE TABLE IF NOT EXISTS next_title_orders (
   -- name given at import otherwise.
   model TEXT,
   ordered_at TIMESTAMPTZ,
+  first_offered_at TIMESTAMPTZ,
   failed_at TIMESTAMPTZ,
   failure TEXT,
   PRIMARY KEY (media_type, media_id),

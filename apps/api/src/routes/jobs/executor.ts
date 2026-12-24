@@ -476,7 +476,10 @@ async function executeJob(name: string, jobId: string, trigger: JobTrigger): Pro
         })
         logger.info({ job: name, jobId, ...result }, `✅ Next from here ordering complete`)
         if (result.stopped) {
-          failJob(jobId, 'Five titles in a row could not be ordered; check the Text Generation role in Admin > AI')
+          failJob(
+            jobId,
+            'Five titles in a row could not be ordered. The log says why; if the model did not answer, check the Text Generation role in Admin > AI'
+          )
         } else if (!result.cancelled) {
           completeJob(jobId, { ...result })
         }

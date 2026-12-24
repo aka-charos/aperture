@@ -2311,6 +2311,7 @@ export {
   getUseModelOrder,
   setUseModelOrder,
   modelOrderCoverage,
+  clearModelOrders,
   orderNextFromHere,
   exportOrderBatches,
   importOrderBatch,

@@ -7,7 +7,7 @@ The admin side of [Next from here](../features/next-from-here.md): how many sugg
 Admin console → **Recommendations** → **Next from here** (`/admin/recommendations/next-from-here`):
 
 - **"Suggestions on a title page"**: 12 by default, from 1 to 50.
-- **"List titles in the model's order"**: on by default, with how many titles have been ordered and by which model.
+- **"List titles in the model's order"**: on by default, with how many titles have been ordered, by which model, and a **Remove** button for each model's lists.
 
 ## What the Number Controls
 
@@ -32,17 +32,23 @@ Similarity compares descriptions, so it can put a title high for a number, a pla
 - Nothing changes until a title has been ordered. A title without an order keeps the similarity order.
 - An order is made once per title, stored, and shared by everyone. What each person has already seen, and the libraries they can open, are left out when the page is drawn.
 - The model gets titles, years, genres, keywords and synopses. It never gets anyone's viewing.
+- A title added later keeps the place similarity gives it on those pages, until it has been asked about too.
 - Switching **List titles in the model's order** off keeps the stored orders, so you can switch back at any time.
+- **Remove** deletes the lists one model made. Those titles go back to the similarity order and are asked about again. Use it when a model turns out to choose badly.
 
 ### With the job
 
 `order-next-from-here` (Jobs → **Global**) asks the [Text Generation](text-models.md) model, one short call per title, your household's most watched titles first. It is manual until you give it a schedule, and stops after 500 titles a run unless you change that in its schedule. With DeepSeek V4.1 Flash the trial paid about $0.0015 a title, so a library of 13,700 titles is roughly $20 once.
 
-After the first pass, give it a daily schedule: a run then asks only about titles added since. A new title also appears on the pages of the few titles it is closest to, without asking about those again. A title is asked about again only when five newer ones have picked it.
+After the first pass, give it a daily schedule: a run then asks only about titles added since. A new title then takes its place on the pages of the few titles it is closest to, without asking about those again. A title is asked about again only when five newer ones have picked it.
 
-If the model gives no usable answer, the title keeps what it had and is tried again after a week. Five failures in a row stop the run.
+If the model gives no usable answer, the title keeps what it had and is tried again after a week. Five failures in a row stop the run; that points to the provider rather than the titles, so they all stay due for the next run.
 
-A small local model may not be worth running: in the trial a 35B one did no better than the similarity order. After a change of model, open a few pages you know before ordering the whole library.
+**Which model.** It needs to read about 6,000 tokens at once and have room to think: on OpenRouter, the job refuses one with a window under 16,000. It also refuses to start while OpenRouter's model list can't be read, because it could not keep the model's thinking short.
+
+**A model on your own server** (Ollama, LM Studio, Unsloth Studio or any OpenAI-compatible address) is asked one title at a time and gets the candidates without their synopses, about 2,000 tokens, which fits the usual 4,096-token window. A small one may not be worth running: in the trial a 35B model did no better than the similarity order.
+
+After a change of model, open a few pages you know before ordering the whole library. If they read badly, **Remove** that model's lists and try another.
 
 ### With an agent outside Aperture
 

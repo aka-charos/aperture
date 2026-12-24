@@ -8,6 +8,7 @@ import { query, queryOne } from '../lib/db.js'
 import { getActiveEmbeddingModelId, getActiveEmbeddingTableName } from '../lib/ai-provider.js'
 import { binderFor, libraryScopeSql, type LibraryScope } from '../lib/libraryScope.js'
 import { WATCH_HISTORY_PLAYED_SQL } from '../recommender/watchedExclusion.js'
+import type { TrailView } from '../trails/graph.js'
 import { formatTitleRef, type TitleRef } from '../trails/rules.js'
 import { JOIN_WITHIN, withArrivals, type Arrival } from './modelOrder.js'
 
@@ -21,27 +22,80 @@ const RETRY_AFTER_DAYS = 7
 export const ASK_AGAIN_AFTER = 5
 
 /**
- * The stored order for one title, closest first, with the titles added since
- * it was made in their places (`withArrivals`). Empty when it has none.
+ * Notes which titles a model can be offered from `at` on: those in the scope's
+ * credits index with an embedding. Run before anything is asked, by the job
+ * and by an export, with the clock the orders are dated by.
+ *
+ * What makes a title NEW to an older list is that it could not be offered when
+ * that list was made, and the library's own date does not say so: a title may
+ * be synced hours before it is embedded, or sit for a year in a library
+ * switched off. The first date stands: a title that drops out for a while (a
+ * library switched off, a new embedding set half made) was still compared
+ * before, and re-dating it would ask about every list again.
  */
-export async function loadModelOrder(ref: TitleRef): Promise<string[]> {
-  const stored = await queryOne<{ picks: string[]; ordered_at: Date }>(
-    `SELECT picks, ordered_at FROM next_title_orders
+export async function noteOfferableTitles(scope: LibraryScope, view: TrailView, at: Date): Promise<void> {
+  const params: unknown[] = []
+  const orderable = await orderableSql(scope, params)
+  if (!orderable) return
+  const bind = binderFor(params)
+  const inIndex = view.index.titles.filter((_, title) => view.allowed[title]).map(({ id }) => id)
+  await query(
+    `INSERT INTO next_title_orders (media_type, media_id, first_offered_at)
+     SELECT t.type, t.id, ${bind(at)}::timestamptz FROM (${orderable}) t WHERE t.id = ANY(${bind(inIndex)}::uuid[])
+     ON CONFLICT (media_type, media_id) DO UPDATE SET first_offered_at = EXCLUDED.first_offered_at
+      WHERE next_title_orders.first_offered_at IS NULL`,
+    params
+  )
+}
+
+/** A title's stored order. */
+export interface StoredOrder {
+  ref: TitleRef
+  /** Refs, closest first, with the titles that came since it was made in their places (`withArrivals`). */
+  picks: string[]
+  orderedAt: Date
+  firstOfferedAt: Date | null
+}
+
+/** The stored order for one title, or null when it has none. */
+export async function loadModelOrder(ref: TitleRef): Promise<StoredOrder | null> {
+  const stored = await queryOne<{ picks: string[]; ordered_at: Date; first_offered_at: Date | null }>(
+    `SELECT picks, ordered_at, first_offered_at FROM next_title_orders
       WHERE media_type = $1 AND media_id = $2 AND picks IS NOT NULL`,
     [ref.type, ref.id]
   )
-  if (!stored) return []
+  if (!stored) return null
   const arrivals = await query<Arrival>(
-    `SELECT o.media_type || ':' || o.media_id AS ref, array_position(o.picks, $1) AS place
-       FROM next_title_orders o
-       LEFT JOIN movies m ON o.media_type = 'movie' AND m.id = o.media_id
-       LEFT JOIN series s ON o.media_type = 'series' AND s.id = o.media_id
-      WHERE o.picks @> ARRAY[$1]::text[]
-        AND array_position(o.picks, $1) <= ${JOIN_WITHIN}
-        AND COALESCE(m.created_at, s.created_at) > $2`,
+    `SELECT media_type || ':' || media_id AS ref, array_position(picks, $1) AS place
+       FROM next_title_orders
+      WHERE picks @> ARRAY[$1]::text[]
+        AND array_position(picks, $1) <= ${JOIN_WITHIN}
+        AND first_offered_at > $2`,
     [formatTitleRef(ref), stored.ordered_at]
   )
-  return withArrivals(stored.picks, arrivals.rows)
+  return {
+    ref,
+    picks: withArrivals(stored.picks, arrivals.rows),
+    orderedAt: stored.ordered_at,
+    firstOfferedAt: stored.first_offered_at,
+  }
+}
+
+/**
+ * Of these titles, the ones no model ever compared with the order's own title:
+ * it could not be offered them, and they have no order that could have been
+ * offered it. A title with no row is one no run has seen yet.
+ */
+export async function neverComparedWith(order: StoredOrder, refs: readonly TitleRef[]): Promise<Set<string>> {
+  const rows = await query<{ ref: string }>(
+    `SELECT media_type || ':' || media_id AS ref
+       FROM next_title_orders
+      WHERE (media_type, media_id) IN (SELECT * FROM unnest($1::text[], $2::uuid[]))
+        AND (first_offered_at <= $3 OR (picks IS NOT NULL AND ordered_at >= $4))`,
+    [refs.map(({ type }) => type), refs.map(({ id }) => id), order.orderedAt, order.firstOfferedAt]
+  )
+  const compared = new Set(rows.rows.map(({ ref }) => ref))
+  return new Set(refs.map(formatTitleRef).filter((ref) => !compared.has(ref)))
 }
 
 /**
@@ -55,7 +109,7 @@ async function orderableSql(scope: LibraryScope, params: unknown[]): Promise<str
   const modelParam = bind(model)
   const part = async (type: 'movie' | 'series') => {
     const table = await getActiveEmbeddingTableName(type === 'movie' ? 'embeddings' : 'series_embeddings')
-    return `SELECT '${type}' AS type, t.id, t.created_at, t.imdb_vote_count AS votes
+    return `SELECT '${type}' AS type, t.id, t.imdb_vote_count AS votes
        FROM ${type === 'movie' ? 'movies' : 'series'} t
       WHERE ${libraryScopeSql(scope, 't', bind)}
         AND EXISTS (SELECT 1 FROM ${table} e WHERE e.${type}_id = t.id AND e.model = ${modelParam})`
@@ -92,16 +146,16 @@ export async function dueOrders(scope: LibraryScope, limit: number): Promise<Due
         GROUP BY e.series_id
      ),
      picked AS (
-       SELECT pick.ref, t.created_at
+       SELECT pick.ref, o.first_offered_at
          FROM next_title_orders o
          JOIN orderable t ON t.type = o.media_type AND t.id = o.media_id
         CROSS JOIN LATERAL unnest(o.picks) AS pick(ref)
-        WHERE t.created_at > (SELECT MIN(ordered_at) FROM next_title_orders)
+        WHERE o.first_offered_at > (SELECT MIN(ordered_at) FROM next_title_orders)
      ),
      outdated AS (
        SELECT o.media_type, o.media_id
          FROM next_title_orders o
-         JOIN picked ON picked.ref = o.media_type || ':' || o.media_id AND picked.created_at > o.ordered_at
+         JOIN picked ON picked.ref = o.media_type || ':' || o.media_id AND picked.first_offered_at > o.ordered_at
         GROUP BY o.media_type, o.media_id
        HAVING COUNT(*) >= ${ASK_AGAIN_AFTER}
      )
@@ -159,6 +213,18 @@ export async function storeOrderFailure(ref: TitleRef, failure: string): Promise
      ON CONFLICT (media_type, media_id) DO UPDATE SET failed_at = NOW(), failure = EXCLUDED.failure`,
     [ref.type, ref.id, failure.slice(0, 500)]
   )
+}
+
+/**
+ * Forgets every order one model made, so those titles list by similarity again
+ * and are due to be asked. Returns how many.
+ */
+export async function clearModelOrders(model: string): Promise<number> {
+  const result = await query(
+    `UPDATE next_title_orders SET picks = NULL, model = NULL, ordered_at = NULL WHERE model = $1 AND picks IS NOT NULL`,
+    [model]
+  )
+  return result.rowCount ?? 0
 }
 
 /** Drops the orders of titles the library no longer holds. */

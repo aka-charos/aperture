@@ -23,7 +23,7 @@ On a title's own page each card has room for one reason, and it is always the on
 
 ### How the list is ordered
 
-How close a title feels decides the order. Aperture finds the nearest titles in your library by comparing what each one is about. Your admin can also have an AI model go through those nearest titles once and pick the ones that really feel alike; those picks then come first, and the numbers in **Close in feel** follow them. It knows a title only by its description and by what it has learned about films and shows, never by who watched it.
+How close a title feels decides the order. Aperture finds the nearest titles in your library by comparing what each one is about. Your admin can also have an AI model go through those nearest titles once and pick the ones that really feel alike; those picks then come first, and the numbers in **Close in feel** follow them. It knows a title only by its description and by what it has learned about films and shows, never by who watched it. A title added to the library since then keeps the place the comparison gives it until the model has been asked about it too.
 
 For a title nobody has asked the model about yet, and for everything after its picks, the comparison alone decides, and two things can move a title up a little:
 

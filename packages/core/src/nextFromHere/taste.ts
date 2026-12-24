@@ -223,8 +223,9 @@ export interface Candidate {
    * Only its order means anything. A neighbour scores 1 or more: how far it is
    * from the furthest neighbour, in the start's own spread, plus its lifts
    * (rules.ts `TIE_WEIGHTS`). A title off the neighbour list scores below 1,
-   * by the role it shares, so it never passes one that feels close. A title a
-   * model picked scores above them all (modelOrder.ts `picksFirst`).
+   * by the role it shares, so it never passes one that feels close. Where a
+   * model ordered the start's neighbours, a neighbour scores by its place in
+   * that order instead (modelOrder.ts `picksFirst`).
    */
   score: number
   reasons: Reason[]
@@ -256,6 +257,8 @@ export interface CandidateInput {
    * described above.
    */
   picks?: readonly number[]
+  /** Neighbours no model compared with the start: each keeps its place beside the picks. */
+  neverCompared?: ReadonlySet<number>
   record: ReadonlyMap<number, ViewerTitle>
   /** Titles never to suggest: the viewer's finished ones. */
   exclude: (title: number) => boolean
@@ -301,7 +304,7 @@ export function scoreCandidates(input: CandidateInput): Candidate[] {
   // Rank within the neighbour's own media type, 0 the closest.
   const rankOf = new Map<number, number>()
   const typeCount = { movie: 0, series: 0 }
-  for (const title of closestFirst(input.neighbours, picks)) {
+  for (const title of closestFirst(input.neighbours, picks, input.neverCompared)) {
     if (rankOf.has(title)) continue
     const type = view.index.titles[title].type
     rankOf.set(title, typeCount[type])
@@ -419,7 +422,7 @@ export function scoreCandidates(input: CandidateInput): Candidate[] {
 
   // Deterministic: score, then index position.
   out.sort((a, b) => b.score - a.score || a.title - b.title)
-  return picksFirst(out, picks)
+  return picksFirst(out, picks, input.neverCompared)
 }
 
 /** Every keyword on a title, the common ones too: a rarity of near nothing adds near nothing. */

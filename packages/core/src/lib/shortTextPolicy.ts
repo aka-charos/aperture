@@ -22,6 +22,15 @@
 export const SHORT_TEXT_MAX_OUTPUT_TOKENS = 8000
 
 /**
+ * The model answered, and the answer could not be used (cut off, empty, not
+ * what was asked). Its own class so a batch can tell this from a provider that
+ * did not answer: the first is about the item, the second usually is not.
+ */
+export class UnusableAnswerError extends Error {
+  override name = 'UnusableAnswerError'
+}
+
+/**
  * Why a call that succeeded at the HTTP level still cannot be used, or `null` when it can.
  *
  * `text` is the answer AFTER any cleaning the caller applies, so a response that cleans to nothing

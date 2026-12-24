@@ -1,5 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import {
+  clearModelOrders,
+  createChildLogger,
   getHouseholdLibraryScope,
   getNextSummarySizeLimits,
   getUseModelOrder,
@@ -8,6 +10,8 @@ import {
   setUseModelOrder,
 } from '@aperture/core'
 import { requireAdmin } from '../../../plugins/auth.js'
+
+const logger = createChildLogger('next-from-here-settings')
 
 const SETTINGS_RESPONSE = {
   type: 'object',
@@ -20,11 +24,17 @@ const SETTINGS_RESPONSE = {
       type: 'object',
       properties: {
         enabled: { type: 'boolean' },
-        total: { type: 'integer' },
-        ordered: { type: 'integer' },
-        byModel: {
-          type: 'array',
-          items: { type: 'object', properties: { model: { type: 'string' }, titles: { type: 'integer' } } },
+        coverage: {
+          type: 'object',
+          nullable: true,
+          properties: {
+            total: { type: 'integer' },
+            ordered: { type: 'integer' },
+            byModel: {
+              type: 'array',
+              items: { type: 'object', properties: { model: { type: 'string' }, titles: { type: 'integer' } } },
+            },
+          },
         },
       },
     },
@@ -34,18 +44,25 @@ const SETTINGS_RESPONSE = {
 /**
  * Next from here's two settings: how many suggestions a title's own page shows,
  * and whether the orders a language model made are used, with how many titles
- * have one. The size's limits travel with the value, decided in core
+ * have one and which model made them; and the removal of one model's orders.
+ * The size's limits travel with the value, decided in core
  * (`nextFromHere/summarySize.ts`), so the console holds no copy of them; a
  * value outside them is refused, never clamped.
  */
 export function registerNextFromHereSettingsHandlers(fastify: FastifyInstance) {
+  /** The settings, and the counts when they can be read: a count is no reason to refuse a setting. */
   const settings = async () => {
     const [size, enabled, coverage] = await Promise.all([
       getNextSummarySizeLimits(),
       getUseModelOrder(),
-      getHouseholdLibraryScope().then(modelOrderCoverage),
+      getHouseholdLibraryScope()
+        .then(modelOrderCoverage)
+        .catch((err: unknown) => {
+          logger.warn({ err }, 'Could not count the titles a model has ordered')
+          return null
+        }),
     ])
-    return { ...size, modelOrder: { enabled, ...coverage } }
+    return { ...size, modelOrder: { enabled, coverage } }
   }
 
   fastify.get(
@@ -85,6 +102,28 @@ export function registerNextFromHereSettingsHandlers(fastify: FastifyInstance) {
         throw err
       }
       if (useModelOrder !== undefined) await setUseModelOrder(useModelOrder)
+      return settings()
+    }
+  )
+
+  fastify.delete<{ Querystring: { model: string } }>(
+    '/api/settings/next-from-here/orders',
+    {
+      preHandler: requireAdmin,
+      schema: {
+        tags: ['settings'],
+        summary: "Remove one model's stored orders, so those titles list by similarity and are asked again",
+        querystring: {
+          type: 'object',
+          required: ['model'],
+          properties: { model: { type: 'string', minLength: 1 } },
+        },
+        response: { 200: SETTINGS_RESPONSE },
+      },
+    },
+    async (request) => {
+      const cleared = await clearModelOrders(request.query.model)
+      logger.info({ model: request.query.model, cleared }, "Removed a model's Next from here orders")
       return settings()
     }
   )

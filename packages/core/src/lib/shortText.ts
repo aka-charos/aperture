@@ -27,7 +27,7 @@ import type { AIFunction } from './ai-capabilities/types.js'
 import { weakestEffortAtOrAbove } from './reasoningEffort.js'
 import { describeAiFailure } from './aiFailure.js'
 import { describeAiError } from './aiErrors.js'
-import { SHORT_TEXT_MAX_OUTPUT_TOKENS, shortTextFailure } from './shortTextPolicy.js'
+import { SHORT_TEXT_MAX_OUTPUT_TOKENS, UnusableAnswerError, shortTextFailure } from './shortTextPolicy.js'
 
 const logger = createChildLogger('short-text')
 
@@ -166,7 +166,7 @@ export async function generateShortText(params: {
       { ...context, ...usage, visibleChars: raw.length },
       'Short text generation produced no usable answer'
     )
-    throw new Error(failure)
+    throw new UnusableAnswerError(failure)
   }
 
   logger.debug({ ...context, ...usage }, 'Short text generated')

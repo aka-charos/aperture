@@ -84,15 +84,61 @@ function questionLines(question: OrderQuestion, withSynopsis: (title: OrderTitle
   ]
 }
 
-export function orderPrompt(question: OrderQuestion): string {
-  return [`TITLE: ${heading(question.subject)}`, ...questionLines(question, () => true)].join('\n')
+/**
+ * The whole question is about 5,500 tokens, most of them the candidates'
+ * synopses, and about 2,000 without. `synopses` false is for a model server on
+ * the operator's own machine: its window is often 4,096 tokens (Ollama's
+ * default) and a longer prompt is cut without an error, so the model would
+ * answer a question it never saw whole. Titles, years and genres chose as well
+ * (F-228).
+ */
+export function orderPrompt(question: OrderQuestion, { synopses = true }: { synopses?: boolean } = {}): string {
+  return [`TITLE: ${heading(question.subject)}`, ...questionLines(question, () => synopses)].join('\n')
 }
+
+/** The window a hosted model needs for the whole question, its thinking and its answer. */
+export const MIN_CONTEXT_TOKENS = 16_000
+
+/** Field names that say outright they hold a candidate's number. */
+const NUMBER_FIELD = /^(candidate[ _-]?)?(number|num|no|id)$|^candidate$/i
+
+/**
+ * Of an object answer's fields, the one that names candidates. A model may put
+ * its position, a score or a year beside each number, and those are whole
+ * numbers too, some of them within the list. So: the field named for it; else
+ * the only one that could be it (every value a different candidate, and not
+ * merely counting 1, 2, 3); with two such fields there is no telling, and no
+ * answer is better than an unrelated list.
+ */
+function numberField(entries: readonly unknown[], fields: readonly string[], candidates: number): number[] | null {
+  const values = (field: string) =>
+    entries.map((entry) => wholeNumber((entry as Record<string, unknown> | null)?.[field]))
+  const named = fields
+    .filter((field) => NUMBER_FIELD.test(field))
+    .map(values)
+    .find((column) => !column.some(Number.isNaN) && !countsUp(column))
+  if (named) return named
+  const possible = fields
+    .map(values)
+    .filter(
+      (column) =>
+        column.every((n) => n >= 1 && n <= candidates) && new Set(column).size === column.length && !countsUp(column)
+    )
+  return possible.length === 1 ? possible[0] : null
+}
+
+const wholeNumber = (value: unknown): number => {
+  const n = typeof value === 'number' || (typeof value === 'string' && value.trim() !== '') ? Number(value) : NaN
+  return Number.isInteger(n) ? n : NaN
+}
+
+/** 1, 2, 3 and on: the positions of an answer, not the answer. */
+const countsUp = (numbers: readonly number[]) => numbers.length > 2 && numbers.every((n, i) => n === i + 1)
 
 /**
  * The candidate numbers a model answered with, first mention kept; empty when
  * nothing usable came back. It is asked for bare numbers, and some models wrap
- * each in an object beside its position (`{"rank":1,"number":46}`), so of an
- * object's fields the one that merely counts 1, 2, 3 is never the answer.
+ * each in an object (`{"rank":1,"number":46}`, see `numberField`).
  */
 export function readNumbers(text: string, candidates: number): number[] {
   const from = text.lastIndexOf('[')
@@ -106,16 +152,12 @@ export function readNumbers(text: string, candidates: number): number[] {
   }
   if (!Array.isArray(parsed) || parsed.length === 0) return []
   const first: unknown = parsed[0]
-  const columns: unknown[][] =
+  const numbers =
     first !== null && typeof first === 'object'
-      ? Object.keys(first).map((key) => parsed.map((entry) => (entry as Record<string, unknown> | null)?.[key]))
-      : [parsed]
-  for (const column of columns) {
-    const numbers = column.map((value) => (typeof value === 'string' || typeof value === 'number' ? Number(value) : NaN))
-    if (numbers.some((n) => !Number.isInteger(n)) || (numbers.length > 2 && numbers.every((n, i) => n === i + 1))) continue
-    return [...new Set(numbers)].filter((n) => n >= 1 && n <= candidates)
-  }
-  return []
+      ? numberField(parsed, Object.keys(first), candidates)
+      : parsed.map(wholeNumber)
+  if (!numbers || numbers.some(Number.isNaN) || countsUp(numbers)) return []
+  return [...new Set(numbers)].filter((n) => n >= 1 && n <= candidates)
 }
 
 /** Whether an answer has enough picks to keep: half of what was asked. */

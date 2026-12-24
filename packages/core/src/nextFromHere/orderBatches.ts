@@ -6,11 +6,15 @@
  */
 
 import type { LibraryScope } from '../lib/libraryScope.js'
+import { createChildLogger } from '../lib/logger.js'
+import { viewFor } from '../trails/index.js'
 import { parseTitleRef } from '../trails/rules.js'
 import { batchKey, batchText, readBatchAnswers, type OrderBatchKey, type OrderQuestion } from './orderPrompt.js'
 import { orderQuestion } from './orderQuestions.js'
-import { dueOrders, storeModelOrder } from './orderStore.js'
+import { dueOrders, noteOfferableTitles, storeModelOrder } from './orderStore.js'
 import { PICKS_ASKED } from './modelOrder.js'
+
+const logger = createChildLogger('next-order-batches')
 
 /** Lookups at once while a batch is built: each holds a pooled connection. */
 const CONCURRENCY = 4
@@ -30,16 +34,30 @@ export function picksFileName(batch: string): string {
 export async function exportOrderBatches(
   scope: LibraryScope,
   options: { titles: number; perBatch: number }
-): Promise<{ batches: ExportedBatch[]; due: number; skipped: number }> {
+): Promise<{
+  batches: ExportedBatch[]
+  due: number
+  /** Too little to compare them with, or gone. */
+  skipped: number
+  /** Their candidates could not be read; they stay due. */
+  failed: number
+}> {
   const askedAt = new Date()
+  await noteOfferableTitles(scope, await viewFor(scope), askedAt)
   const due = await dueOrders(scope, options.titles)
   const questions = new Array<OrderQuestion | null>(due.refs.length).fill(null)
   let next = 0
+  let failed = 0
   const worker = async () => {
     while (next < due.refs.length) {
       const at = next++
-      const found = await orderQuestion(scope, due.refs[at])
-      if (found.status === 'ok') questions[at] = found.question
+      try {
+        const found = await orderQuestion(scope, due.refs[at])
+        if (found.status === 'ok') questions[at] = found.question
+      } catch (err) {
+        failed += 1
+        logger.warn({ err, ref: due.refs[at] }, 'Next from here: a title could not be looked up')
+      }
     }
   }
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, due.refs.length) }, worker))
@@ -55,7 +73,7 @@ export async function exportOrderBatches(
       key: batchKey(part, from + 1, askedAt.toISOString()),
     })
   }
-  return { batches, due: due.total, skipped: due.refs.length - ready.length }
+  return { batches, due: due.total, skipped: due.refs.length - ready.length - failed, failed }
 }
 
 export interface ImportedBatch {

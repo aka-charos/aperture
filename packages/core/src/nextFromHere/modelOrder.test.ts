@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { buildTrailIndex, createView, type TitleSource } from '../trails/graph.js'
 import { formatTitleRef } from '../trails/rules.js'
 import { JOIN_WITHIN, PICKS_ASKED, closestFirst, withArrivals, withPickedNeighbours } from './modelOrder.js'
+import { CONSECUTIVE_FAILURE_LIMIT, FailureLedger, type OrderFault } from './orderFailures.js'
 import {
   batchKey,
   batchText,
@@ -86,6 +87,49 @@ test('ranks follow the list’s own judgement: picks first within each type, the
   assert.deepEqual(closestFirst(near, [9, 100, 7]), [9, 7, 4, 2], 'a pick that is no neighbour has no rank')
 })
 
+test('a title no model compared with the start keeps the place its similarity gives it, picks around it', () => {
+  const { view, at } = library(films(60, (i) => (i === 0 || i === 59 ? [{ role: 'director', name: 'Shared' }] : [])))
+  // Films 1 to 50 are neighbours; film 59 only shares the director.
+  const neighbours: Neighbour[] = Array.from({ length: 50 }, (_, i) => ({ title: at(i + 1), similarity: 0.9 - i * 0.005 }))
+  const picks = Array.from({ length: PICKS_ASKED }, (_, i) => at(i + 11))
+  const list = (neverCompared: number[]) =>
+    scoreCandidates({
+      view,
+      start: at(0),
+      neighbours,
+      picks,
+      neverCompared: new Set(neverCompared),
+      record: none,
+      exclude: () => false,
+    })
+  const without = list([]).map((c) => c.title)
+  assert.ok(without.indexOf(at(1)) >= PICKS_ASKED, 'one the model passed over follows every pick')
+
+  // The nearest neighbour and the fifth came after the model was asked.
+  const added = list([at(1), at(5)])
+  const titles = added.map((c) => c.title)
+  assert.equal(titles[0], at(1))
+  assert.equal(titles[4], at(5))
+  assert.deepEqual(titles.filter((t) => t !== at(1) && t !== at(5)), without.filter((t) => t !== at(1) && t !== at(5)))
+  assert.deepEqual(added[0].reasons[0], { kind: 'feel', rank: 1 }, 'the rank a card quotes follows the list')
+  assert.deepEqual(added[4].reasons[0], { kind: 'feel', rank: 5 })
+
+  // Scores hold the same order for the people rows, and stay above a title that is no neighbour.
+  assert.ok(added.every((c, i) => i === 0 || c.score < added[i - 1].score))
+  assert.equal(added.at(-1)?.title, at(59))
+  assert.ok(added.at(-1)!.score < 1 && added.at(-2)!.score >= 1)
+
+  // One the model did pick, or that joined by its own order, is a pick.
+  assert.deepEqual(list([picks[0]]).map((c) => c.title), without)
+})
+
+test('a new title far down the similarity order stays far down', () => {
+  const near: Neighbour[] = [4, 7, 2, 9].map((title, i) => ({ title, similarity: 0.8 - i * 0.1 }))
+  assert.deepEqual(closestFirst(near, [2], new Set([9])), [2, 4, 7, 9])
+  assert.deepEqual(closestFirst(near, [2, 9], new Set([7])), [2, 7, 9, 4])
+  assert.deepEqual(closestFirst(near, [], new Set([9])), [4, 7, 2, 9], 'without picks nothing moves')
+})
+
 test('a pick deeper than the page searched joins the neighbours where its similarity puts it', () => {
   const found: Neighbour[] = [{ title: 1, similarity: 0.9 }, { title: 2, similarity: 0.8 }]
   const all = withPickedNeighbours(found, [{ title: 2, similarity: 0.8 }, { title: 3, similarity: 0.85 }, { title: 4, similarity: 0.5 }])
@@ -142,6 +186,26 @@ test('the prompt numbers every candidate and says which are series', () => {
   assert.match(text, /^3\. Title 3 \| {2}\| Synopsis 3$/m)
 })
 
+test('a small local model gets the question without the candidates’ synopses', () => {
+  const long = 'word '.repeat(60)
+  const asked = question(110, Object.fromEntries(Array.from({ length: 110 }, (_, i) => [i + 1, { overview: long }])))
+  const short = orderPrompt(asked, { synopses: false })
+  assert.match(short, /^TITLE: Title 0 \(1990\) \| Drama\nSynopsis 0\nKeywords: asylum$/m, 'the title asked about keeps its own')
+  assert.match(short, /^110\. Title 110 \(1990\) \| Drama$/m)
+  assert.ok(short.length < orderPrompt(asked).length / 4)
+})
+
+test('of an object’s fields, a score, a year or a tied position is never read as the picks', () => {
+  const read = (entries: unknown[]) => readNumbers(JSON.stringify(entries), 110)
+  assert.deepEqual(read([{ score: 95, number: 46 }, { score: 93, number: 12 }, { score: 90, number: 5 }]), [46, 12, 5])
+  assert.deepEqual(read([{ year: 1999, number: 46 }, { year: 2001, number: 12 }]), [46, 12])
+  assert.deepEqual(read([{ rank: 1, pick: 46 }, { rank: 2, pick: 12 }, { rank: 2, pick: 5 }]), [46, 12, 5])
+  assert.deepEqual(read([{ year: 1999, pick: '46' }, { year: 2001, pick: '12' }, { year: 1980, pick: '5' }]), [46, 12, 5])
+  assert.deepEqual(read([{ id: 1, candidate: 46 }, { id: 2, candidate: 12 }, { id: 3, candidate: 5 }]), [46, 12, 5])
+  // Either could be it: no answer, and the title is asked again.
+  assert.deepEqual(read([{ score: 95, pick: 46 }, { score: 93, pick: 12 }, { score: 90, pick: 5 }]), [])
+})
+
 test('answers are read as numbers, strings or objects, and never by the column that counts the lines', () => {
   assert.deepEqual(readNumbers('Best first:\n[3, 1, 2]', 100), [3, 1, 2])
   assert.deepEqual(readNumbers('["75","15","75"]', 100), [75, 15])
@@ -184,4 +248,41 @@ test('an agent’s answers count only where number and title agree, or the title
   assert.equal(read(Array.from({ length: 5 }, (_, i) => `${i + 10}|Title ${i + 10}`)).usable, true)
   assert.deepEqual(readBatchAnswers(key, { 8: ['1|Title 1'] }), [], 'a title it did not answer is absent')
   assert.deepEqual(readBatchAnswers(key, null), [])
+})
+
+// ---------------------------------------------------------------------------
+
+test('a run stopped by failures in a row puts no title aside', () => {
+  const ledger = new FailureLedger<number>()
+  const fail = (title: number, fault: OrderFault = 'provider') => ledger.failed({ title, message: 'no answer', fault })
+  const stops = Array.from({ length: CONSECUTIVE_FAILURE_LIMIT }, (_, i) => fail(i))
+  assert.deepEqual(stops, [false, false, false, false, true])
+  assert.equal(fail(9), false, 'calls already in flight do not stop it twice')
+  assert.deepEqual(ledger.ordered(), [], 'nor does one that still comes back settle whose fault it was')
+  assert.deepEqual(ledger.finish(), [])
+})
+
+test('a title that failed while others were answered waits its week; a failed lookup never does', () => {
+  const ledger = new FailureLedger<number>()
+  const fail = (title: number, fault: OrderFault) => ledger.failed({ title, message: '', fault })
+  const titles = (failures: ReadonlyArray<{ title: number }>) => failures.map(({ title }) => title)
+  fail(1, 'answer')
+  fail(2, 'provider')
+  fail(3, 'lookup')
+  assert.deepEqual(titles(ledger.ordered()), [1, 2])
+  assert.deepEqual(ledger.ordered(), [], 'each is kept once')
+  // Nothing was answered after these: only the unusable answer is the title's own.
+  fail(4, 'provider')
+  fail(5, 'answer')
+  fail(6, 'lookup')
+  assert.deepEqual(titles(ledger.finish()), [5])
+})
+
+test('failed lookups count toward stopping, and an answer starts the count again', () => {
+  const ledger = new FailureLedger<number>()
+  const fail = () => ledger.failed({ title: 0, message: '', fault: 'lookup' })
+  for (let i = 1; i < CONSECUTIVE_FAILURE_LIMIT; i += 1) assert.equal(fail(), false)
+  ledger.ordered()
+  for (let i = 1; i < CONSECUTIVE_FAILURE_LIMIT; i += 1) assert.equal(fail(), false)
+  assert.equal(fail(), true)
 })
