@@ -49,7 +49,9 @@ In the legacy libraries, the writer keeps specials from jumping the queue on Emb
 
 Each season costs one fastCRW search (about ten seconds) and up to six page reads (a few seconds each), and fastCRW serves one request at a time, so a run beside a title analysis run makes both slower. A run's log lists every season with the video chosen, or what was refused and why. If fastCRW fails three seasons in a row (a search that answers no videos at all counts as a failure, since YouTube always answers something) the run stops as failed and the stored recaps stay as they were. The show's page offers a recap only where your server numbers the seasons as TMDb does: a show with a season past TMDb's last, or fuller than TMDb's, gets none. YouTube's search and watch pages are read as pages, not through its API: if YouTube changes them, runs find nothing new until fastCRW catches up, and nothing wrong is shown meanwhile.
 
-Viewers can report a recap as the wrong video on the show's page. That video is never picked for that season again, and the season is looked up on the next run.
+Some shows have no season recaps on YouTube at all (a case-of-the-week mystery gets episode uploads and compilations, never "Season 3 Recap"). When two seasons of one show in a row turn up no video titled as a recap of that show, the run stops searching it: its other due seasons are stored as having none, without a search and without using up the run's season cap, and are asked again on the usual 60-day cadence. A season that already has a recap keeps it. The run's log says which show was skipped and why.
+
+Viewers can report a recap as the wrong video on the show's page. That video is never picked for that season again, by anyone, and the season is looked up on the next run.
 
 ## Reading the Results
 

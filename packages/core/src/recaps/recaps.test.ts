@@ -7,6 +7,7 @@ import {
   chooseRecap,
   orderCandidates,
   precheckTitle,
+  seasonIsBarren,
   MIN_RECAP_VIEWS,
   type CheckedRecap,
   type RecapCandidate,
@@ -277,4 +278,24 @@ test('a recap is drawn only where the library numbers seasons as TMDb does', () 
   // TMDb's count for the season, or its last season, unknown: can't vouch.
   assert.equal(agrees([[1, 10]], 4), false)
   assert.equal(agrees([[1, 10]], 2, null), false)
+})
+
+// Counts from the first real run (2026-12-24): The Brokenwood Mysteries has
+// no season recaps on YouTube, only episodes, marathons and compilations.
+test('a season is barren only when every candidate is not a season recap of the show', () => {
+  assert.equal(seasonIsBarren(null, { notRecap: 10 }, 10), true) // Brokenwood S3
+  assert.equal(seasonIsBarren(null, { episode: 1, notRecap: 9 }, 10), true) // Brokenwood S11
+  assert.equal(seasonIsBarren(null, { notRecap: 7, otherKind: 2, episode: 1 }, 10), true) // The Lowdown S1
+  assert.equal(seasonIsBarren(null, { notRecap: 9, otherShow: 1 }, 10), true)
+  // A recap of the show exists, just not one that fits or passes.
+  assert.equal(seasonIsBarren(null, { notRecap: 9, otherSeason: 1 }, 10), false)
+  assert.equal(seasonIsBarren(null, { notRecap: 9, noSeason: 1 }, 10), false)
+  assert.equal(seasonIsBarren(null, { notRecap: 9, tooShort: 1 }, 10), false)
+  assert.equal(seasonIsBarren(null, { notRecap: 9, unread: 1 }, 10), false)
+  // Candidates left unchecked (plausible titles past the page-read cap).
+  assert.equal(seasonIsBarren(null, { notRecap: 2 }, 10), false)
+  assert.equal(seasonIsBarren(null, {}, 0), false)
+  // A season that found one is never barren, whatever else was refused.
+  const found: CheckedRecap = { facts: facts({ videoId: 'x' }), source: 'search', covers: { from: 3, to: 3 } }
+  assert.equal(seasonIsBarren(found, { notRecap: 9 }, 10), false)
 })

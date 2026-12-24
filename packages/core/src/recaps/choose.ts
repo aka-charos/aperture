@@ -137,3 +137,39 @@ export function orderCandidates(
   }
   return out
 }
+
+/**
+ * Refusals that say a video is not a season recap of this show at all: no
+ * recap word, another kind of video, one episode, or another show. Every
+ * other refusal (a season run that does not fit, a short or unembeddable
+ * recap, a page not read) means season recaps of this show exist or might.
+ */
+const NOT_A_SEASON_RECAP: ReadonlySet<Refusal> = new Set<Refusal>(['notRecap', 'otherKind', 'episode', 'otherShow'])
+
+/**
+ * Seasons of one show in a row that come back barren before the run stops
+ * searching that show: a show nobody recaps (a case-of-the-week procedural)
+ * is not recapped for its later seasons either.
+ */
+export const BARREN_SEASONS_BEFORE_SKIP = 2
+
+/**
+ * Whether a season's answer showed YouTube holds no season recap of this
+ * show at all: nothing chosen, and every candidate refused for a reason in
+ * `NOT_A_SEASON_RECAP`. The counts must cover every candidate, so a season
+ * with titles left unchecked (more plausible ones than pages read) is never
+ * barren.
+ */
+export function seasonIsBarren(
+  recap: CheckedRecap | null,
+  refusals: Readonly<Record<string, number>>,
+  candidatesSeen: number
+): boolean {
+  if (recap || candidatesSeen <= 0) return false
+  let counted = 0
+  for (const [reason, n] of Object.entries(refusals)) {
+    if (!NOT_A_SEASON_RECAP.has(reason as Refusal)) return false
+    counted += n
+  }
+  return counted === candidatesSeen
+}

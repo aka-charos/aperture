@@ -14,16 +14,24 @@ import { getCrwConfig, isCrwEnabled, type CrwConfig } from '../lib/crw.js'
 import { tmdbLookup } from '../tmdb/client.js'
 import type { TMDbTVDetails, TMDbVideo } from '../tmdb/types.js'
 import {
+  BARREN_SEASONS_BEFORE_SKIP,
   checkCandidate,
   chooseRecap,
   orderCandidates,
   precheckTitle,
+  seasonIsBarren,
   type CheckedRecap,
   type RecapCandidate,
   type SeasonFacts,
 } from './choose.js'
 import { seasonDue } from './due.js'
-import { listWatchedShows, loadSeasonStates, storeSeasonAnswer, storeSeasonFailure } from './store.js'
+import {
+  listWatchedShows,
+  loadSeasonStates,
+  storeSeasonAnswer,
+  storeSeasonFailure,
+  type TmdbNumbering,
+} from './store.js'
 import { readVideoPage, searchYoutube } from './youtube.js'
 
 const logger = createChildLogger('recaps')
@@ -51,6 +59,11 @@ export interface RecapRunResult {
   found: number
   none: number
   failed: number
+  /**
+   * Due seasons of shows with no season recaps on YouTube, stored as none
+   * without a search (see `BARREN_SEASONS_BEFORE_SKIP`); not counted in `seasons`.
+   */
+  skippedSeasons: number
   cancelled: boolean
   /** Nothing to do here: fastCRW is not set up. A completed run that says why, not a failure. */
   skipped: string | null
@@ -151,6 +164,7 @@ export async function findSeasonRecaps(options: RecapRunOptions = {}): Promise<R
     found: 0,
     none: 0,
     failed: 0,
+    skippedSeasons: 0,
     cancelled: false,
     skipped: null,
     stopped: null,
@@ -205,7 +219,24 @@ export async function findSeasonRecaps(options: RecapRunOptions = {}): Promise<R
       return seasonCache.get(n) ?? null
     }
 
-    for (const n of due) {
+    // Seasons of this show that came back barren in a row, this run: past
+    // `BARREN_SEASONS_BEFORE_SKIP` the show's other due seasons are not
+    // searched (see `skipBarrenShow`).
+    let barrenInARow = 0
+    const barrenSeasons: number[] = []
+
+    for (const [i, n] of due.entries()) {
+      if (barrenInARow >= BARREN_SEASONS_BEFORE_SKIP) {
+        await skipBarrenShow({
+          tmdbId: show.tmdbId,
+          showName,
+          barren: barrenSeasons,
+          rest: due.slice(i),
+          nextAirDate: async (m) => (await seasonDetails(m + 1))?.air_date ?? null,
+          numbering: (m) => ({ episodeCount: episodeCountOf(m), lastSeason: tmdbLastSeason }),
+        })
+        break
+      }
       if (result.seasons >= maxSeasons) break
       if (options.shouldCancel?.()) {
         result.cancelled = true
@@ -247,6 +278,13 @@ export async function findSeasonRecaps(options: RecapRunOptions = {}): Promise<R
         continue
       }
       consecutiveFailures = 0
+      if (seasonIsBarren(outcome.recap, refusals, seen.count)) {
+        barrenInARow++
+        barrenSeasons.push(n)
+      } else {
+        barrenInARow = 0
+        barrenSeasons.length = 0
+      }
       await storeSeasonAnswer({
         tmdbId: show.tmdbId,
         season: n,
@@ -271,6 +309,47 @@ export async function findSeasonRecaps(options: RecapRunOptions = {}): Promise<R
         log('info', `${label}: no recap passed (${seen.count} candidates${why ? `; refused: ${why}` : ''})`)
       }
     }
+  }
+
+  /**
+   * A show whose last `BARREN_SEASONS_BEFORE_SKIP` seasons found no video
+   * titled as a season recap of it: nobody recaps it (a case-of-the-week
+   * procedural), so its other due seasons are stored as none without a
+   * search, and asked again on none's own cadence (`seasonDue`). A season
+   * holding a found recap is left alone: it is searched on the next run that
+   * reaches it, never overwritten from its neighbours' answers. Costs no
+   * fastCRW request, so these seasons do not count toward `maxSeasons`.
+   */
+  async function skipBarrenShow(input: {
+    tmdbId: number
+    showName: string
+    barren: number[]
+    rest: number[]
+    nextAirDate: (season: number) => Promise<string | null>
+    numbering: (season: number) => TmdbNumbering
+  }): Promise<void> {
+    const { tmdbId, showName, barren, rest } = input
+    const stored = await loadSeasonStates(tmdbId)
+    const skipped: number[] = []
+    for (const n of rest) {
+      if (stored.get(n)?.status === 'found') continue
+      await storeSeasonAnswer({
+        tmdbId,
+        season: n,
+        recap: null,
+        nextSeasonAirDate: await input.nextAirDate(n),
+        refusals: { showWithoutRecaps: 1 },
+        candidatesSeen: 0,
+        numbering: input.numbering(n),
+      })
+      skipped.push(n)
+    }
+    if (skipped.length === 0) return
+    result.skippedSeasons += skipped.length
+    log(
+      'info',
+      `${showName}: no season recaps on YouTube for S${barren.join(', S')}; S${skipped.join(', S')} stored as none without a search`
+    )
   }
 
   logger.info(result, 'Season recap run finished')
