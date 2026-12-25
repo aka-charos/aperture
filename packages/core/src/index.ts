@@ -2328,6 +2328,7 @@ export {
   type NextMapLink,
   type NextPeopleRow,
   type NextRowMember,
+  type NextSeenItem,
   type NextReason,
   type NextTrailLink,
   type NextWalkStep,

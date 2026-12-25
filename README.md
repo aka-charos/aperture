@@ -381,7 +381,7 @@ Upstream had the Watch Stats page — genres, decades, ratings, people, studios 
 - **Ordered by a language model, if you want it** (`order-next-from-here`): once per title, the Text Generation model picks from the nearest titles the ones that really feel alike, so a film no longer stands high for sharing a number or a place, and adds titles of its own that the comparison missed, kept when your library holds them. Stored for everyone, never sent anyone's viewing; titles without an order keep the similarity order, and an agent outside Aperture can do the work in batches instead.
 - **People rows**: what the director, writers, leads and others made in a different feel, weighed by how you have answered their titles rather than by how rare the credit is; then rows for the title's themes, studios and networks.
 - **Take me somewhere** walks several steps for you, and the page keeps your trail as you follow one suggestion to the next; save it as a playlist, or switch to a map of the same suggestions.
-- Only titles you have not finished, started or rated are suggested as close in feel, from the libraries you can open; the people rows show what you have seen too, faded, and **Hide what I've seen** leaves it out.
+- Only titles you have not finished, started or rated are suggested as close in feel, from the libraries you can open; what you have seen is shown too, faded, at its place in that list and in the people rows, and **Hide what I've seen** leaves it out.
 - A title's page shows the closest suggestions in its right column, as a list with reasons or as a map, where the Related list used to be; an admin sets how many. The earlier **Trails** page is folded into Next from here, and old Trails links open here on the same trail.
 
 ### Season recaps — new

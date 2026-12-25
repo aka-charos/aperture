@@ -65,6 +65,12 @@ export interface NextItem {
   reasons: NextReason[]
 }
 
+/** A title close in feel that the viewer has seen: shown at its place, never suggested. */
+export interface NextSeenItem extends NextItem {
+  /** How many of the `close` titles stand before it. */
+  position: number
+}
+
 export interface NextRowMember {
   title: TrailTitle
   roles: TrailRole[]
@@ -99,6 +105,8 @@ export interface NextMapLink {
 export interface NextFromHereResponse {
   start: TrailTitle | null
   close: NextItem[]
+  /** The titles the viewer has seen that stand among those, in order. Absent from an older API. */
+  closeSeen?: NextSeenItem[]
   people: NextPeopleRow[]
   /** The start's themes, studios and networks, each a row like a person's, rarest first. */
   moreRows: NextPeopleRow[]

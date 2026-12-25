@@ -7441,7 +7441,8 @@
     "sections": {
       "close": {
         "title": "Close in feel",
-        "description": "The titles nearest this one in tone and subject, among those you haven't seen."
+        "description": "The titles nearest this one in tone and subject, among those you haven't seen.",
+        "descriptionWithSeen": "The titles nearest this one in tone and subject. The ones you've seen are faded."
       },
       "people": {
         "title": "The people behind it",

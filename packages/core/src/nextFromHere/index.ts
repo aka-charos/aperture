@@ -37,6 +37,7 @@ import { neighboursOf, similaritiesTo } from './search.js'
 import {
   pickClose,
   scoreCandidates,
+  seenAmongClose,
   takeCapped,
   tasteContext,
   type Candidate,
@@ -98,6 +99,12 @@ export interface NextItem {
   reasons: NextReason[]
 }
 
+/** A title close in feel that the viewer has seen: shown at its place, never suggested. */
+export interface NextSeenItem extends NextItem {
+  /** How many of the `close` titles stand before it. */
+  position: number
+}
+
 export interface NextRowMember {
   title: TrailTitle
   /** The roles this title gives the row's person (or franchise, or company). */
@@ -140,6 +147,8 @@ export interface NextFromHere {
   start: TrailTitle | null
   /** Close in feel, with or without a shared credit. */
   close: NextItem[]
+  /** The titles the viewer has seen that stand among those, in order. */
+  closeSeen: NextSeenItem[]
   /** The people (and franchise, and favoured studio or network) behind the start, strongest for this viewer first. */
   people: NextPeopleRow[]
   /**
@@ -477,6 +486,13 @@ async function prepare(
   }
 }
 
+interface Candidates {
+  /** What may be suggested, best first. */
+  candidates: Candidate[]
+  /** The same with the titles the viewer has seen among them, at the places they would have had. */
+  withSeen: () => Candidate[]
+}
+
 /** The scored candidates from `start`, with at least `wanted` close ones where the library has them. */
 async function candidatesFor(
   prepared: Prepared,
@@ -484,7 +500,7 @@ async function candidatesFor(
   start: number,
   wanted: number,
   from: { early?: Promise<NeighbourSearch> | null; visited?: ReadonlySet<number> } = {}
-): Promise<Candidate[]> {
+): Promise<Candidates> {
   const { view, record, seen, avoided, context } = prepared
   const visited = anyCopyOf(view.index, from.visited ?? [])
   const [first, stored] = await Promise.all([from.early ?? neighboursOf(view, scope, start), modelOrderOf(view, start)])
@@ -496,22 +512,21 @@ async function candidatesFor(
     neverCompared = await neverComparedAmong(view, stored.order, search.neighbours)
     return { ...search, neighbours: withPickedNeighbours(search.neighbours, stored.picked) }
   }
-  return candidatesWithin(
+  const onTrail = (title: number) => avoided(title) || visited(title)
+  const score = (neighbours: readonly Neighbour[], exclude: (title: number) => boolean) =>
+    scoreCandidates({ view, start, neighbours, picks, neverCompared, record: record.titles, exclude, context })
+  // The neighbours of the last search scored, which is the one the answer is from.
+  let searched: readonly Neighbour[] = []
+  const candidates = await candidatesWithin(
     await withPicks(first),
     wanted,
-    (neighbours) =>
-      scoreCandidates({
-        view,
-        start,
-        neighbours,
-        picks,
-        neverCompared,
-        record: record.titles,
-        exclude: (title) => seen(title) || avoided(title) || visited(title),
-        context,
-      }),
+    (neighbours) => {
+      searched = neighbours
+      return score(neighbours, (title) => seen(title) || onTrail(title))
+    },
     async (limit) => withPicks(await neighboursOf(view, scope, start, limit))
   )
+  return { candidates, withSeen: () => score(searched, onTrail) }
 }
 
 /** The person or franchise a step to `candidate` went through, from its strongest shared credit. */
@@ -529,9 +544,10 @@ function stepVia(view: TrailView, candidate: Candidate): NextTrailLink | null {
  * What to watch after `ref` (or, with none, after the viewer's most recent
  * title they finished and did not dislike). Null when `ref` is given and is
  * not a title in the viewer's scope — it answers exactly like a missing one.
- * Titles the viewer has finished, started or rated are never suggested, and
- * neither are those in `avoid` (the earlier steps of the viewer's trail, so
- * stepping on never leads back).
+ * Titles the viewer has finished, started or rated are never suggested; those
+ * that stand among the close ones come beside them (`closeSeen`). Those in
+ * `avoid` (the earlier steps of the viewer's trail, so stepping on never leads
+ * back) are in neither.
  */
 export async function getNextFromHere(
   scope: LibraryScope,
@@ -549,10 +565,10 @@ export async function getNextFromHere(
   })
   if (!prepared) return null
   if (prepared.start == null) {
-    return { start: null, close: [], people: [], moreRows: [], map: { refs: [], links: [] }, starts: prepared.starts }
+    return { start: null, close: [], closeSeen: [], people: [], moreRows: [], map: { refs: [], links: [] }, starts: prepared.starts }
   }
   const { view, start, record, seen, avoided, context } = prepared
-  const candidates = await candidatesFor(prepared, scope, start, CLOSE_ITEMS, { early })
+  const { candidates, withSeen } = await candidatesFor(prepared, scope, start, CLOSE_ITEMS, { early })
   const close = pickClose(candidates)
   const scores = new Map(candidates.map((candidate) => [candidate.title, candidate.score]))
   const rows = peopleRows({
@@ -579,6 +595,10 @@ export async function getNextFromHere(
   return {
     start: titleView(view.index.titles[start]),
     close: close.map((candidate) => itemView(view, candidate)),
+    closeSeen: seenAmongClose(withSeen(), close, seen).map(({ candidate, position }) => ({
+      ...itemView(view, candidate),
+      position,
+    })),
     people: rows.map((row) => rowView(view, row)),
     moreRows: others.map((row) => rowView(view, row)),
     map: {
@@ -619,7 +639,7 @@ export async function getNextSummary(
   ])
   if (!prepared || prepared.start == null) return null
   const { view, start } = prepared
-  const candidates = await candidatesFor(prepared, scope, start, count, { early })
+  const { candidates } = await candidatesFor(prepared, scope, start, count, { early })
   return {
     start: titleView(view.index.titles[start]),
     items: takeCapped(candidates, count).map((candidate) => itemView(view, candidate)),
@@ -648,7 +668,7 @@ export async function walkNext(
     start,
     WALK_STEPS,
     // One close title is all a step needs, so a walk seldom looks deeper.
-    (title, visited) => candidatesFor(prepared, scope, title, 1, { visited }),
+    async (title, visited) => (await candidatesFor(prepared, scope, title, 1, { visited })).candidates,
     [],
     () => Date.now() > deadline
   )

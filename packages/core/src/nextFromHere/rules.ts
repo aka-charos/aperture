@@ -156,6 +156,8 @@ export const NETWORK_AFFINITY_SHARE = 0.7
 
 /** Titles in the "close in feel" list. */
 export const CLOSE_ITEMS = 12
+/** Seen titles shown among them at most, the closest first. */
+export const CLOSE_SEEN_ITEMS = 12
 /**
  * Neighbours asked of the embedding, films and shows together: a third of the
  * places are kept for the other media type (similarity/crossMedia.ts), so this

@@ -3366,3 +3366,11 @@ The TMDb row says nothing either way: the differences are inside the noise, and 
 **One unreadable title no longer costs the answer.** A bare quote inside a title breaks the JSON of the whole array, and a string such as "Locke (2013)" used to refuse it. Entries are now read one by one and only the bad one is lost; `enoughPicks` still refuses an answer with too few candidates.
 
 **Not measured:** any judge outside a model, and DeepSeek or another hosted model with this question: the job has not been run with it, only its reader, on written answers. A small model on the operator's own server is not asked for titles of its own.
+
+## F-231
+
+**A list that hid what the viewer had seen read as broken, twice (2026-12-25).** "Close in feel" left out finished, started and rated titles and said so only in its heading, while its cards kept their places in the full order. A page that began #2, #3, #9 looked like a failed import: #1, #4 and #5 were films the viewer had watched, two of them rated 9. "Hide what I've seen" changed only the rows further down.
+
+**Now** the page shows the seen titles too, faded, each at its place, and the switch covers both. The suggestions are untouched: the seen ones come from a second scoring of the same neighbours with only the trail left out, travel in their own field (`closeSeen`), and use no suggestion's place and no person's allowance. Against the build before it, for the eight viewers with the longest histories and 14 starts each, all 112 answers were the same apart from the new field. A page showed one seen title at the median and twelve (the limit) twice.
+
+**When comparing two builds, build their credits indexes one after the other.** Loaded at the same moment, Postgres hands two scans of one table its rows from different places, 12,711 of 13,702 titles stood elsewhere in the second index, and ties fell differently in 16 of the 112 answers (up to 71 in another run) with the same suggestions in them.

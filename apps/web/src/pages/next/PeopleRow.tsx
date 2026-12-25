@@ -7,7 +7,7 @@ import UnfoldLessIcon from '@mui/icons-material/UnfoldLess'
 import { franchisePath, personPath, studioPath } from '../media-detail/helpers'
 import { EntityAvatar } from './EntityAvatar'
 import { TitleTile } from './TitleTile'
-import { KIND_COLOR } from './trail'
+import { KIND_COLOR, SEEN_OPACITY } from './trail'
 import { useTrailText } from './useTrailText'
 import type { TrailEntity, TrailTitle } from './types'
 import { franchiseIdFromKey, rowMembers, rowNote, type RowNote } from './reasons'
@@ -104,7 +104,7 @@ export function PeopleRow({ row, startType, hideSeen, onOpen, onStep }: PeopleRo
           }
         >
           {shown.map((member) => (
-            <Box key={member.title.ref} sx={{ opacity: member.seen ? 0.55 : 1, flexShrink: 0 }}>
+            <Box key={member.title.ref} sx={{ opacity: member.seen ? SEEN_OPACITY : 1, flexShrink: 0 }}>
               <TitleTile
                 title={member.title}
                 onOpen={onOpen}

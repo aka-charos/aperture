@@ -8,6 +8,9 @@
 import { CONNECTION_COLORS } from '../../components/SimilarityGraph/types'
 import type { TrailEntityKind, TrailLink, TrailRole } from './types'
 
+/** How faded a title the viewer has seen is drawn, in the rows and among the close ones. */
+export const SEEN_OPACITY = 0.55
+
 /**
  * Each kind in the similarity graph's legend colour for the same thing, read
  * from its palette so the map and the rows cannot drift apart.

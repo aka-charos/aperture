@@ -9,7 +9,7 @@ import {
   type TrailView,
 } from '../trails/graph.js'
 import { roleBit, formatTitleRef } from '../trails/rules.js'
-import { LINKED_PER_ENTITY, MAX_PER_SHARED_ENTITY, TIE_WEIGHTS } from './rules.js'
+import { CLOSE_SEEN_ITEMS, LINKED_PER_ENTITY, MAX_PER_SHARED_ENTITY, TIE_WEIGHTS } from './rules.js'
 import {
   CLOSE_ITEMS,
   PEOPLE_ROWS,
@@ -28,6 +28,7 @@ import {
   personAffinity,
   pickClose,
   scoreCandidates,
+  seenAmongClose,
   takeCapped,
   type Candidate,
   type Neighbour,
@@ -534,6 +535,35 @@ test('more rows are capped per kind', () => {
 function candidate(titleId: number, score: number, sharedEntities: number[] = []): Candidate {
   return { title: titleId, quadrant: 'close', score, reasons: [], sharedEntities }
 }
+
+test('what the viewer has seen stands at its place among the suggestions, and changes none of them', () => {
+  const count = CLOSE_ITEMS + 8
+  const start = title('Start', [director('One')])
+  const near = Array.from({ length: count }, (_, i) => title(`Near ${i + 1}`, i < 4 ? [director('One')] : []))
+  const { view, at } = build([start, ...near])
+  const neighbours: Neighbour[] = near.map((source, i) => ({ title: at(source), similarity: 0.9 - i * 0.01 }))
+  const picks = near.map(at)
+  const watched = (...places: number[]) => new Set(places.map((place) => at(near[place - 1])))
+  const score = (exclude: (title: number) => boolean) =>
+    scoreCandidates({ view, start: at(start), neighbours, picks, record: new Map(), exclude })
+  const list = (seen: ReadonlySet<number>) => {
+    const close = pickClose(score((t) => seen.has(t)))
+    return { close, seen: seenAmongClose(score(() => false), close, (t) => seen.has(t)) }
+  }
+  const nameOf = (candidate: Candidate) => view.index.titles[candidate.title].title
+
+  // 1 to 4 share the director: seen, they use none of the two places one person may fill.
+  const first = list(watched(1, 2, 7, count))
+  assert.deepEqual(first.close.slice(0, 4).map(nameOf), ['Near 3', 'Near 4', 'Near 5', 'Near 6'])
+  assert.equal(first.close.length, CLOSE_ITEMS)
+  assert.deepEqual(first.seen.map(({ candidate, position }) => [nameOf(candidate), position]), [['Near 1', 0], ['Near 2', 0], ['Near 7', 4]])
+
+  // Nothing left past them: a short list still says what the rest was.
+  const most = list(new Set(near.slice(0, count - 1).map(at)))
+  assert.equal(most.close.length, 1)
+  assert.equal(most.seen.length, CLOSE_SEEN_ITEMS, 'the closest ones only')
+  assert.deepEqual(list(new Set()).seen, [])
+})
 
 test('a second copy of a title is never listed beside the first, nor the start’s own', () => {
   const work = (id: string, source: TitleSource): TitleSource => ({ ...source, externalIds: [`tmdb:${id}`] })

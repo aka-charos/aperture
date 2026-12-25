@@ -12,6 +12,7 @@ import { roleBit } from '../trails/rules.js'
 import { closestFirst, picksFirst } from './modelOrder.js'
 import {
   CLOSE_ITEMS,
+  CLOSE_SEEN_ITEMS,
   LIKED_WEIGHT,
   LINKED_PER_ENTITY,
   MAJOR_MASK,
@@ -495,6 +496,39 @@ export function pickClose(candidates: readonly Candidate[], limit: number = CLOS
     candidates.filter((c) => c.quadrant !== 'linkedDifferent'),
     limit
   )
+}
+
+/** A title the viewer has seen, and where it stands among the suggestions. */
+export interface SeenClose {
+  candidate: Candidate
+  /** How many of the listed suggestions stand before it. */
+  position: number
+}
+
+/**
+ * The titles close in feel that the viewer has seen, each at its place among
+ * the suggestions listed: shown so a list that starts at #2 says what #1 was.
+ * They are never suggestions, so they take no suggestion's place and no
+ * person's allowance (`takeCapped`). `all` is every candidate, the seen ones
+ * among them, in order; `close` the suggestions already picked. A seen title
+ * past the last suggestion is left out, unless the list came up short because
+ * nothing else is left; the closest `limit` are kept.
+ */
+export function seenAmongClose(
+  all: readonly Candidate[],
+  close: readonly Candidate[],
+  seen: (title: number) => boolean,
+  limit: number = CLOSE_SEEN_ITEMS
+): SeenClose[] {
+  const listed = new Set(close.map((candidate) => candidate.title))
+  const out: SeenClose[] = []
+  let position = 0
+  for (const candidate of all) {
+    if (out.length >= limit || (position >= close.length && close.length >= CLOSE_ITEMS)) break
+    if (listed.has(candidate.title)) position += 1
+    else if (candidate.quadrant !== 'linkedDifferent' && seen(candidate.title)) out.push({ candidate, position })
+  }
+  return out
 }
 
 /**

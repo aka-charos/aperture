@@ -5,7 +5,16 @@
  */
 
 import { ROW_KINDS, readRefList } from './trail'
-import type { NextItem, NextPeopleRow, NextReason, NextRowMember, TrailEntityKind, TrailLink, TrailRole } from './types'
+import type {
+  NextFromHereResponse,
+  NextItem,
+  NextPeopleRow,
+  NextReason,
+  NextRowMember,
+  TrailEntityKind,
+  TrailLink,
+  TrailRole,
+} from './types'
 
 export type ReasonText =
   | { key: 'next.reason.feelClosestMovie' | 'next.reason.feelClosestSeries'; start: string }
@@ -129,6 +138,21 @@ export function franchiseIdFromKey(key: string): string | null {
   return match ? match[1] : null
 }
 
+/**
+ * The "close in feel" list as shown: the suggestions, with the titles the
+ * viewer has seen standing where they rank among them, or left out when the
+ * viewer hides what they have seen.
+ */
+export function closeItems(
+  data: Pick<NextFromHereResponse, 'close' | 'closeSeen'>,
+  hideSeen: boolean
+): Array<{ item: NextItem; seen: boolean }> {
+  const seen = hideSeen ? [] : (data.closeSeen ?? [])
+  const at = (position: number) =>
+    seen.filter((item) => item.position === position).map((item) => ({ item, seen: true }))
+  return [...data.close.flatMap((item, index) => [...at(index), { item, seen: false }]), ...at(data.close.length)]
+}
+
 /** A row's titles as shown: all of them, or only the unseen when the viewer hides what they have seen. */
 export function rowMembers(row: NextPeopleRow, hideSeen: boolean): NextRowMember[] {
   return hideSeen ? row.members.filter((member) => !member.seen) : row.members
@@ -160,7 +184,7 @@ export interface NextUrlState {
   /** Titles stepped through, oldest first; the last is the start. Empty: the API chooses. */
   trail: string[]
   view: NextView
-  /** Leave the viewer's seen titles out of the rows (suggestions never hold them). */
+  /** Leave the viewer's seen titles out of the lists; the suggestions themselves never hold them. */
   hideSeen: boolean
   /** Only rows of these kinds; empty means every kind. */
   kinds: TrailEntityKind[]

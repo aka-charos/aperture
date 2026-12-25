@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  closeItems,
   franchiseIdFromKey,
   itemLink,
   nextQuery,
@@ -276,6 +277,20 @@ test('a credit is drawn in its own colour: crew apart from directors and actors'
   assert.equal(connectionTypeFor({ kind: 'company' }, ['network']), 'network')
   assert.equal(connectionTypeFor({ kind: 'company' }, ['studio']), 'studio')
   assert.equal(connectionTypeFor({ kind: 'keyword' }, ['keyword']), 'keyword')
+})
+
+test('seen titles stand where they rank among the suggestions, and the switch leaves them out', () => {
+  const [a, b, seen1, seen2, seen3] = ['A', 'B', 'S1', 'S2', 'S3'].map((name) => ({ title: card(name), reasons: [] }))
+  const data = {
+    close: [a, b],
+    closeSeen: [{ ...seen1, position: 0 }, { ...seen2, position: 0 }, { ...seen3, position: 2 }],
+  }
+  const shown = (hide: boolean, from: Parameters<typeof closeItems>[0] = data) =>
+    closeItems(from, hide).map(({ item, seen }) => `${item.title.title}${seen ? ' (seen)' : ''}`)
+  assert.deepEqual(shown(false), ['S1 (seen)', 'S2 (seen)', 'A', 'B', 'S3 (seen)'])
+  assert.deepEqual(shown(true), ['A', 'B'])
+  assert.deepEqual(shown(false, { close: [a] }), ['A'], 'an answer without the field')
+  assert.deepEqual(shown(false, { close: [], closeSeen: [{ ...seen1, position: 0 }] }), ['S1 (seen)'])
 })
 
 test('the map: the start in the middle, every line a named reason, a person before a rank as the caption', () => {

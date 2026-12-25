@@ -8,6 +8,8 @@ Next from here (sidebar: **Next from here**) answers one question: having watche
 
 The titles nearest the start in tone and subject: the same similarity the [Media Graph](explore.md) draws. Only titles you haven't finished, started or rated are suggested (a film counts as started once it is played a little way in), and only from the libraries you can open. A title your library holds twice, such as a film and its director's cut, counts as one: it is suggested once, and not at all once you've seen either copy.
 
+What you have seen is shown too, faded, at the place it would have had: a list that starts at #2 shows you what #1 was. Those titles are extra, so you still get up to twelve suggestions, and up to twelve seen ones appear among them. **Hide what I've seen** leaves them out.
+
 Each title shows up to three reasons. First come the ones that tie it to the start, most specific first:
 
 - **Someone on both**: "Director of both: Hal Hartley", or, when the roles differ, "Clint Eastwood: Lead actor on *Dirty Harry*, Director here". Only roles that shape a title count. An editor, a bit part or a studio never links two titles here.
@@ -44,7 +46,7 @@ One row for each person who shaped the start (its director, creator, writers, ci
 
 The rows are ordered by **you**, not by how famous anyone is. Someone you keep coming back to comes first, with a line saying why ("You liked 3 of their titles, rated 8.7 on average"). Then the people with the biggest part in the start: a director or creator first, then a writer or lead, then a cinematographer or composer, then the franchise. A bit part or an editor never gets a row.
 
-Turn on **Hide what I've seen** to leave the titles you've seen out of the rows. **Show all** opens a long row in place, and a row's name opens that person's, studio's or franchise's own page.
+Turn on **Hide what I've seen** to leave the titles you've seen out of the rows, and out of **Close in feel**. **Show all** opens a long row in place, and a row's name opens that person's, studio's or franchise's own page.
 
 ## Themes and studios
 

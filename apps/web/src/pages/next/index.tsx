@@ -30,11 +30,12 @@ import { TitleTile } from './TitleTile'
 import { TrailStrip } from './TrailStrip'
 import { SaveTrailButton } from './SaveTrailButton'
 import { fetchNext, useTrailData, useTrailLimits } from './api'
-import { ROW_KINDS, extendTrail, stepTrail } from './trail'
+import { ROW_KINDS, SEEN_OPACITY, extendTrail, stepTrail } from './trail'
 import type { TrailEntityKind, TrailLink, TrailTitle } from './types'
 import { NextMap } from './NextMap'
 import { PeopleRow } from './PeopleRow'
 import {
+  closeItems,
   itemLink,
   nextQuery,
   orderReasons,
@@ -57,7 +58,8 @@ const REASONS_SHOWN = 3
  *
  * - **Close in feel** (the graph's embedding neighbours), each title with the
  *   reasons it is there in the viewer's own terms: people on both, people they
- *   keep returning to, themes the two share, a network they favour.
+ *   keep returning to, themes the two share, a network they favour. What they
+ *   have seen stands at its place, faded, beside the suggestions.
  * - **The people behind it** (Trails' threads), one row per person who shaped
  *   the start, ordered by what the viewer's record says of them, never by
  *   rarity; their other work unseen first. Its **themes and studios** follow,
@@ -226,6 +228,7 @@ function NextFromHere() {
   const kindsOffered = ROW_KINDS.filter(
     (kind) => state.kinds.includes(kind) || allRows.some((row) => row.entity.kind === kind)
   )
+  const closeShown = data ? closeItems(data, state.hideSeen) : []
   const peopleShown = data ? data.people.filter((row) => rowShown(row, state.kinds)) : []
   const moreShown = data ? data.moreRows.filter((row) => rowShown(row, state.kinds)) : []
 
@@ -377,17 +380,26 @@ function NextFromHere() {
             <NextMap data={data} onOpen={open} onStepItem={stepFromItem} onStepRow={stepFromRow} />
           ) : (
             <>
-              {data.close.length > 0 && (
+              {closeShown.length > 0 && (
                 <Box component="section" sx={{ mb: 4 }}>
                   <Typography variant="h6">{t('next.sections.close.title')}</Typography>
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-                    {t('next.sections.close.description')}
+                    {closeShown.some(({ seen }) => seen)
+                      ? t('next.sections.close.descriptionWithSeen')
+                      : t('next.sections.close.description')}
                   </Typography>
                   <Box
                     sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))' }}
                   >
-                    {data.close.map((item) => (
-                      <ItemCard key={item.title.ref} item={item} start={start} onOpen={open} onStep={stepFromItem} />
+                    {closeShown.map(({ item, seen }) => (
+                      <ItemCard
+                        key={item.title.ref}
+                        item={item}
+                        seen={seen}
+                        start={start}
+                        onOpen={open}
+                        onStep={stepFromItem}
+                      />
                     ))}
                   </Box>
                 </Box>
@@ -482,11 +494,14 @@ function NextFromHere() {
 
 function ItemCard({
   item,
+  seen,
   start,
   onOpen,
   onStep,
 }: {
   item: NextItem
+  /** Already seen: faded, as in the rows, and there only to show what stands at its place. */
+  seen: boolean
   start: TrailTitle
   onOpen: (title: TrailTitle) => void
   onStep: (item: NextItem) => void
@@ -495,7 +510,10 @@ function ItemCard({
   const say = useReasonText()
   const reasons = useMemo(() => orderReasons(item.reasons).slice(0, REASONS_SHOWN), [item.reasons])
   return (
-    <Paper variant="outlined" sx={{ p: 1.5, display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
+    <Paper
+      variant="outlined"
+      sx={{ p: 1.5, display: 'flex', gap: 1.5, alignItems: 'flex-start', opacity: seen ? SEEN_OPACITY : 1 }}
+    >
       <TitleTile
         title={item.title}
         onOpen={onOpen}
