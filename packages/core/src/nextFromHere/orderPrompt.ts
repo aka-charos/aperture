@@ -206,19 +206,42 @@ function lastArray(text: string): unknown[] {
       // Not where the array starts.
     }
   }
-  return []
+  return brokenArray(text)
+}
+
+/**
+ * The entries of an array that is not valid JSON, read one by one: a title
+ * with a bare quote in it (`"+|The "Burbs"|1989|film|…"`) must not cost the
+ * rest. A string ends at a quote only where another entry, or the end, follows.
+ */
+function brokenArray(text: string): unknown[] {
+  const from = text.search(/\[\s*(?:\d+\s*,|")(?!.*\[\s*(?:\d+\s*,|"))/s)
+  const to = text.lastIndexOf(']')
+  if (from < 0 || to < from) return []
+  const entry = /(?<=^|,)\s*(?:(\d+)\s*(?=,|$)|"(.*?)"\s*(?=,\s*(?:\d+\s*(?:,|$)|"|$)|$))/gs
+  return [...text.slice(from + 1, to).matchAll(entry)].map(([, number, string]) => {
+    if (number !== undefined) return Number(number)
+    try {
+      return parseModelJson(`"${string}"`)
+    } catch {
+      return string
+    }
+  })
 }
 
 /**
  * What a model answered, best first: candidate numbers, first mention kept,
  * and titles of its own between them. Empty when no usable number came back.
  * It is asked for bare numbers, and some models wrap each in an object
- * (`{"rank":1,"number":46}`, see `numberField`).
+ * (`{"rank":1,"number":46}`, see `numberField`). A string that is neither a
+ * number nor a title it can read is dropped, never the answer.
  */
 export function readPicks(text: string, candidates: number): Array<number | NamedTitle> {
   const own = (entry: unknown): entry is string =>
     typeof entry === 'string' && (MARKED_OWN.test(entry) || readNamed(entry) !== null)
-  const parsed = lastArray(text)
+  const parsed = lastArray(text).filter(
+    (entry) => typeof entry !== 'string' || own(entry) || !Number.isNaN(wholeNumber(entry))
+  )
   const offered = parsed.filter((entry) => !own(entry))
   if (offered.length === 0) return []
   const first = offered[0]

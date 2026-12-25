@@ -14,6 +14,8 @@
  * builders and the two dislike lookups -- and they have to agree.
  */
 
+import { withCopiesSql } from './titleCopies.js'
+
 /** At or below this, the viewer told us they did not like it. */
 export const DISLIKED_RATING_MAX = 3
 
@@ -31,35 +33,17 @@ export const USER_RATING_SCALE_MAX = 10
  * its series mirror. A copy the viewer rated higher is still left out: the title
  * is one they said they disliked, and leaving it out is the safe side.
  */
-function dislikedIdsSql(
-  table: 'movies' | 'series',
-  ratedColumn: 'movie_id' | 'series_id',
-  externalIds: readonly string[]
-): string {
-  const isDisliked = `ur.user_id = $1 AND ur.rating <= ${DISLIKED_RATING_MAX}`
-  const copies = externalIds.map(
-    (column) => `OR t.${column} IN (
-       SELECT rated.${column} FROM user_ratings ur
-       JOIN ${table} rated ON rated.id = ur.${ratedColumn}
-       WHERE ${isDisliked} AND rated.${column} IS NOT NULL
-     )`
+function dislikedIdsSql(table: 'movies' | 'series', ratedColumn: 'movie_id' | 'series_id'): string {
+  return withCopiesSql(
+    table,
+    `SELECT ur.${ratedColumn} FROM user_ratings ur
+       WHERE ur.user_id = $1 AND ur.rating <= ${DISLIKED_RATING_MAX} AND ur.${ratedColumn} IS NOT NULL`
   )
-  return `SELECT t.id
-     FROM ${table} t
-     WHERE t.id IN (
-       SELECT ur.${ratedColumn} FROM user_ratings ur
-       WHERE ${isDisliked} AND ur.${ratedColumn} IS NOT NULL
-     )
-     ${copies.join('\n     ')}`
 }
 
-export const DISLIKED_MOVIE_IDS_SQL = dislikedIdsSql('movies', 'movie_id', ['tmdb_id', 'imdb_id'])
+export const DISLIKED_MOVIE_IDS_SQL = dislikedIdsSql('movies', 'movie_id')
 
-export const DISLIKED_SERIES_IDS_SQL = dislikedIdsSql('series', 'series_id', [
-  'tmdb_id',
-  'imdb_id',
-  'tvdb_id',
-])
+export const DISLIKED_SERIES_IDS_SQL = dislikedIdsSql('series', 'series_id')
 
 /**
  * Whether an explicit rating marks a title as disliked.

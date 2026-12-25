@@ -315,6 +315,15 @@ test('titles of one type that share an external id are copies of one work', () =
   assert.deepEqual([...index.copies], [[0, [0, 2, 5]]])
   const seen = anyCopyOf(index, [2])
   assert.deepEqual([0, 1, 2, 3, 5].map(seen), [true, false, true, false, true])
+
+  // TVDb files both shows under one id; TMDb tells them apart (F-229).
+  const shows = buildTrailIndex([
+    copy('series', 'The Haunting of Hill House', 'tmdb:72844', 'tvdb:345246'),
+    copy('series', 'The Haunting of Bly Manor', 'tmdb:109958', 'tvdb:345246'),
+    copy('series', 'The Haunting of Bly Manor (4K)', 'tmdb:109958', 'tvdb:345246'),
+    copy('series', 'Hill House, no TMDb id', 'tvdb:345246'),
+  ])
+  assert.deepEqual([...shows.workOf], [0, 1, 1, 0])
 })
 
 test('production meta-keywords are not links, whatever their casing', () => {

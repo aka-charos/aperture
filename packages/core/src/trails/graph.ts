@@ -45,7 +45,11 @@ export interface TitleSource {
   year: number | null
   posterUrl: string | null
   credits: readonly CreditSource[]
-  /** Its ids elsewhere (TMDb, IMDb, TVDb). Two titles of one type that share one are copies of one work. */
+  /**
+   * Its ids elsewhere, as "tmdb:78". Two titles of one type that share one are
+   * copies of one work, unless both have a TMDb id and those differ: the rule
+   * of recommender/titleCopies.ts.
+   */
   externalIds?: readonly string[]
 }
 
@@ -104,6 +108,7 @@ export function buildTrailIndex(sources: Iterable<TitleSource>): TrailIndex {
   const works: number[] = []
   const workById = new Map<string, number>()
   const copies = new Map<number, number[]>()
+  const tmdbOfWork = new Map<number, string>()
 
   for (const source of sources) {
     const ref = formatTitleRef(source)
@@ -111,7 +116,11 @@ export function buildTrailIndex(sources: Iterable<TitleSource>): TrailIndex {
     const position = titles.length
     byRef.set(ref, position)
     const ids = (source.externalIds ?? []).map((id) => `${source.type}:${id}`)
-    const work = ids.map((id) => workById.get(id)).find((known) => known !== undefined) ?? position
+    const tmdb = source.externalIds?.find((id) => id.startsWith('tmdb:'))
+    const mayBe = (known: number | undefined) =>
+      known !== undefined && (!tmdb || (tmdbOfWork.get(known) ?? tmdb) === tmdb)
+    const work = ids.map((id) => workById.get(id)).find(mayBe) ?? position
+    if (tmdb) tmdbOfWork.set(work, tmdb)
     for (const id of ids) if (!workById.has(id)) workById.set(id, work)
     works.push(work)
     if (work !== position) copies.set(work, [...(copies.get(work) ?? [work]), position])

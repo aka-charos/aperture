@@ -173,16 +173,17 @@ const DISLIKE_LOOKUPS = [
 
 for (const { name, sql, externalIds, file } of DISLIKE_LOOKUPS) {
   test(`${name}: a dislike reaches every library copy of the title`, () => {
-    for (const column of externalIds) {
-      assert.match(sql, new RegExp(`OR t\\.${column} IN \\(`))
-      assert.match(sql, new RegExp(`rated\\.${column} IS NOT NULL`))
+    for (const column of externalIds) assert.match(sql, new RegExp(`OR t\\.${column} IN \\(`))
+    // A shared TVDb or IMDb id says nothing once both rows have a TMDb id (F-229).
+    for (const column of externalIds.slice(1)) {
+      assert.match(sql, new RegExp(`OR t\\.${column} IN \\(SELECT ${column} FROM asked WHERE ${column} IS NOT NULL AND tmdb_id IS NULL\\)`))
+      assert.match(sql, new RegExp(`OR \\(t\\.tmdb_id IS NULL AND t\\.${column} IN `))
     }
   })
 
-  test(`${name}: every branch asks about this viewer's disliked band`, () => {
-    const branches = 1 + externalIds.length
-    assert.equal(sql.match(/ur\.user_id = \$1/g)?.length, branches)
-    assert.equal(sql.match(new RegExp(`ur\\.rating <= ${DISLIKED_RATING_MAX}\\b`, 'g'))?.length, branches)
+  test(`${name}: the lookup asks about this viewer's disliked band`, () => {
+    assert.equal(sql.match(/ur\.user_id = \$1/g)?.length, 1)
+    assert.equal(sql.match(new RegExp(`ur\\.rating <= ${DISLIKED_RATING_MAX}\\b`, 'g'))?.length, 1)
   })
 
   test(`${name}: the lookup runs the shared query, with no threshold of its own`, () => {

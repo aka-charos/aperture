@@ -3337,9 +3337,11 @@ Checked on the live library with the table temporary: Session 9 loses 9 and Hous
 
 Next from here compared positions in the Trails index, so each row was a title of its own. Over 49 starts (the 40 with a stored order, and Blade Runner, Alien, Amadeus, Black Mirror and Spartacus) the deployed build put a second copy in 7 title-page lists and 88 people and theme rows, the start's own other cut first among them.
 
-**Fix.** The index records each title's work (`workOf`: rows of one type sharing any external id, the rule `ratingBands.ts` and `watchedExclusion.ts` already use), and every "seen", "on the trail" and "already listed" question is asked of the work. The copy a model picked stands for it, else the closest; a pick the viewer cannot open is replaced by a copy they can. Same 49 starts afterwards: no copy in any list or row, 9 lists changed, each losing the copy (Severance gains Rabbit Hole), median page 430 ms against 428, index build unchanged at 13 s.
+**Fix.** The index records each title's work (`workOf`: rows of one type sharing an external id), and every "seen", "on the trail" and "already listed" question is asked of the work. The copy a model picked stands for it, else the closest; a pick the viewer cannot open is replaced by a copy they can. Same 49 starts afterwards: no copy in any list or row, 9 lists changed, each losing the copy (Severance gains Rabbit Hole), median page 430 ms against 428, index build unchanged at 13 s.
 
 The rows' totals now count works, so Warner Bros. reads 214 instead of 215.
+
+**Any shared id was too much (2026-12-25).** TVDb files some anthologies under one id: The Haunting of Hill House and The Haunting of Bly Manor share 345246, Little Women (2017) and Hard Sun share 333402, each pair with different TMDb and IMDb ids. Seeing or disliking one hid the other, here and, for longer, in the recommendations (`ratingBands.ts`, `watchedExclusion.ts`). Now two rows with TMDb ids are copies only when those agree; IMDb and TVDb decide where a row has none (19 shows and 9 films here). One rule, `recommender/titleCopies.ts`, with its in-memory twin in `trails/graph.ts`. The two Black Mirror rows are still one.
 
 ## F-230
 
@@ -3358,5 +3360,9 @@ The rows' totals now count works, so Warner Bros. reads 214 instead of 215.
 The TMDb row says nothing either way: the differences are inside the noise, and its own recommendations for these starts are 74% American here. For 20 well-known starts (Session 9, The Machinist, Severance, Lost Highway), put through the built import and the page's own ranking, 2.6 of 12 were the model's own, 0 to 6 per title, and the American share went down, from 68% to 61%: Persona and 3 Women on Mulholland Drive, The Tenant and Repulsion on Spider, The Vanishing on Transsiberian. For Fleabag, where the library holds none of what it named, the list is the candidates' order.
 
 **Finding a named title in the library.** 1,745 names from all runs, 1,056 matched, read through where the years differ. Whole names only: matching the sort title turned Cure (1997) into The Cure (1995). The years need slack because the library often keeps the year a foreign film opened elsewhere (La Strada 1956, Ikiru 1956, Vertigo 1960), so three years apart is accepted while only one work fits, and up to ten when the English and the original name both agree (Il Bidone, 1955, stands as 1962). A title held in two editions is one work ([F-229](#f-229)). One title's 15 names take 25 to 100 ms.
+
+**Same English name, another film.** The slack let 和你在一起 (Together, 2002) be stored as Lukas Moodysson's Together (Tillsammans, 2001). Off the exact year, a match on the English name alone now needs the library's original title to agree. The cost: a film whose original title the library keeps in another script or language is missed when its year is off too (Underground, Where Do We Go Now?). A miss is cheaper than a wrong film.
+
+**One unreadable title no longer costs the answer.** A bare quote inside a title breaks the JSON of the whole array, and a string such as "Locke (2013)" used to refuse it. Entries are now read one by one and only the bad one is lost; `enoughPicks` still refuses an answer with too few candidates.
 
 **Not measured:** any judge outside a model, and DeepSeek or another hosted model with this question: the job has not been run with it, only its reader, on written answers. A small model on the operator's own server is not asked for titles of its own.

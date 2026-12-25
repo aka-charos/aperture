@@ -1,4 +1,5 @@
 import { query } from '../lib/db.js'
+import { withCopiesSql } from './titleCopies.js'
 
 export const IN_PROGRESS_EXCLUSION_THRESHOLD = 0.05
 
@@ -84,24 +85,11 @@ export const WATCH_HISTORY_PLAYED_SQL = `(wh.played = true)`
  */
 export async function getExpandedFavoritedMovieIds(userId: string): Promise<Set<string>> {
   const result = await query<{ id: string }>(
-    `SELECT DISTINCT m.id
-     FROM movies m
-     WHERE m.id IN (
-       SELECT wh.movie_id FROM watch_history wh
-       WHERE wh.user_id = $1 AND wh.media_type = 'movie' AND wh.is_favorite = true
-     )
-     OR m.tmdb_id IN (
-       SELECT DISTINCT m2.tmdb_id FROM watch_history wh
-       JOIN movies m2 ON m2.id = wh.movie_id
-       WHERE wh.user_id = $1 AND wh.media_type = 'movie' AND m2.tmdb_id IS NOT NULL
-         AND wh.is_favorite = true
-     )
-     OR m.imdb_id IN (
-       SELECT DISTINCT m2.imdb_id FROM watch_history wh
-       JOIN movies m2 ON m2.id = wh.movie_id
-       WHERE wh.user_id = $1 AND wh.media_type = 'movie' AND m2.imdb_id IS NOT NULL
-         AND wh.is_favorite = true
-     )`,
+    withCopiesSql(
+      'movies',
+      `SELECT wh.movie_id FROM watch_history wh
+       WHERE wh.user_id = $1 AND wh.media_type = 'movie' AND wh.is_favorite = true`
+    ),
     [userId]
   )
   return new Set(result.rows.map((r) => r.id))
@@ -119,41 +107,16 @@ export async function getExpandedFavoritedMovieIds(userId: string): Promise<Set<
  */
 export async function getExpandedFavoritedSeriesIds(userId: string): Promise<Set<string>> {
   const result = await query<{ id: string }>(
-    `SELECT DISTINCT s.id
-     FROM series s
-     WHERE s.id IN (
-       SELECT DISTINCT e.series_id
+    withCopiesSql(
+      'series',
+      `SELECT e.series_id
        FROM watch_history wh
        JOIN episodes e ON e.id = wh.episode_id
-       WHERE wh.user_id = $1 AND wh.media_type = 'episode' AND wh.is_favorite = true
-     )
-     OR s.id IN (
-       SELECT uws.series_id FROM user_watching_series uws WHERE uws.user_id = $1
-     )
-     OR s.tmdb_id IN (
-       SELECT DISTINCT s2.tmdb_id
-       FROM watch_history wh
-       JOIN episodes e ON e.id = wh.episode_id
-       JOIN series s2 ON s2.id = e.series_id
-       WHERE wh.user_id = $1 AND wh.media_type = 'episode' AND s2.tmdb_id IS NOT NULL
-         AND wh.is_favorite = true
-     )
-     OR s.imdb_id IN (
-       SELECT DISTINCT s2.imdb_id
-       FROM watch_history wh
-       JOIN episodes e ON e.id = wh.episode_id
-       JOIN series s2 ON s2.id = e.series_id
-       WHERE wh.user_id = $1 AND wh.media_type = 'episode' AND s2.imdb_id IS NOT NULL
-         AND wh.is_favorite = true
-     )
-     OR s.tvdb_id IN (
-       SELECT DISTINCT s2.tvdb_id
-       FROM watch_history wh
-       JOIN episodes e ON e.id = wh.episode_id
-       JOIN series s2 ON s2.id = e.series_id
-       WHERE wh.user_id = $1 AND wh.media_type = 'episode' AND s2.tvdb_id IS NOT NULL
-         AND wh.is_favorite = true
-     )`,
+       WHERE wh.user_id = $1 AND wh.media_type = 'episode' AND wh.is_favorite = true`
+    ) +
+      `
+     UNION
+     SELECT uws.series_id FROM user_watching_series uws WHERE uws.user_id = $1`,
     [userId]
   )
   return new Set(result.rows.map((r) => r.id))
@@ -161,28 +124,15 @@ export async function getExpandedFavoritedSeriesIds(userId: string): Promise<Set
 
 /**
  * All movie IDs that should be treated as watched for a user, including duplicate
- * library copies that share the same TMDb/IMDb ID as a watched title.
+ * library copies of a watched title (titleCopies.ts).
  */
 export async function getExpandedWatchedMovieIds(userId: string): Promise<Set<string>> {
   const result = await query<{ id: string }>(
-    `SELECT DISTINCT m.id
-     FROM movies m
-     WHERE m.id IN (
-       SELECT wh.movie_id FROM watch_history wh
-       WHERE wh.user_id = $1 AND wh.media_type = 'movie' AND ${WATCH_HISTORY_EXCLUDABLE_SQL}
-     )
-     OR m.tmdb_id IN (
-       SELECT DISTINCT m2.tmdb_id FROM watch_history wh
-       JOIN movies m2 ON m2.id = wh.movie_id
-       WHERE wh.user_id = $1 AND wh.media_type = 'movie' AND m2.tmdb_id IS NOT NULL
-         AND ${WATCH_HISTORY_EXCLUDABLE_SQL}
-     )
-     OR m.imdb_id IN (
-       SELECT DISTINCT m2.imdb_id FROM watch_history wh
-       JOIN movies m2 ON m2.id = wh.movie_id
-       WHERE wh.user_id = $1 AND wh.media_type = 'movie' AND m2.imdb_id IS NOT NULL
-         AND ${WATCH_HISTORY_EXCLUDABLE_SQL}
-     )`,
+    withCopiesSql(
+      'movies',
+      `SELECT wh.movie_id FROM watch_history wh
+       WHERE wh.user_id = $1 AND wh.media_type = 'movie' AND ${WATCH_HISTORY_EXCLUDABLE_SQL}`
+    ),
     [userId]
   )
   return new Set(result.rows.map((r) => r.id))
@@ -190,42 +140,17 @@ export async function getExpandedWatchedMovieIds(userId: string): Promise<Set<st
 
 /**
  * All series IDs that should be treated as watched for a user, including duplicate
- * library copies that share the same TMDb/IMDb/TVDB ID as a watched show.
+ * library copies of a watched show (titleCopies.ts).
  */
 export async function getExpandedWatchedSeriesIds(userId: string): Promise<Set<string>> {
   const result = await query<{ id: string }>(
-    `SELECT DISTINCT s.id
-     FROM series s
-     WHERE s.id IN (
-       SELECT DISTINCT e.series_id
+    withCopiesSql(
+      'series',
+      `SELECT e.series_id
        FROM watch_history wh
        JOIN episodes e ON e.id = wh.episode_id
-       WHERE wh.user_id = $1 AND wh.media_type = 'episode' AND ${WATCH_HISTORY_EXCLUDABLE_SQL}
-     )
-     OR s.tmdb_id IN (
-       SELECT DISTINCT s2.tmdb_id
-       FROM watch_history wh
-       JOIN episodes e ON e.id = wh.episode_id
-       JOIN series s2 ON s2.id = e.series_id
-       WHERE wh.user_id = $1 AND wh.media_type = 'episode' AND s2.tmdb_id IS NOT NULL
-         AND ${WATCH_HISTORY_EXCLUDABLE_SQL}
-     )
-     OR s.imdb_id IN (
-       SELECT DISTINCT s2.imdb_id
-       FROM watch_history wh
-       JOIN episodes e ON e.id = wh.episode_id
-       JOIN series s2 ON s2.id = e.series_id
-       WHERE wh.user_id = $1 AND wh.media_type = 'episode' AND s2.imdb_id IS NOT NULL
-         AND ${WATCH_HISTORY_EXCLUDABLE_SQL}
-     )
-     OR s.tvdb_id IN (
-       SELECT DISTINCT s2.tvdb_id
-       FROM watch_history wh
-       JOIN episodes e ON e.id = wh.episode_id
-       JOIN series s2 ON s2.id = e.series_id
-       WHERE wh.user_id = $1 AND wh.media_type = 'episode' AND s2.tvdb_id IS NOT NULL
-         AND ${WATCH_HISTORY_EXCLUDABLE_SQL}
-     )`,
+       WHERE wh.user_id = $1 AND wh.media_type = 'episode' AND ${WATCH_HISTORY_EXCLUDABLE_SQL}`
+    ),
     [userId]
   )
   return new Set(result.rows.map((r) => r.id))

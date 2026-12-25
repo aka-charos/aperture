@@ -18,6 +18,8 @@ export interface NamedRow {
   year: number | null
   /** It carries both the English and the original name, and those differ. */
   bothNames: boolean
+  /** Only the English name matched, and its original title is not the one the model gave. */
+  otherOriginal: boolean
 }
 
 /**
@@ -31,7 +33,11 @@ const YEARS_APART_BOTH_NAMES = 10
 /** The one library title a named title is, or null when there is none or no telling which. */
 export function chooseNamed(named: NamedTitle, rows: readonly NamedRow[], workOf: ArrayLike<number>): number | null {
   const apart = (row: NamedRow) => (row.year == null ? Infinity : Math.abs(row.year - named.year))
-  const closest = [...rows].sort((a, b) => apart(a) - apart(b) || a.title - b.title)
+  // Another film of the same English name (Together, 2002 and 2001) stands a year or
+  // three away as often as the same one does, so the original title has to agree.
+  const closest = rows
+    .filter((row) => !row.otherOriginal || apart(row) === 0)
+    .sort((a, b) => apart(a) - apart(b) || a.title - b.title)
   /** Copies of one work are no choice; two works are. */
   const only = (near: readonly NamedRow[]) =>
     new Set(near.map(({ title }) => workOf[title])).size === 1 ? near[0].title : null
@@ -59,12 +65,14 @@ export async function findNamedTitles(
     (['movie', 'series'] as const).map(async (type) => {
       const asked = named.filter((title) => title.type === type)
       if (asked.length === 0) return
-      const { rows } = await query<{ idx: number; id: string; year: number | null; both_names: boolean }>(
-        `SELECT k.idx, t.id::text AS id, t.year, (k.name <> k.original AND t.by_name AND t.by_original) AS both_names
+      const { rows } = await query<{ idx: number; id: string; year: number | null; both_names: boolean; other_original: boolean }>(
+        `SELECT k.idx, t.id::text AS id, t.year, (k.name <> k.original AND t.by_name AND t.by_original) AS both_names,
+                COALESCE(t.original_key <> '' AND k.original NOT IN ('', t.original_key)
+                         AND NOT (k.name <> k.original AND t.by_original), false) AS other_original
            FROM (SELECT idx::int AS idx, aperture_search_key(name) AS name, aperture_search_key(original) AS original
                    FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS q(name, original, idx)) k
           CROSS JOIN LATERAL (
-            SELECT t.id, t.year,
+            SELECT t.id, t.year, t.original_title_search_key AS original_key,
                    k.name <> '' AND k.name IN (${PLAIN_TITLE}, t.title_search_key, t.original_title_search_key) AS by_name,
                    k.original <> '' AND k.original IN (${PLAIN_TITLE}, t.title_search_key, t.original_title_search_key) AS by_original
               FROM ${type === 'movie' ? 'movies' : 'series'} t
@@ -80,7 +88,7 @@ export async function findNamedTitles(
       for (const row of rows) {
         const title = view.index.byRef.get(formatTitleRef({ type, id: row.id }))
         if (title === undefined || view.allowed[title] !== 1) continue
-        byName.set(row.idx, [...(byName.get(row.idx) ?? []), { title, year: row.year, bothNames: row.both_names }])
+        byName.set(row.idx, [...(byName.get(row.idx) ?? []), { title, year: row.year, bothNames: row.both_names, otherOriginal: row.other_original }])
       }
       // WITH ORDINALITY counts from 1.
       asked.forEach((title, i) => found.set(title, chooseNamed(title, byName.get(i + 1) ?? [], view.index.workOf)))

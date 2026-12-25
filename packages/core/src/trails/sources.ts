@@ -121,7 +121,7 @@ export function studioCredits(studios: unknown): CreditSource[] {
   return credits
 }
 
-/** The ids that make two rows copies of one title: those a recommendation run goes by (recommender/ratingBands.ts). */
+/** The ids that make two rows copies of one title: those a recommendation run goes by (recommender/titleCopies.ts). */
 function externalIds(ids: Record<string, string | null>): string[] {
   return Object.entries(ids).flatMap(([source, id]) => (id?.trim() ? [`${source}:${id.trim()}`] : []))
 }

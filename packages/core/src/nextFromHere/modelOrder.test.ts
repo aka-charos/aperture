@@ -262,6 +262,10 @@ test('a model’s own titles are read beside the candidates, each at its place',
   )
   // Its own titles alone are no answer to the question about the candidates.
   assert.deepEqual(readPicks('["+|Locke|2013|film|Locke"]', 100), [])
+  assert.deepEqual(readPicks('[3, "Locke (2013)", 1, "Narcos|2015-2017|show|Narcos", 2]', 100), [3, 1, 2], 'only the entry is lost')
+  const burbs = { type: 'movie', title: 'The "Burbs"', original: 'The \'Burbs', year: 1989 }
+  assert.deepEqual(readPicks('Here:\n[17, "+|The "Burbs"|1989|film|The \'Burbs", 4, "+|10, 9, 8|x", 12]', 100), [17, burbs, 4, 12])
+  assert.deepEqual(readPicks('[17, 4, 12,]', 100), [17, 4, 12])
   const many = Array.from({ length: 40 }, (_, i) => (i % 2 ? i : -i))
   const kept = withinAsked(many, (n) => n <= 0, 10)
   assert.deepEqual([kept.filter((n) => n > 0).length, kept.filter((n) => n <= 0).length], [10, OWN_TITLES])
@@ -270,7 +274,7 @@ test('a model’s own titles are read beside the candidates, each at its place',
 
 test('a named title is a library title only when nothing else could be meant', () => {
   const workOf = [0, 1, 2, 2, 4]
-  const row = (title: number, year: number | null, bothNames = false) => ({ title, year, bothNames })
+  const row = (title: number, year: number | null, bothNames = false, otherOriginal = false) => ({ title, year, bothNames, otherOriginal })
   const choose = (year: number, ...rows: ReturnType<typeof row>[]) => chooseNamed(named('X', year), rows, workOf)
   assert.equal(choose(1954, row(0, 1956)), 0, 'a library keeps the year a foreign film opened elsewhere')
   assert.equal(choose(1955, row(0, 1962)), null)
@@ -281,6 +285,8 @@ test('a named title is a library title only when nothing else could be meant', (
   assert.equal(choose(2020, row(0, 2019), row(1, 2021)), null)
   assert.equal(choose(2020, row(3, 2020), row(2, 2020)), 2, 'two copies of one work are one title')
   assert.equal(choose(2020, row(0, null)), null)
+  assert.equal(choose(2002, row(0, 2001, false, true)), null, 'another film of the same English name')
+  assert.equal(choose(2001, row(0, 2001, false, true)), 0)
   assert.equal(choose(2020), null)
 })
 
