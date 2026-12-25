@@ -4009,7 +4009,7 @@
     "loadError": "Couldn't load this setting.",
     "saveError": "Couldn't save this setting.",
     "orderTitle": "Ordered by a language model",
-    "orderDescription": "Similarity alone can put a title high for a number, a place or a word it shares with another. For each title, a language model can choose from the nearest ones the titles that really feel alike, and those are listed first. The choice is made once per title, stored, and used for everyone. Titles without one keep the similarity order.",
+    "orderDescription": "Similarity alone can put a title high for a number, a place or a word it shares with another. For each title, a language model can choose from the nearest ones the titles that really feel alike, and add others from your library that the comparison missed; those are listed first. The choice is made once per title, stored, and used for everyone. Titles without one keep the similarity order.",
     "orderSwitch": "List titles in the model's order",
     "orderCoverage": "{{ordered}} of {{total}} titles have been ordered",
     "orderByModel": "{{model}}: {{titles}}",

@@ -91,16 +91,15 @@ function rowMembers(
   exclude: (title: number) => boolean
 ): RowMembers | null {
   const node = view.index.entities[entity]
-  const unseen: PeopleRowMember[] = []
-  const watched: PeopleRowMember[] = []
+  const { workOf } = view.index
+  let unseen: PeopleRowMember[] = []
+  let watched: PeopleRowMember[] = []
   for (let m = 0; m < node.titles.length; m += 1) {
     const title = node.titles[m]
-    if (title === start || !view.allowed[title] || exclude(title)) continue
+    if (workOf[title] === workOf[start] || !view.allowed[title] || exclude(title)) continue
     const member = { title, mask: node.masks[m], seen: input.seen(title) }
     ;(member.seen ? watched : unseen).push(member)
   }
-  const total = unseen.length + watched.length
-  if (total === 0) return null
   const year = (title: number) => view.index.titles[title].year ?? -Infinity
   unseen.sort(
     (a, b) =>
@@ -109,6 +108,13 @@ function rowMembers(
       a.title - b.title
   )
   watched.sort((a, b) => year(b.title) - year(a.title) || a.title - b.title)
+  // One copy of each work, the first in order. All copies count as seen once one is.
+  const works = new Set<number>()
+  const firstCopy = ({ title }: PeopleRowMember) => !works.has(workOf[title]) && works.add(workOf[title])
+  unseen = unseen.filter(firstCopy)
+  watched = watched.filter(firstCopy)
+  const total = unseen.length + watched.length
+  if (total === 0) return null
   const all = [...unseen, ...watched]
   return {
     members: all.slice(0, ROW_MEMBERS),

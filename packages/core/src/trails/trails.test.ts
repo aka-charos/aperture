@@ -17,6 +17,7 @@ import {
   type LinkRole,
 } from './rules.js'
 import {
+  anyCopyOf,
   buildTrailIndex,
   createView,
   describeIndex,
@@ -252,6 +253,8 @@ test('a franchise is keyed by its collection id, so two collections sharing a na
     actors: [],
     keywords: null,
     studios: [],
+    tmdb_id: null,
+    imdb_id: null,
   }
   const rows = [
     { ...base, id: uuid(), title: 'A1', collection_id: '1', collection_name: 'Trilogy' },
@@ -275,7 +278,11 @@ test('a show credits its creators and its network', () => {
     keywords: [],
     studios: [{ name: 'Sony' }],
     network: 'AMC',
+    tmdb_id: ' 1396 ',
+    imdb_id: '',
+    tvdb_id: '81189',
   })
+  assert.deepEqual(source.externalIds, ['tmdb:1396', 'tvdb:81189'], 'a blank id is no id')
   assert.deepEqual(
     source.credits.map((credit) => [credit.role, credit.name]),
     [
@@ -284,6 +291,30 @@ test('a show credits its creators and its network', () => {
       ['network', 'AMC'],
     ]
   )
+})
+
+test('titles of one type that share an external id are copies of one work', () => {
+  const copy = (type: 'movie' | 'series', title: string, ...externalIds: string[]) => ({
+    type,
+    id: uuid(),
+    title,
+    year: 1982,
+    posterUrl: null,
+    credits: [],
+    externalIds,
+  })
+  const index = buildTrailIndex([
+    copy('movie', 'Blade Runner', 'tmdb:78', 'imdb:tt0083658'),
+    copy('series', 'A show with the same number', 'tmdb:78'),
+    copy('movie', 'Blade Runner (Final Cut)', 'tmdb:78'),
+    copy('movie', 'No ids'),
+    copy('movie', 'No ids'),
+    copy('movie', 'Blade Runner (Workprint)', 'imdb:tt0083658'),
+  ])
+  assert.deepEqual([...index.workOf], [0, 1, 0, 3, 4, 0])
+  assert.deepEqual([...index.copies], [[0, [0, 2, 5]]])
+  const seen = anyCopyOf(index, [2])
+  assert.deepEqual([0, 1, 2, 3, 5].map(seen), [true, false, true, false, true])
 })
 
 test('production meta-keywords are not links, whatever their casing', () => {
@@ -298,6 +329,9 @@ test('production meta-keywords are not links, whatever their casing', () => {
     keywords: ['DuringCreditsStinger', 'woman director', 'heist', 'Sequel'],
     studios: [],
     network: null,
+    tmdb_id: null,
+    imdb_id: null,
+    tvdb_id: null,
   })
   assert.deepEqual(
     source.credits.map((credit) => credit.name),

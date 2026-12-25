@@ -2,6 +2,11 @@
  * What a model is asked when it orders a title's nearest neighbours, and how
  * its answer is read (F-228). Pure, pinned by modelOrder.test.ts.
  *
+ * It answers with one list from two sources (F-230): the candidates, which the
+ * embeddings chose and which hold for the corners of a library a model knows
+ * little about, and titles of its own, for what a search over descriptions
+ * misses. namedTitles.ts finds those in the library.
+ *
  * Two askers use it: the app's own job, one title a call, answering with
  * numbers; and an agent working outside the app through a file of many titles
  * (`batchText`), answering with "number|title" so a miscounted line is caught.
@@ -26,6 +31,20 @@ export interface OrderSubject extends OrderTitle {
   keywords: string[]
 }
 
+/** A title the model named itself, not one of its candidates. */
+export interface NamedTitle {
+  type: 'movie' | 'series'
+  title: string
+  /** Its name in its own language and script; the same as `title` when there is no other. */
+  original: string
+  year: number
+}
+
+/** One entry of an answer: a candidate's ref, or a title of the model's own. */
+export type OrderEntry = string | NamedTitle
+
+export const isNamed = (entry: OrderEntry | number): entry is NamedTitle => typeof entry === 'object'
+
 /** The start and what it is compared with, in the order they are numbered. */
 export interface OrderQuestion {
   subject: OrderSubject
@@ -44,15 +63,39 @@ export function picksWanted(candidates: number): number {
   return Math.min(PICKS_ASKED, Math.max(1, Math.floor(candidates / 3)))
 }
 
+/** Titles of its own a model may add to one list. */
+export const OWN_TITLES = 15
+
 const JUDGE = `Judge what watching them is like: the premise and kind of story, tone, mood, themes, pace, style, and who it is made for.
 A shared surface detail is not closeness: a word or number in the title, a place, a country, a network, a studio, a year, one actor. A title that shares only that belongs behind any title that feels alike.
 Use what you know about the titles as well as the text given.`
 
-export function orderSystemPrompt(wanted: number): string {
-  return `You choose what to watch next after a given title, for someone who liked it and wants something that feels like it.
+/** Without this a model's own titles for a foreign film were half American, against a tenth of its candidates. */
+const OWN_RULE = `Do not favour titles for being American, in English or well known. For your own, think as widely as the title deserves: its own country's films and shows, other countries', older ones and small ones.`
+const OWN_EXIST = `Name only titles you are sure exist; the library may not hold them, and those are left out afterwards. Do not name the title itself.`
+const OWN_FORMAT = `"+|title in English|year|film|original title" or "+|title in English|year|show|original title", with the year it first came out and the original title in its own script`
+
+/**
+ * `own` false asks for candidates only: for a small model on the operator's own
+ * machine, whose knowledge of titles is thin and was never measured.
+ */
+export function orderSystemPrompt(wanted: number, { own = true }: { own?: boolean } = {}): string {
+  const role = `You choose what to watch next after a given title, for someone who liked it and wants something that feels like it.`
+  if (!own) {
+    return `${role}
 You get the title and a numbered list of candidates. Pick the ${wanted} that come closest to it, best first.
 ${JUDGE}
 Answer with only a JSON array of ${wanted} candidate numbers, best first.`
+  }
+  return `${role}
+You get the title and a numbered list of candidates: the titles of one library whose descriptions are nearest to its own. That search misses some that feel alike, so write ONE list, best first, holding both:
+- the ${wanted} candidates that come closest to it;
+- up to ${OWN_TITLES} films or TV shows of your own that are not among the candidates, each placed where it belongs in the order, before or after the candidates around it.
+${JUDGE}
+${OWN_RULE}
+${OWN_EXIST}
+Answer with only a JSON array, best first. A candidate is its number. One of your own is a string: ${OWN_FORMAT}.
+Example: [17, "+|Another Title|1974|film|Ein anderer Titel", 4]`
 }
 
 function clip(text: string | null, max: number): string {
@@ -135,34 +178,75 @@ const wholeNumber = (value: unknown): number => {
 /** 1, 2, 3 and on: the positions of an answer, not the answer. */
 const countsUp = (numbers: readonly number[]) => numbers.length > 2 && numbers.every((n, i) => n === i + 1)
 
-/**
- * The candidate numbers a model answered with, first mention kept; empty when
- * nothing usable came back. It is asked for bare numbers, and some models wrap
- * each in an object (`{"rank":1,"number":46}`, see `numberField`).
- */
-export function readNumbers(text: string, candidates: number): number[] {
-  const from = text.lastIndexOf('[')
-  const to = text.lastIndexOf(']')
-  if (from < 0 || to < from) return []
-  let parsed: unknown
-  try {
-    parsed = parseModelJson(text.slice(from, to + 1))
-  } catch {
-    return []
+/** "+|title|year|film|original title", the "+" and the original title left out by some. */
+const NAMED = /^\s*(?:\+\s*\|)?\s*(.+?)\s*\|\s*(\d{4})\s*\|\s*(film|movie|show|series|tv[^|]*)\s*(?:\|\s*(.*?)\s*)?$/i
+/** Marked as one of the model's own, whether or not it can be read. */
+const MARKED_OWN = /^\s*\+\s*\|/
+
+export function readNamed(text: string): NamedTitle | null {
+  const match = NAMED.exec(text)
+  if (!match) return null
+  const title = withoutFacts(match[1])
+  return {
+    type: /^(film|movie)$/i.test(match[3].trim()) ? 'movie' : 'series',
+    title,
+    original: withoutFacts(match[4] ?? '') || title,
+    year: Number(match[2]),
   }
-  if (!Array.isArray(parsed) || parsed.length === 0) return []
-  const first: unknown = parsed[0]
-  const numbers =
-    first !== null && typeof first === 'object'
-      ? numberField(parsed, Object.keys(first), candidates)
-      : parsed.map(wholeNumber)
-  if (!numbers || numbers.some(Number.isNaN) || countsUp(numbers)) return []
-  return [...new Set(numbers)].filter((n) => n >= 1 && n <= candidates)
 }
 
-/** Whether an answer has enough picks to keep: half of what was asked. */
+/** The last JSON array in a text. A title may hold brackets itself ("[REC]"), so each "[" is tried, last first. */
+function lastArray(text: string): unknown[] {
+  const to = text.lastIndexOf(']')
+  for (let from = text.lastIndexOf('[', to); from >= 0; from = from > 0 ? text.lastIndexOf('[', from - 1) : -1) {
+    try {
+      const parsed = parseModelJson(text.slice(from, to + 1))
+      if (Array.isArray(parsed)) return parsed
+    } catch {
+      // Not where the array starts.
+    }
+  }
+  return []
+}
+
+/**
+ * What a model answered, best first: candidate numbers, first mention kept,
+ * and titles of its own between them. Empty when no usable number came back.
+ * It is asked for bare numbers, and some models wrap each in an object
+ * (`{"rank":1,"number":46}`, see `numberField`).
+ */
+export function readPicks(text: string, candidates: number): Array<number | NamedTitle> {
+  const own = (entry: unknown): entry is string =>
+    typeof entry === 'string' && (MARKED_OWN.test(entry) || readNamed(entry) !== null)
+  const parsed = lastArray(text)
+  const offered = parsed.filter((entry) => !own(entry))
+  if (offered.length === 0) return []
+  const first = offered[0]
+  const numbers =
+    first !== null && typeof first === 'object'
+      ? numberField(offered, Object.keys(first), candidates)
+      : offered.map(wholeNumber)
+  if (!numbers || numbers.some(Number.isNaN) || countsUp(numbers)) return []
+  const given = new Set<number>()
+  let next = 0
+  return parsed.flatMap((entry) => {
+    if (own(entry)) return readNamed(entry) ?? []
+    const n = numbers[next++]
+    if (n < 1 || n > candidates || given.has(n)) return []
+    given.add(n)
+    return n
+  })
+}
+
+/** Whether an answer has enough picks to keep: half of the candidates asked for. A model's own titles do not count. */
 export function enoughPicks(picks: number, candidates: number): boolean {
   return picks >= Math.ceil(picksWanted(candidates) / 2)
+}
+
+/** An answer cut to so many candidates, and to the titles of its own a model may add. */
+export function withinAsked<T>(entries: readonly T[], isOwn: (entry: T) => boolean, offered: number): T[] {
+  const room = { own: OWN_TITLES, offered }
+  return entries.filter((entry) => room[isOwn(entry) ? 'own' : 'offered']-- > 0)
 }
 
 // ---------------------------------------------------------------------------
@@ -214,12 +298,15 @@ export function batchText(
   const recent = (title: OrderTitle) => title.year == null || title.year >= thisYear - RECENT_YEARS
   const last = firstNumber + questions.length - 1
   const intro = `You choose what to watch next after a given title, for someone who liked it and wants something that feels like it.
-Below are ${questions.length} titles, numbered ${firstNumber} to ${last}. Each has a synopsis, keywords and a numbered list of candidates. For each one, pick the candidates that come closest to it, best first, as many as its heading asks for.
+Below are ${questions.length} titles, numbered ${firstNumber} to ${last}. Each has a synopsis, keywords and a numbered list of candidates: the titles of one library whose descriptions are nearest to its own. That search misses some that feel alike, so write ONE list for each title, best first, holding both:
+- the candidates that come closest to it, as many as its heading asks for;
+- up to ${OWN_TITLES} films or TV shows of your own that are not among its candidates, each placed where it belongs in the order, before or after the candidates around it.
 ${JUDGE}
-Work from your own judgement, one title at a time, from that title's own list: no scripts and no keyword matching.
+${OWN_RULE}
+Work from your own judgement, one title at a time: no scripts, no searching and no keyword matching. ${OWN_EXIST}
 
-Write the result to ${picksFile} as one JSON object. The key is the title's number as a string; the value is an array of strings, best first, each "candidate number|title" copied from that title's own list. The number and the title must come from the same line, so a miscounted line can be caught.
-Example: {"${firstNumber}": ["17|Some Title", "4|Another Title"], "${Math.min(firstNumber + 1, last)}": ["8|A Third Title"]}`
+Write the result to ${picksFile} as one JSON object. The key is the title's number as a string; the value is an array of strings, best first. A candidate is "number|title", both copied from the same line of that title's own list, so a miscounted line can be caught. One of your own is ${OWN_FORMAT}.
+Example: {"${firstNumber}": ["17|Some Title", "+|Another Title|1974|film|Ein anderer Titel", "4|A Third Title"], "${Math.min(firstNumber + 1, last)}": ["8|A Fourth Title"]}`
   return [
     intro,
     ...questions.map((question, i) =>
@@ -247,9 +334,9 @@ export interface BatchAnswer {
   number: number
   ref: string
   title: string
-  /** Refs, closest first. */
-  picks: string[]
-  /** Entries whose number and title disagreed: taken by title when only one line has it, else dropped. */
+  /** Closest first: candidates by ref, and titles of the agent's own. */
+  entries: OrderEntry[]
+  /** Candidates whose number and title disagreed: taken by title when only one line has it, else dropped. */
   mismatched: number
   /** Enough to store. */
   usable: boolean
@@ -263,10 +350,15 @@ export function readBatchAnswers(key: OrderBatchKey, answers: unknown): BatchAns
   for (const asked of key.titles) {
     const entries = given[String(asked.number)]
     if (!Array.isArray(entries)) continue
-    const picks = new Set<string>()
+    const picks = new Set<OrderEntry>()
     let mismatched = 0
     for (const entry of entries) {
       const text = String(entry)
+      if (MARKED_OWN.test(text)) {
+        const own = readNamed(text)
+        if (own) picks.add(own)
+        continue
+      }
       const bar = text.indexOf('|')
       const said = text.slice(bar + 1)
       const named = [said, withoutFacts(said)].map(comparable)
@@ -285,13 +377,14 @@ export function readBatchAnswers(key: OrderBatchKey, answers: unknown): BatchAns
       const byTitle = full.length > 0 ? full : asked.candidates.filter(shortened)
       if (byTitle.length === 1) picks.add(byTitle[0][0])
     }
+    const kept = withinAsked([...picks], isNamed, PICKS_ASKED)
     out.push({
       number: asked.number,
       ref: asked.ref,
       title: asked.title,
-      picks: [...picks],
+      entries: kept,
       mismatched,
-      usable: enoughPicks(picks.size, asked.candidates.length),
+      usable: enoughPicks(kept.filter((entry) => !isNamed(entry)).length, asked.candidates.length),
     })
   }
   return out

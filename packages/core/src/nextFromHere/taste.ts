@@ -280,6 +280,26 @@ function majorCredits(view: TrailView, title: number, extraMask = 0): Map<number
 const COMPANY_MASK = roleBit('studio') | roleBit('network')
 
 /**
+ * The neighbours with one copy of each work and none of the start's own: a
+ * second copy is as close as the first and says the same thing. The copy a
+ * pick names stands for the work, else the closest.
+ */
+function oneCopyEach(
+  view: TrailView,
+  start: number,
+  neighbours: readonly Neighbour[],
+  picks: readonly number[]
+): Neighbour[] {
+  const { workOf } = view.index
+  const near = new Set(neighbours.map(({ title }) => title))
+  const copyOf = new Map<number, number>([[workOf[start], start]])
+  for (const title of [...picks.filter((pick) => near.has(pick)), ...near]) {
+    if (!copyOf.has(workOf[title])) copyOf.set(workOf[title], title)
+  }
+  return neighbours.filter(({ title }) => copyOf.get(workOf[title]) === title)
+}
+
+/**
  * Every candidate worth listing from one start, scored and explained. A
  * neighbour by embedding is a candidate; so is any title sharing a major-role
  * credit with the start, in a major role there too — an actor directing
@@ -287,15 +307,17 @@ const COMPANY_MASK = roleBit('studio') | roleBit('network')
  */
 export function scoreCandidates(input: CandidateInput): Candidate[] {
   const { view, start, record, exclude } = input
+  const { workOf } = view.index
   const fromStart = majorCredits(view, start)
   const startThemes = linkingKeywords(view, start)
   const context = input.context ?? tasteContext(view, record)
   const picks = input.picks ?? []
+  const neighbours = oneCopyEach(view, start, input.neighbours, picks)
   const similarityOf = new Map<number, number>()
   const startType = view.index.titles[start].type
   const ownType: number[] = []
   let furthest = Infinity
-  for (const { title, similarity } of input.neighbours) {
+  for (const { title, similarity } of neighbours) {
     if (similarityOf.has(title)) continue
     similarityOf.set(title, similarity)
     if (view.index.titles[title].type === startType) ownType.push(similarity)
@@ -304,7 +326,7 @@ export function scoreCandidates(input: CandidateInput): Candidate[] {
   // Rank within the neighbour's own media type, 0 the closest.
   const rankOf = new Map<number, number>()
   const typeCount = { movie: 0, series: 0 }
-  for (const title of closestFirst(input.neighbours, picks, input.neverCompared)) {
+  for (const title of closestFirst(neighbours, picks, input.neverCompared)) {
     if (rankOf.has(title)) continue
     const type = view.index.titles[title].type
     rankOf.set(title, typeCount[type])
@@ -316,14 +338,21 @@ export function scoreCandidates(input: CandidateInput): Candidate[] {
 
   const eligible = (title: number) => title !== start && view.allowed[title] === 1 && !exclude(title)
   const pool = new Set<number>(rankOf.keys())
+  const works = new Set<number>([start, ...pool].map((title) => workOf[title]))
   for (const [entity] of fromStart) {
     const node = view.index.entities[entity]
     let taken = 0
     // Only titles that could be listed use up the allowance, or a prolific
     // person's unseen work is crowded out by what the viewer already saw.
     for (let i = 0; i < node.titles.length && taken < LINKED_PER_ENTITY; i += 1) {
-      if ((node.masks[i] & MAJOR_MASK) === 0 || !eligible(node.titles[i])) continue
-      pool.add(node.titles[i])
+      const title = node.titles[i]
+      if ((node.masks[i] & MAJOR_MASK) === 0 || !eligible(title)) continue
+      if (!pool.has(title)) {
+        // Another copy of the start, or of a title already in the pool.
+        if (works.has(workOf[title])) continue
+        works.add(workOf[title])
+        pool.add(title)
+      }
       taken += 1
     }
   }

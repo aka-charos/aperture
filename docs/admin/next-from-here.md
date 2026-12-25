@@ -25,12 +25,13 @@ At least one suggestion is always shown. No value turns the column off.
 
 ## Ordering by a Language Model
 
-Similarity compares descriptions, so it can put a title high for a number, a place or a word: *9* near *Session 9*, *The Conjuring 2* near *Paddington 2*. A language model knows the titles themselves. Given the nearest ones, it picks up to 30 that really feel alike, best first, and those lead the list on the title's page, on the Next from here page and in **Take me somewhere**. On a real library this beat the similarity order for films and for shows.
+Similarity compares descriptions, so it can put a title high for a number, a place or a word: *9* near *Session 9*, *The Conjuring 2* near *Paddington 2*. A language model knows the titles themselves. Given the nearest ones, it picks up to 30 that really feel alike, and adds up to 15 titles of its own that the comparison missed; only those your library holds are kept. That one list, best first, leads on the title's page, on the Next from here page and in **Take me somewhere**. On a real library this beat the similarity order for films and for shows.
 
 **What to expect:**
 
 - Nothing changes until a title has been ordered. A title without an order keeps the similarity order.
 - An order is made once per title, stored, and shared by everyone. What each person has already seen, and the libraries they can open, are left out when the page is drawn.
+- The model's own titles lean towards well-known American ones, so it is told not to favour them, and the nearest titles in your library stay the larger part of the list. For a title it knows little about, such as an old local comedy, it adds next to nothing and the nearest titles carry the list.
 - The model gets titles, years, genres, keywords and synopses. It never gets anyone's viewing.
 - A title added later keeps the place similarity gives it on those pages, until it has been asked about too.
 - Switching **List titles in the model's order** off keeps the stored orders, so you can switch back at any time.
@@ -46,7 +47,7 @@ If the model gives no usable answer, the title keeps what it had and is tried ag
 
 **Which model.** It needs to read about 6,000 tokens at once and have room to think: on OpenRouter, the job refuses one with a window under 16,000. It also refuses to start while OpenRouter's model list can't be read, because it could not keep the model's thinking short.
 
-**A model on your own server** (Ollama, LM Studio, Unsloth Studio or any OpenAI-compatible address) is asked one title at a time and gets the candidates without their synopses, about 2,000 tokens, which fits the usual 4,096-token window. A small one may not be worth running: in the trial a 35B model did no better than the similarity order.
+**A model on your own server** (Ollama, LM Studio, Unsloth Studio or any OpenAI-compatible address) is asked one title at a time and gets the candidates without their synopses, about 2,000 tokens, which fits the usual 4,096-token window. It only orders those, and is not asked for titles of its own. A small one may not be worth running: in the trial a 35B model did no better than the similarity order.
 
 After a change of model, open a few pages you know before ordering the whole library. If they read badly, **Remove** that model's lists and try another.
 
@@ -67,7 +68,7 @@ The same questions can be answered in batches by an agent such as Claude Code, a
    docker exec aperture node /app/apps/api/dist/nextOrders.js import /tmp/next-orders --model claude-sonnet
    ```
 
-Every pick carries its number and its title, so a miscounted line is caught. Batches without answers are left alone, and an answer never replaces a newer one. Use an empty folder for the next export, after importing this one, or it asks about the same titles again.
+Every candidate picked carries its number and its title, so a miscounted line is caught. The agent's own titles carry a name and a year; the import says how many of them your library holds. Batches without answers are left alone, and an answer never replaces a newer one. Use an empty folder for the next export, after importing this one, or it asks about the same titles again.
 
 ## What Changed from "Related"
 

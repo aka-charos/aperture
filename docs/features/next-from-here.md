@@ -6,7 +6,7 @@ Next from here (sidebar: **Next from here**) answers one question: having watche
 
 ## Close in feel
 
-The titles nearest the start in tone and subject: the same similarity the [Media Graph](explore.md) draws. Only titles you haven't finished, started or rated are suggested (a film counts as started once it is played a little way in), and only from the libraries you can open.
+The titles nearest the start in tone and subject: the same similarity the [Media Graph](explore.md) draws. Only titles you haven't finished, started or rated are suggested (a film counts as started once it is played a little way in), and only from the libraries you can open. A title your library holds twice, such as a film and its director's cut, counts as one: it is suggested once, and not at all once you've seen either copy.
 
 Each title shows up to three reasons. First come the ones that tie it to the start, most specific first:
 
@@ -23,7 +23,7 @@ On a title's own page each card has room for one reason, and it is always the on
 
 ### How the list is ordered
 
-How close a title feels decides the order. Aperture finds the nearest titles in your library by comparing what each one is about. Your admin can also have an AI model go through those nearest titles once and pick the ones that really feel alike; those picks then come first, and the numbers in **Close in feel** follow them. It knows a title only by its description and by what it has learned about films and shows, never by who watched it. A title added to the library since then keeps the place the comparison gives it until the model has been asked about it too.
+How close a title feels decides the order. Aperture finds the nearest titles in your library by comparing what each one is about. Your admin can also have an AI model go through those nearest titles once and pick the ones that really feel alike. The model can add titles of its own too, for the ones a comparison of descriptions misses; only those in your library are kept. Its picks then come first, and the numbers in **Close in feel** follow them. It knows a title only by its description and by what it has learned about films and shows, never by who watched it. A title added to the library since then keeps the place the comparison gives it until the model has been asked about it too.
 
 For a title nobody has asked the model about yet, and for everything after its picks, the comparison alone decides, and two things can move a title up a little:
 

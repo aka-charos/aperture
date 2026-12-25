@@ -3327,4 +3327,36 @@ Checked with the table temporary: noting 13,702 offerable titles takes 2.3 s; a 
 
 Checked on the live library with the table temporary: Session 9 loses 9 and House of 9, Paddington 2 loses The Conjuring 2, Christopher Robin gains Paddington and Finding Neverland. The whole library (12,711 films, 991 shows) is about $21 at the rate paid here, plus about $0.0015 per new title.
 
+**Asking for titles outside the candidates: a first test (2026-12-25; built since, [F-230](#f-230)).** The question can only order the nearest 80, and many titles that feel alike sit deeper: Jacob's Ladder and Spider for The Machinist, Dark and The OA for Severance. Sonnet was asked, for the same 40 starts and with no list, to name 25 titles each (206,000 tokens). The library holds 721 of the 1,000; 354 were among the candidates and 346 of those already picked, 367 were new, at a median place of 270 in the search. Two fresh Sonnet agents then ranked the old picks and the new titles together, shuffled and unmarked (440,000 tokens): 4.4 of the best 12 were new against 2.9 by chance, and at least two on 36 of 40 starts. That is the model agreeing with itself. TMDb's recommendations, the one independent judge that covers these starts, see no gain: -0.015 ± 0.016 against today's order within one media type, and they agree with 27 of 288 new titles against 150 of 1,032 old ones. A weak judge (550 of its 727 titles here are in neither set), but nothing outside the model has confirmed the gain yet. Those 40 starts were also a skewed sample: 30 are American or American co-productions, against 56% of the library.
+
 **Cost of the trial:** $0.66 over 482 calls. The app recorded $0.51 of it: OpenRouter reports `cost` 0 with a real `upstream_inference_cost` for calls it routes to DeepSeek itself, which is how it reports a request made on the account's own provider key. Anything that caps spend by `llm_inference_calls.cost` must take the greater of the two columns.
+
+## F-229
+
+**A title the library holds twice was suggested beside itself, and after the viewer had seen it (2026-12-25).** Severance's page offered Black Mirror to someone who had rated it: the library has two Black Mirror rows with one TMDb id, and the rating sits on the other. Thirteen films and two shows here are held twice, as another cut, a remaster, or in a second library; no pair shares only an IMDb id.
+
+Next from here compared positions in the Trails index, so each row was a title of its own. Over 49 starts (the 40 with a stored order, and Blade Runner, Alien, Amadeus, Black Mirror and Spartacus) the deployed build put a second copy in 7 title-page lists and 88 people and theme rows, the start's own other cut first among them.
+
+**Fix.** The index records each title's work (`workOf`: rows of one type sharing any external id, the rule `ratingBands.ts` and `watchedExclusion.ts` already use), and every "seen", "on the trail" and "already listed" question is asked of the work. The copy a model picked stands for it, else the closest; a pick the viewer cannot open is replaced by a copy they can. Same 49 starts afterwards: no copy in any list or row, 9 lists changed, each losing the copy (Severance gains Rabbit Hole), median page 430 ms against 428, index build unchanged at 13 s.
+
+The rows' totals now count works, so Warner Bros. reads 214 instead of 215.
+
+## F-230
+
+**The model's own titles and the embedding's candidates are asked for in one list (2026-12-25).** F-228's question can only order the nearest 80 titles, and the first test of asking for others used 40 mostly American starts. The operator objected to the sample, and was right to.
+
+**The test repeated on 20 random non-English starts** (ten countries, one well-known and one obscure title from each). Sonnet named 25 titles for each with no list in front of it: 500 named, 250 held, 115 of them already candidates. American titles were 10% of the embedding's candidates, 11% of the picks made from them, 33% of the titles named and held, and 51% of those that were new. Ranked together blind, 4.3 of the best 12 were new against 2.3 by chance, and the American share of the best 12 rose from 11% to 26%. The model's own knowledge is biased, and it runs out exactly where the library is unusual: for an old Italian comedy and for a Japanese anime film none of the new titles made the best 12, and for La Strada two did. The embedding covers those. So neither source replaces the other.
+
+**One question, one list.** Two calls (name, then rank) cost about a quarter more, so the question now asks for both at once: the candidates as before, and up to 15 titles of the model's own, each at its place in the order. It says not to favour a title for being American, in English or well known, and to think of the start's own country, others', older and small titles. It costs what ordering alone did, about 13,000 Sonnet tokens a title.
+
+| | Best 12 from the candidates alone | One combined list | Named, then ranked blind |
+|---|---|---|---|
+| 20 non-English starts: own titles in the best 12 | 0 | 2.8 | 4.3 |
+| American share of the best 12 | 11% | 20% | 26% |
+| Agreement with TMDb's recommendations | 0.087 | 0.083 | 0.119 |
+
+The TMDb row says nothing either way: the differences are inside the noise, and its own recommendations for these starts are 74% American here. For 20 well-known starts (Session 9, The Machinist, Severance, Lost Highway), put through the built import and the page's own ranking, 2.6 of 12 were the model's own, 0 to 6 per title, and the American share went down, from 68% to 61%: Persona and 3 Women on Mulholland Drive, The Tenant and Repulsion on Spider, The Vanishing on Transsiberian. For Fleabag, where the library holds none of what it named, the list is the candidates' order.
+
+**Finding a named title in the library.** 1,745 names from all runs, 1,056 matched, read through where the years differ. Whole names only: matching the sort title turned Cure (1997) into The Cure (1995). The years need slack because the library often keeps the year a foreign film opened elsewhere (La Strada 1956, Ikiru 1956, Vertigo 1960), so three years apart is accepted while only one work fits, and up to ten when the English and the original name both agree (Il Bidone, 1955, stands as 1962). A title held in two editions is one work ([F-229](#f-229)). One title's 15 names take 25 to 100 ms.
+
+**Not measured:** any judge outside a model, and DeepSeek or another hosted model with this question: the job has not been run with it, only its reader, on written answers. A small model on the operator's own server is not asked for titles of its own.

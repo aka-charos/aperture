@@ -16,17 +16,21 @@ import { getOpenRouterModelInfo, isOpenRouterCatalogReadable } from '../lib/open
 import { generateShortText, getShortTextWriter, type ShortTextWriter } from '../lib/shortText.js'
 import { UnusableAnswerError } from '../lib/shortTextPolicy.js'
 import { viewFor } from '../trails/index.js'
-import type { TitleRef } from '../trails/rules.js'
+import { formatTitleRef, type TitleRef } from '../trails/rules.js'
 import { CONSECUTIVE_FAILURE_LIMIT, FailureLedger, type OrderFailure, type OrderFault } from './orderFailures.js'
 import {
   MIN_CONTEXT_TOKENS,
   enoughPicks,
+  isNamed,
   orderPrompt,
   orderSystemPrompt,
   picksWanted,
-  readNumbers,
+  readPicks,
+  withinAsked,
+  type OrderEntry,
   type OrderQuestion,
 } from './orderPrompt.js'
+import { findNamedTitles, refsOf } from './namedTitles.js'
 import { orderQuestion } from './orderQuestions.js'
 import { dueOrders, noteOfferableTitles, removeOrphanedOrders, storeModelOrder, storeOrderFailure } from './orderStore.js'
 
@@ -111,10 +115,12 @@ export async function orderNextFromHere(options: NextOrdersOptions): Promise<Nex
   const due = await dueOrders(scope, Math.max(1, options.maxTitles ?? DEFAULT_MAX_NEXT_ORDERS_PER_RUN))
   log(
     'info',
-    `${due.refs.length} of ${due.total} titles due, asked of ${model}${writer.effort ? ` (reasoning ${writer.effort})` : ''}${local ? ', one at a time and without synopses' : ''}`
+    `${due.refs.length} of ${due.total} titles due, asked of ${model}${writer.effort ? ` (reasoning ${writer.effort})` : ''}${local ? ', one at a time, without synopses and from the nearest titles only' : ''}`
   )
 
-  const askOnce = async (system: string, prompt: string, candidates: number): Promise<number[]> => {
+  const own = { named: 0, held: 0 }
+  const askOnce = async (system: string, prompt: string, question: OrderQuestion): Promise<OrderEntry[]> => {
+    const { candidates } = question
     const text = await generateShortText({
       purpose: 'next from here order',
       system,
@@ -123,20 +129,20 @@ export async function orderNextFromHere(options: NextOrdersOptions): Promise<Nex
       maxRetries: 2,
       writer,
     })
-    const numbers = readNumbers(text, candidates)
-    if (!enoughPicks(numbers.length, candidates)) {
-      throw new UnusableAnswerError(`The answer held ${numbers.length} usable picks of ${picksWanted(candidates)}`)
+    const picks = readPicks(text, candidates.length)
+    const offered = picks.filter((pick) => !isNamed(pick)).length
+    if (!enoughPicks(offered, candidates.length)) {
+      throw new UnusableAnswerError(`The answer held ${offered} usable picks of ${picksWanted(candidates.length)}`)
     }
-    return numbers.slice(0, picksWanted(candidates))
+    return withinAsked(picks, isNamed, picksWanted(candidates.length)).map((pick) => (isNamed(pick) ? pick : candidates[pick - 1].ref))
   }
 
-  const ask = async (question: OrderQuestion): Promise<string[]> => {
-    const { candidates } = question
-    const system = orderSystemPrompt(picksWanted(candidates.length))
+  const ask = async (question: OrderQuestion): Promise<OrderEntry[]> => {
+    const system = orderSystemPrompt(picksWanted(question.candidates.length), { own: !local })
     const prompt = orderPrompt(question, { synopses: !local })
     for (let attempt = 1; ; attempt += 1) {
       try {
-        return (await askOnce(system, prompt, candidates.length)).map((n) => candidates[n - 1].ref)
+        return await askOnce(system, prompt, question)
       } catch (err) {
         if (attempt < ATTEMPTS && !shouldCancel()) continue
         throw new OrderError(
@@ -155,7 +161,12 @@ export async function orderNextFromHere(options: NextOrdersOptions): Promise<Nex
       await storeOrderFailure(ref, `Only ${found.candidates} titles to compare it with`)
       return { status: 'skipped', title: found.title }
     }
-    const picks = await ask(found.question)
+    const entries = await ask(found.question)
+    const view = await viewFor(scope)
+    const named = await findNamedTitles(view, entries.filter(isNamed))
+    own.named += named.size
+    own.held += [...named.values()].filter((title) => title !== null).length
+    const picks = refsOf(view, view.index.byRef.get(formatTitleRef(ref)), entries, named)
     await storeModelOrder({ ref, picks, model, askedAt })
     return { status: 'ordered', title: found.question.subject.title }
   }
@@ -207,6 +218,7 @@ export async function orderNextFromHere(options: NextOrdersOptions): Promise<Nex
   }
   await Promise.all(Array.from({ length: Math.min(local ? 1 : CONCURRENCY, due.refs.length) }, worker))
   await keep(ledger.finish())
+  if (own.named > 0) log('info', `The model named ${own.named} titles beyond the nearest ones; ${own.held} are in the library`)
   result.remaining = Math.max(0, due.total - result.ordered - result.skipped - putAside)
   return result
 }

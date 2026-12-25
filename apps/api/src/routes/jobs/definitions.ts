@@ -156,7 +156,7 @@ export const jobDefinitions: JobDefinition[] = [
   {
     name: 'order-next-from-here',
     description:
-      "Asks the Text Generation model to order the titles nearest to each film and show, so Next from here lists what really feels alike rather than what only shares a word, a place or a number. One short call per title, the most watched titles first, up to the per-run limit; the list is stored for everyone and nobody's viewing is sent. A title without a list keeps the similarity order. Once the library is done, a run asks only about titles added since, and about the few that many newer titles now sit close to.",
+      "Asks the Text Generation model to order the titles nearest to each film and show, and to add titles of its own that the similarity search missed, so Next from here lists what really feels alike rather than what only shares a word, a place or a number. Its own titles count only when the library holds them. One short call per title, the most watched titles first, up to the per-run limit; the list is stored for everyone and nobody's viewing is sent. A title without a list keeps the similarity order. Once the library is done, a run asks only about titles added since, and about the few that many newer titles now sit close to.",
     cron: null,
     runLimit: {
       default: DEFAULT_MAX_NEXT_ORDERS_PER_RUN,

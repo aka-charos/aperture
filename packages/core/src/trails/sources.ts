@@ -34,6 +34,8 @@ export interface MovieCreditRow {
   studios: unknown
   collection_id: string | null
   collection_name: string | null
+  tmdb_id: string | null
+  imdb_id: string | null
 }
 
 export interface SeriesCreditRow {
@@ -47,6 +49,9 @@ export interface SeriesCreditRow {
   keywords: string[] | null
   studios: unknown
   network: string | null
+  tmdb_id: string | null
+  imdb_id: string | null
+  tvdb_id: string | null
 }
 
 /**
@@ -116,6 +121,11 @@ export function studioCredits(studios: unknown): CreditSource[] {
   return credits
 }
 
+/** The ids that make two rows copies of one title: those a recommendation run goes by (recommender/ratingBands.ts). */
+function externalIds(ids: Record<string, string | null>): string[] {
+  return Object.entries(ids).flatMap(([source, id]) => (id?.trim() ? [`${source}:${id.trim()}`] : []))
+}
+
 export function movieSource(row: MovieCreditRow): TitleSource {
   const credits: CreditSource[] = [
     ...names(row.directors, 'director'),
@@ -130,7 +140,15 @@ export function movieSource(row: MovieCreditRow): TitleSource {
   if (row.collection_id && row.collection_name?.trim()) {
     credits.push({ role: 'franchise', name: row.collection_name, key: row.collection_id })
   }
-  return { type: 'movie', id: row.id, title: row.title, year: row.year, posterUrl: row.poster_url, credits }
+  return {
+    type: 'movie',
+    id: row.id,
+    title: row.title,
+    year: row.year,
+    posterUrl: row.poster_url,
+    credits,
+    externalIds: externalIds({ tmdb: row.tmdb_id, imdb: row.imdb_id }),
+  }
 }
 
 export function seriesSource(row: SeriesCreditRow): TitleSource {
@@ -142,5 +160,13 @@ export function seriesSource(row: SeriesCreditRow): TitleSource {
     ...studioCredits(row.studios),
   ]
   if (row.network?.trim()) credits.push({ role: 'network', name: row.network })
-  return { type: 'series', id: row.id, title: row.title, year: row.year, posterUrl: row.poster_url, credits }
+  return {
+    type: 'series',
+    id: row.id,
+    title: row.title,
+    year: row.year,
+    posterUrl: row.poster_url,
+    credits,
+    externalIds: externalIds({ tmdb: row.tmdb_id, imdb: row.imdb_id, tvdb: row.tvdb_id }),
+  }
 }

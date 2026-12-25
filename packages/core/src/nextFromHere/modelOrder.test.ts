@@ -12,10 +12,15 @@ import {
   orderSystemPrompt,
   picksWanted,
   readBatchAnswers,
-  readNumbers,
+  readNamed,
+  readPicks,
+  withinAsked,
+  OWN_TITLES,
+  type NamedTitle,
   type OrderQuestion,
   type OrderTitle,
 } from './orderPrompt.js'
+import { chooseNamed, refsOf } from './namedTitles.js'
 import { scoreCandidates, takeCapped, type Neighbour } from './taste.js'
 
 const films = (count: number, credits: (i: number) => TitleSource['credits'] = () => []): TitleSource[] =>
@@ -137,6 +142,17 @@ test('a pick deeper than the page searched joins the neighbours where its simila
   assert.deepEqual(withPickedNeighbours(found, []), found)
 })
 
+test('a title the model named itself is listed however far down the search it lies, and moves nothing else', () => {
+  const { view, at } = library(films(120))
+  const near: Neighbour[] = Array.from({ length: 75 }, (_, i) => ({ title: at(i + 1), similarity: 0.9 - i * 0.002 }))
+  const list = (neighbours: Neighbour[], picks: number[]) =>
+    scoreCandidates({ view, start: at(0), neighbours, picks, record: none, exclude: () => false }).map((c) => c.title)
+  const own = at(110)
+  const withOwn = list(withPickedNeighbours(near, [{ title: own, similarity: 0.41 }]), [at(3), own, at(1)])
+  assert.deepEqual(new Set(withOwn.slice(0, 3)), new Set([at(3), own, at(1)]))
+  assert.deepEqual(withOwn.filter((title) => title !== own), list(near, [at(3), at(1)]))
+})
+
 test('one person still fills at most two places, however many of theirs the model picked', () => {
   const { view, at } = library(films(12, (i) => (i <= 5 ? [{ role: 'director', name: 'Same Director' }] : [])))
   const neighbours: Neighbour[] = Array.from({ length: 11 }, (_, i) => ({ title: at(i + 1), similarity: 0.9 - i * 0.01 }))
@@ -174,7 +190,9 @@ const question = (count: number, over: Record<number, Partial<OrderTitle>> = {})
 test('a model is asked for thirty, or a third of a short list', () => {
   assert.equal(picksWanted(110), PICKS_ASKED)
   assert.equal(picksWanted(30), 10)
-  assert.match(orderSystemPrompt(30), /array of 30 candidate numbers/)
+  assert.match(orderSystemPrompt(30), /- the 30 candidates that come closest/)
+  assert.match(orderSystemPrompt(30, { own: false }), /array of 30 candidate numbers/)
+  assert.doesNotMatch(orderSystemPrompt(30, { own: false }), /of your own/, 'a small local model is asked about its candidates only')
   assert.ok(enoughPicks(15, 110))
   assert.ok(!enoughPicks(14, 110))
 })
@@ -196,7 +214,7 @@ test('a small local model gets the question without the candidates’ synopses',
 })
 
 test('of an object’s fields, a score, a year or a tied position is never read as the picks', () => {
-  const read = (entries: unknown[]) => readNumbers(JSON.stringify(entries), 110)
+  const read = (entries: unknown[]) => readPicks(JSON.stringify(entries), 110)
   assert.deepEqual(read([{ score: 95, number: 46 }, { score: 93, number: 12 }, { score: 90, number: 5 }]), [46, 12, 5])
   assert.deepEqual(read([{ year: 1999, number: 46 }, { year: 2001, number: 12 }]), [46, 12])
   assert.deepEqual(read([{ rank: 1, pick: 46 }, { rank: 2, pick: 12 }, { rank: 2, pick: 5 }]), [46, 12, 5])
@@ -207,22 +225,83 @@ test('of an object’s fields, a score, a year or a tied position is never read 
 })
 
 test('answers are read as numbers, strings or objects, and never by the column that counts the lines', () => {
-  assert.deepEqual(readNumbers('Best first:\n[3, 1, 2]', 100), [3, 1, 2])
-  assert.deepEqual(readNumbers('["75","15","75"]', 100), [75, 15])
-  assert.deepEqual(readNumbers('[{"rank":1,"number":46},{"rank":2,"number":22},{"rank":3,"number":5}]', 100), [46, 22, 5])
-  assert.deepEqual(readNumbers('[{"pick":84,"place":1},{"pick":87,"place":2},{"pick":9,"place":3}]', 100), [84, 87, 9])
-  assert.deepEqual(readNumbers('[{"rank":1},{"rank":29},{"rank":33}]', 100), [1, 29, 33])
-  assert.deepEqual(readNumbers('[4, 400, 0, 7]', 100), [4, 7], 'numbers outside the list are dropped')
+  assert.deepEqual(readPicks('Best first:\n[3, 1, 2]', 100), [3, 1, 2])
+  assert.deepEqual(readPicks('["75","15","75"]', 100), [75, 15])
+  assert.deepEqual(readPicks('[{"rank":1,"number":46},{"rank":2,"number":22},{"rank":3,"number":5}]', 100), [46, 22, 5])
+  assert.deepEqual(readPicks('[{"pick":84,"place":1},{"pick":87,"place":2},{"pick":9,"place":3}]', 100), [84, 87, 9])
+  assert.deepEqual(readPicks('[{"rank":1},{"rank":29},{"rank":33}]', 100), [1, 29, 33])
+  assert.deepEqual(readPicks('[4, 400, 0, 7]', 100), [4, 7], 'numbers outside the list are dropped')
   // Only positions came back: that is no answer, not a list of the first lines.
-  assert.deepEqual(readNumbers('[1,2,3,4,5]', 100), [])
-  assert.deepEqual(readNumbers('[{"rank":1},{"rank":2},{"rank":3}]', 100), [])
-  for (const broken of ['', 'no list', '[1, 2', '["a","b"]', '[null]', '[]', ']['] ) assert.deepEqual(readNumbers(broken, 100), [], broken)
+  assert.deepEqual(readPicks('[1,2,3,4,5]', 100), [])
+  assert.deepEqual(readPicks('[{"rank":1},{"rank":2},{"rank":3}]', 100), [])
+  for (const broken of ['', 'no list', '[1, 2', '["a","b"]', '[null]', '[]', ']['] ) assert.deepEqual(readPicks(broken, 100), [], broken)
+})
+
+const named = (title: string, year: number, more: Partial<NamedTitle> = {}): NamedTitle => ({
+  type: 'movie',
+  title,
+  original: title,
+  year,
+  ...more,
+})
+
+test('a model’s own titles are read beside the candidates, each at its place', () => {
+  assert.deepEqual(readNamed('+|The Bridge|2011|show|Bron/Broen'), named('The Bridge', 2011, { type: 'series', original: 'Bron/Broen' }))
+  assert.deepEqual(readNamed('+| Solaris (1972) | 1972 | Film'), named('Solaris', 1972))
+  assert.equal(readNamed('17|Some Title'), null)
+  assert.deepEqual(readPicks('[3, "+|[REC]|2007|film|[REC]", 1, 3, "Locke|2013|film", "+|no year", 2]', 100), [
+    3,
+    named('[REC]', 2007),
+    1,
+    named('Locke', 2013),
+    2,
+  ])
+  assert.deepEqual(
+    readPicks('[{"rank":1,"number":46}, "+|Locke|2013|film|Locke", {"rank":2,"number":22}]', 100),
+    [46, named('Locke', 2013), 22]
+  )
+  // Its own titles alone are no answer to the question about the candidates.
+  assert.deepEqual(readPicks('["+|Locke|2013|film|Locke"]', 100), [])
+  const many = Array.from({ length: 40 }, (_, i) => (i % 2 ? i : -i))
+  const kept = withinAsked(many, (n) => n <= 0, 10)
+  assert.deepEqual([kept.filter((n) => n > 0).length, kept.filter((n) => n <= 0).length], [10, OWN_TITLES])
+  assert.deepEqual(kept.slice(0, 4), many.slice(0, 4), 'the order stands')
+})
+
+test('a named title is a library title only when nothing else could be meant', () => {
+  const workOf = [0, 1, 2, 2, 4]
+  const row = (title: number, year: number | null, bothNames = false) => ({ title, year, bothNames })
+  const choose = (year: number, ...rows: ReturnType<typeof row>[]) => chooseNamed(named('X', year), rows, workOf)
+  assert.equal(choose(1954, row(0, 1956)), 0, 'a library keeps the year a foreign film opened elsewhere')
+  assert.equal(choose(1955, row(0, 1962)), null)
+  assert.equal(choose(1955, row(0, 1962, true)), 0, 'unless both of its names agree')
+  assert.equal(choose(1955, row(0, 1990, true)), null)
+  assert.equal(choose(2020, row(0, 2020), row(1, 2021)), 0, 'the exact year settles it')
+  assert.equal(choose(2020, row(0, 2020), row(1, 2020)), null, 'two works of that name and year')
+  assert.equal(choose(2020, row(0, 2019), row(1, 2021)), null)
+  assert.equal(choose(2020, row(3, 2020), row(2, 2020)), 2, 'two copies of one work are one title')
+  assert.equal(choose(2020, row(0, null)), null)
+  assert.equal(choose(2020), null)
+})
+
+test('an answer is stored as library titles: each work once, never the start, unheld names left out', () => {
+  const sources = films(6).map((film, i) => (i === 3 || i === 4 ? { ...film, externalIds: ['tmdb:7'] } : i <= 1 ? { ...film, externalIds: ['tmdb:1'] } : film))
+  const { view, at } = library(sources)
+  const ref = (i: number) => formatTitleRef(sources[i])
+  const [startCopy, held, copy, unheld] = [named('Start', 2000), named('Five', 2000), named('Four', 2000), named('Nowhere', 2000)]
+  const found = new Map([[startCopy, at(1)], [held, at(5)], [copy, at(4)], [unheld, null]])
+  assert.deepEqual(
+    refsOf(view, at(0), [startCopy, ref(3), held, unheld, copy, ref(2), ref(5), 'movie:gone'], found),
+    [ref(3), ref(5), ref(2), 'movie:gone']
+  )
 })
 
 test('a batch file asks per title, and gives a synopsis only where a title may be newer than the model', () => {
   const text = batchText([question(30, { 2: { year: 2026 }, 3: { year: null } }), question(60)], 21, 2026, 'batch-002.picks.json')
   assert.match(text, /numbered 21 to 22/)
   assert.match(text, /Write the result to batch-002\.picks\.json/)
+  assert.match(text, /up to 15 films or TV shows of your own/)
+  assert.match(text, /Do not favour titles for being American/)
   assert.match(text, /^=== TITLE 21: Title 0 \(1990\) \| Drama === pick 10$/m)
   assert.match(text, /^=== TITLE 22: .* === pick 20$/m)
   assert.match(text, /^1\. Title 1 \(1990\) \| Drama$/m)
@@ -234,7 +313,7 @@ test('an agent’s answers count only where number and title agree, or the title
   const asked = question(30, { 4: { title: 'Twice' }, 5: { title: 'Twice' }, 6: { title: 'M*A*S*H' } })
   const key = batchKey([asked], 7, '2026-12-25T00:00:00.000Z')
   const read = (entries: unknown) => readBatchAnswers(key, { 7: entries })[0]
-  assert.deepEqual(read(['6|M*A*S*H', '1|title 1', '2|Title 2 (1990)', '3|Title 3 (1990) | Drama', '4|Twice']).picks, [
+  assert.deepEqual(read(['6|M*A*S*H', '1|title 1', '2|Title 2 (1990)', '3|Title 3 (1990) | Drama', '4|Twice']).entries, [
     'movie:6',
     'movie:1',
     'movie:2',
@@ -242,10 +321,14 @@ test('an agent’s answers count only where number and title agree, or the title
     'movie:4',
   ])
   const slipped = read(['8|Title 9', '9|Twice', '10|No Such Film', '11', '12|Title 12', '12|Title 12'])
-  assert.deepEqual(slipped.picks, ['movie:9', 'movie:12'], 'taken by title when only one line has it')
+  assert.deepEqual(slipped.entries, ['movie:9', 'movie:12'], 'taken by title when only one line has it')
   assert.equal(slipped.mismatched, 4)
   assert.equal(slipped.usable, false)
   assert.equal(read(Array.from({ length: 5 }, (_, i) => `${i + 10}|Title ${i + 10}`)).usable, true)
+  const own = read(['+|Rashomon|1950|film|羅生門', '1|Title 1', '+|Rashomon', ...Array.from({ length: 4 }, (_, i) => `${i + 10}|Title ${i + 10}`)])
+  assert.deepEqual(own.entries.slice(0, 2), [named('Rashomon', 1950, { original: '羅生門' }), 'movie:1'])
+  assert.deepEqual([own.entries.length, own.mismatched, own.usable], [6, 0, true])
+  assert.equal(read(Array.from({ length: 9 }, (_, i) => `+|Own ${i}|2000|film`)).usable, false, 'its own titles are not the picks asked for')
   assert.deepEqual(readBatchAnswers(key, { 8: ['1|Title 1'] }), [], 'a title it did not answer is absent')
   assert.deepEqual(readBatchAnswers(key, null), [])
 })
@@ -269,10 +352,10 @@ test('a title without the bracket the library ends it with is still that title',
   }
   const read = (...entries: string[]) => readBatchAnswers(key, { 1: entries })[0]
   const agreed = read('1|Kingdom of Heaven', '2|The Outsider (2020, series)', '4|Dune', '3|Dune (2021)', '9|Alien (Remastered) (1979)')
-  assert.deepEqual(agreed.picks, ['movie:1', 'movie:2', 'movie:4', 'movie:3', 'movie:9'], 'the number tells two editions apart')
+  assert.deepEqual(agreed.entries, ['movie:1', 'movie:2', 'movie:4', 'movie:3', 'movie:9'], 'the number tells two editions apart')
   assert.equal(agreed.mismatched, 0)
   const slipped = read('9|Raised by Wolves', '1|Dune', '1|Cursed', '1|Days of Summer', '7|Dune (Remastered)')
-  assert.deepEqual(slipped.picks, ['movie:5', 'movie:3'], 'by title alone, a full match counts first and two short ones count for nothing')
+  assert.deepEqual(slipped.entries, ['movie:5', 'movie:3'], 'by title alone, a full match counts first and two short ones count for nothing')
   assert.equal(slipped.mismatched, 5)
 })
 

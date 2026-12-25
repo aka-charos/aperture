@@ -9,10 +9,17 @@ import type { LibraryScope } from '../lib/libraryScope.js'
 import { createChildLogger } from '../lib/logger.js'
 import { viewFor } from '../trails/index.js'
 import { parseTitleRef } from '../trails/rules.js'
-import { batchKey, batchText, readBatchAnswers, type OrderBatchKey, type OrderQuestion } from './orderPrompt.js'
+import { findNamedTitles, refsOf } from './namedTitles.js'
+import {
+  batchKey,
+  batchText,
+  isNamed,
+  readBatchAnswers,
+  type OrderBatchKey,
+  type OrderQuestion,
+} from './orderPrompt.js'
 import { orderQuestion } from './orderQuestions.js'
 import { dueOrders, noteOfferableTitles, storeModelOrder } from './orderStore.js'
-import { PICKS_ASKED } from './modelOrder.js'
 
 const logger = createChildLogger('next-order-batches')
 
@@ -80,15 +87,29 @@ export interface ImportedBatch {
   stored: number
   /** Titles not stored, each with why. */
   left: Array<{ title: string; reason: 'unanswered' | 'tooFewPicks' | 'alreadyOrdered' }>
-  /** Entries whose number and title disagreed. */
+  /** Candidates whose number and title disagreed. */
   mismatched: number
+  /** Titles the agent named itself, and how many of them the library holds. */
+  own: { named: number; held: number }
 }
 
-export async function importOrderBatch(key: OrderBatchKey, answers: unknown, model: string): Promise<ImportedBatch> {
+export async function importOrderBatch(
+  scope: LibraryScope,
+  key: OrderBatchKey,
+  answers: unknown,
+  model: string
+): Promise<ImportedBatch> {
   const askedAt = new Date(key.exportedAt)
   if (key.version !== 1 || Number.isNaN(askedAt.getTime())) throw new Error('This key file is not one this version wrote')
   const answered = new Map(readBatchAnswers(key, answers).map((answer) => [answer.number, answer]))
-  const result: ImportedBatch = { stored: 0, left: [], mismatched: 0 }
+  const view = await viewFor(scope)
+  const own = await findNamedTitles(view, [...answered.values()].flatMap(({ entries }) => entries.filter(isNamed)))
+  const result: ImportedBatch = {
+    stored: 0,
+    left: [],
+    mismatched: 0,
+    own: { named: own.size, held: [...own.values()].filter((title) => title !== null).length },
+  }
   for (const asked of key.titles) {
     const answer = answered.get(asked.number)
     const ref = parseTitleRef(asked.ref)
@@ -101,7 +122,8 @@ export async function importOrderBatch(key: OrderBatchKey, answers: unknown, mod
       result.left.push({ title: asked.title, reason: 'tooFewPicks' })
       continue
     }
-    const kept = await storeModelOrder({ ref, picks: answer.picks.slice(0, PICKS_ASKED), model, askedAt })
+    const picks = refsOf(view, view.index.byRef.get(asked.ref), answer.entries, own)
+    const kept = await storeModelOrder({ ref, picks, model, askedAt })
     if (kept) result.stored += 1
     else result.left.push({ title: asked.title, reason: 'alreadyOrdered' })
   }

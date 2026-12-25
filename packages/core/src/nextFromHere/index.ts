@@ -16,7 +16,7 @@ import type { LibraryScope } from '../lib/libraryScope.js'
 import { createChildLogger } from '../lib/logger.js'
 import { WATCH_HISTORY_EXCLUDABLE_SQL, WATCH_HISTORY_PLAYED_SQL } from '../recommender/watchedExclusion.js'
 import { entityView, resolve, titleView, viewFor, type TrailEntity, type TrailTitle } from '../trails/index.js'
-import type { TrailView } from '../trails/graph.js'
+import { anyCopyOf, type TrailView } from '../trails/graph.js'
 import { formatTitleRef, rolesOf, type LinkRole, type TitleRef } from '../trails/rules.js'
 import { getWatchStatusForUser } from '../watching/watchedItems.js'
 import { mapLinks } from './map.js'
@@ -255,9 +255,12 @@ function pickStarts(
   record: ViewerRecord
 ): number[] {
   const out: number[] = []
+  const works = new Set<number>()
   for (const row of played) {
     const title = view.index.byRef.get(formatTitleRef(row))
     if (title === undefined || !view.allowed[title] || !goodStart(record.titles.get(title))) continue
+    if (works.has(view.index.workOf[title])) continue
+    works.add(view.index.workOf[title])
     out.push(title)
     if (out.length >= STARTS_OFFERED) break
   }
@@ -274,7 +277,7 @@ interface ModelOrderOf {
  * The start's stored order; null when it has none, the operator switched the
  * stored orders off, or it could not be read (the page then lists by
  * similarity, as it does for a title never asked about). Picks outside the
- * viewer's scope are left out.
+ * viewer's scope are left out, unless they may open another copy.
  */
 async function modelOrderOf(view: TrailView, start: number): Promise<ModelOrderOf | null> {
   const ref = view.index.titles[start]
@@ -284,8 +287,11 @@ async function modelOrderOf(view: TrailView, start: number): Promise<ModelOrderO
     if (!order) return null
     const titles: number[] = []
     for (const pick of order.picks) {
-      const title = view.index.byRef.get(pick)
-      if (title !== undefined && title !== start && view.allowed[title]) titles.push(title)
+      const named = view.index.byRef.get(pick)
+      if (named === undefined) continue
+      const copies = view.index.copies.get(view.index.workOf[named]) ?? []
+      const title = [named, ...copies].find((copy) => view.allowed[copy])
+      if (title !== undefined && title !== start && !titles.includes(title)) titles.push(title)
     }
     return { picked: await similaritiesTo(view, start, titles), order }
   } catch (err) {
@@ -399,7 +405,9 @@ interface Prepared {
   start: number
   record: ViewerRecord
   starts: TrailTitle[]
-  avoided: Set<number>
+  /** An earlier step of the viewer's trail, or another copy of one. */
+  avoided: (title: number) => boolean
+  /** Finished, started or rated by the viewer, whichever copy of it that was. */
   seen: (title: number) => boolean
   context: TasteContext
 }
@@ -454,13 +462,19 @@ async function prepare(
   const starts = startTitles.map((title) => titleView(view.index.titles[title]))
   if (start == null) start = startTitles[0] ?? null
   if (start == null) return { view, start: null, starts }
-  const avoided = new Set<number>()
-  for (const step of avoid.slice(0, NEXT_MAX_AVOID)) {
-    const title = view.index.byRef.get(formatTitleRef(step))
-    if (title !== undefined && title !== start) avoided.add(title)
+  const steps = avoid
+    .slice(0, NEXT_MAX_AVOID)
+    .flatMap((step) => view.index.byRef.get(formatTitleRef(step)) ?? [])
+    .filter((title) => title !== start)
+  return {
+    view,
+    start,
+    record,
+    starts,
+    avoided: anyCopyOf(view.index, steps),
+    seen: anyCopyOf(view.index, [...record.titles.keys(), ...record.started]),
+    context: tasteContext(view, record.titles),
   }
-  const seen = (title: number) => record.titles.has(title) || record.started.has(title)
-  return { view, start, record, starts, avoided, seen, context: tasteContext(view, record.titles) }
 }
 
 /** The scored candidates from `start`, with at least `wanted` close ones where the library has them. */
@@ -472,6 +486,7 @@ async function candidatesFor(
   from: { early?: Promise<NeighbourSearch> | null; visited?: ReadonlySet<number> } = {}
 ): Promise<Candidate[]> {
   const { view, record, seen, avoided, context } = prepared
+  const visited = anyCopyOf(view.index, from.visited ?? [])
   const [first, stored] = await Promise.all([from.early ?? neighboursOf(view, scope, start), modelOrderOf(view, start)])
   const picks = stored?.picked.map(({ title }) => title) ?? []
   let neverCompared = new Set<number>()
@@ -492,7 +507,7 @@ async function candidatesFor(
         picks,
         neverCompared,
         record: record.titles,
-        exclude: (title) => seen(title) || avoided.has(title) || from.visited?.has(title) === true,
+        exclude: (title) => seen(title) || avoided(title) || visited(title),
         context,
       }),
     async (limit) => withPicks(await neighboursOf(view, scope, start, limit))
@@ -546,7 +561,7 @@ export async function getNextFromHere(
     record: record.titles,
     seen,
     scores,
-    exclude: (title) => avoided.has(title),
+    exclude: avoided,
     context,
   })
   const others = moreRows({
@@ -555,7 +570,7 @@ export async function getNextFromHere(
     record: record.titles,
     seen,
     scores,
-    exclude: (title) => avoided.has(title),
+    exclude: avoided,
     context,
     taken: new Set(rows.map((row) => row.entity)),
   })

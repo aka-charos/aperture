@@ -45,6 +45,8 @@ export interface TitleSource {
   year: number | null
   posterUrl: string | null
   credits: readonly CreditSource[]
+  /** Its ids elsewhere (TMDb, IMDb, TVDb). Two titles of one type that share one are copies of one work. */
+  externalIds?: readonly string[]
 }
 
 export interface IndexedTitle {
@@ -75,6 +77,15 @@ export interface TrailIndex {
   /** Per title: the entities it carries, parallel to `titleMasks`. */
   titleEntities: Int32Array[]
   titleMasks: Uint16Array[]
+  /**
+   * Per title: its work, named by the position of the first copy of it. A
+   * library may hold one film twice (another cut, another quality, another
+   * library), each a title of its own; two titles are the same work when these
+   * are equal.
+   */
+  workOf: Int32Array
+  /** Every copy of a work held more than once, by the work. */
+  copies: Map<number, readonly number[]>
 }
 
 /**
@@ -90,11 +101,20 @@ export function buildTrailIndex(sources: Iterable<TitleSource>): TrailIndex {
   const names: string[] = []
   const photos: (string | null)[] = []
   const perTitle: Map<number, number>[] = []
+  const works: number[] = []
+  const workById = new Map<string, number>()
+  const copies = new Map<number, number[]>()
 
   for (const source of sources) {
     const ref = formatTitleRef(source)
     if (byRef.has(ref)) continue
-    byRef.set(ref, titles.length)
+    const position = titles.length
+    byRef.set(ref, position)
+    const ids = (source.externalIds ?? []).map((id) => `${source.type}:${id}`)
+    const work = ids.map((id) => workById.get(id)).find((known) => known !== undefined) ?? position
+    for (const id of ids) if (!workById.has(id)) workById.set(id, work)
+    works.push(work)
+    if (work !== position) copies.set(work, [...(copies.get(work) ?? [work]), position])
     titles.push({
       type: source.type,
       id: source.id.toLowerCase(),
@@ -169,7 +189,14 @@ export function buildTrailIndex(sources: Iterable<TitleSource>): TrailIndex {
     titleMasks.push(masks)
   })
 
-  return { titles, byRef, entities, byKey, titleEntities, titleMasks }
+  return { titles, byRef, entities, byKey, titleEntities, titleMasks, workOf: Int32Array.from(works), copies }
+}
+
+/** Whether a title is one of these or another copy of one (`TrailIndex.workOf`). */
+export function anyCopyOf(index: TrailIndex, titles: Iterable<number>): (title: number) => boolean {
+  const works = new Set<number>()
+  for (const title of titles) works.add(index.workOf[title])
+  return (title) => works.has(index.workOf[title])
 }
 
 // ---------------------------------------------------------------------------

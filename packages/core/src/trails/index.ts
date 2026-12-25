@@ -62,13 +62,14 @@ async function loadIndex(): Promise<IndexCache> {
   const [movies, series] = await Promise.all([
     query<MovieCreditRow>(
       `SELECT id::text AS id, title, year, poster_url, directors, writers, cinematographers,
-              composers, editors, actors, keywords, studios, collection_id, collection_name
+              composers, editors, actors, keywords, studios, collection_id, collection_name,
+              tmdb_id, imdb_id
          FROM movies`
     ),
     query<SeriesCreditRow>(
       `SELECT id::text AS id, title, year, poster_url,
               COALESCE(NULLIF(directors, '{}'), tmdb_creators, '{}') AS creators,
-              writers, actors, keywords, studios, network
+              writers, actors, keywords, studios, network, tmdb_id, imdb_id, tvdb_id
          FROM series`
     ),
   ])

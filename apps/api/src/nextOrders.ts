@@ -64,6 +64,7 @@ async function importFrom(folder: string, args: readonly string[]): Promise<void
   const model = option(args, 'model')?.trim()
   if (!model) throw new Error('--model is needed: the name shown for these lists, e.g. claude-sonnet-5-6')
   const files = new Set(await readdir(folder))
+  const scope = await getHouseholdLibraryScope()
   let stored = 0
   let waiting = 0
   for (const file of [...files].sort()) {
@@ -77,11 +78,11 @@ async function importFrom(folder: string, args: readonly string[]): Promise<void
     try {
       const key = JSON.parse(await readFile(path.join(folder, file), 'utf8')) as OrderBatchKey
       const answers: unknown = JSON.parse(await readFile(path.join(folder, picksFileName(name)), 'utf8'))
-      const result = await importOrderBatch(key, answers, model)
+      const result = await importOrderBatch(scope, key, answers, model)
       stored += result.stored
       const left = result.left.map(({ title, reason }) => `${title} (${reason})`).join(', ')
       console.log(
-        `${name}: ${result.stored} of ${key.titles.length} stored, ${result.mismatched} picks whose number and title disagreed${left ? `; left: ${left}` : ''}`
+        `${name}: ${result.stored} of ${key.titles.length} stored, ${result.mismatched} picks whose number and title disagreed, ${result.own.held} of ${result.own.named} titles the agent named itself are in the library${left ? `; left: ${left}` : ''}`
       )
     } catch (err) {
       process.exitCode = 1

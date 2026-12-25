@@ -1,6 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildTrailIndex, createView, type CreditSource, type TitleSource, type TrailView } from '../trails/graph.js'
+import {
+  anyCopyOf,
+  buildTrailIndex,
+  createView,
+  type CreditSource,
+  type TitleSource,
+  type TrailView,
+} from '../trails/graph.js'
 import { roleBit, formatTitleRef } from '../trails/rules.js'
 import { LINKED_PER_ENTITY, MAX_PER_SHARED_ENTITY, TIE_WEIGHTS } from './rules.js'
 import {
@@ -527,6 +534,44 @@ test('more rows are capped per kind', () => {
 function candidate(titleId: number, score: number, sharedEntities: number[] = []): Candidate {
   return { title: titleId, quadrant: 'close', score, reasons: [], sharedEntities }
 }
+
+test('a second copy of a title is never listed beside the first, nor the start’s own', () => {
+  const work = (id: string, source: TitleSource): TitleSource => ({ ...source, externalIds: [`tmdb:${id}`] })
+  const start = work('1', title('Alien', [director('Scott')]))
+  const startCopy = work('1', title('Alien (Remastered)', [director('Scott')]))
+  const blade = work('2', title('Blade Runner', [director('Scott')]))
+  const bladeCopy = work('2', title('Blade Runner (Final Cut)', [director('Scott')]))
+  const mirror = work('3', title('Black Mirror', [], 'series'))
+  const mirrorCopy = work('3', title('Black Mirror', [], 'series'))
+  const rain = work('4', title('Black Rain', [director('Scott')]))
+  const rainCopy = work('4', title('Black Rain (Remastered)', [director('Scott')]))
+  const other = title('Other', [])
+  const { view, at } = build([start, startCopy, blade, bladeCopy, mirror, mirrorCopy, rain, rainCopy, other])
+  const neighbours: Neighbour[] = [startCopy, blade, mirrorCopy, bladeCopy, mirror, other].map((s, i) => ({
+    title: at(s),
+    similarity: 0.9 - i * 0.01,
+  }))
+  const list = (picks: TitleSource[] = [], exclude: (title: number) => boolean = () => false) =>
+    scoreCandidates({ view, start: at(start), neighbours, picks: picks.map(at), record: new Map(), exclude })
+  const names = (candidates: Candidate[]) => candidates.map((c) => c.title)
+
+  const plain = list()
+  assert.deepEqual(new Set(names(plain)), new Set([blade, mirrorCopy, other, rain].map(at)), 'the closest copy of each')
+  const feel = plain.find((c) => c.title === at(blade))!.reasons.find((r) => r.kind === 'feel')
+  assert.deepEqual(feel, { kind: 'feel', rank: 1 }, 'a copy of the start takes no place')
+  assert.deepEqual(
+    new Set(names(list([bladeCopy, mirror]))),
+    new Set([bladeCopy, mirror, other, rain].map(at)),
+    'the copy a model picked stands for the work'
+  )
+  // Rated one copy: no copy is suggested.
+  const seen = anyCopyOf(view.index, [at(mirror)])
+  assert.equal(names(list([], seen)).some((t) => t === at(mirror) || t === at(mirrorCopy)), false)
+
+  const [row] = peopleRows({ view, start: at(start), record: new Map(), seen: anyCopyOf(view.index, [at(bladeCopy)]), scores: new Map() })
+  assert.deepEqual(row.members.map((m) => [view.index.workOf[m.title], m.seen]), [[at(rain), false], [at(blade), true]])
+  assert.deepEqual([row.total, row.seenCount, row.more], [2, 1, 0])
+})
 
 test('a walk step takes the best suggestion off the trail that shares nobody already followed', () => {
   const list = [candidate(1, 0.9, [10]), candidate(2, 0.8, [10]), candidate(3, 0.7, [11])]
