@@ -27,6 +27,12 @@ export interface NamedRow {
  * year a foreign film opened elsewhere (La Strada, 1954, stands as 1956).
  */
 const YEARS_APART = [0, 1, 3]
+/**
+ * How much EARLIER than the named year the library's may be. A library keeps a
+ * later opening, never one from before the film was made: a film of that name
+ * three years older is another one (Frozen, 2013, and the 2010 horror film).
+ */
+const YEARS_EARLIER = 1
 /** With both names the same, the year hardly matters: Il Bidone, 1955, stands as 1962. */
 const YEARS_APART_BOTH_NAMES = 10
 
@@ -41,8 +47,9 @@ export function chooseNamed(named: NamedTitle, rows: readonly NamedRow[], workOf
   /** Copies of one work are no choice; two works are. */
   const only = (near: readonly NamedRow[]) =>
     new Set(near.map(({ title }) => workOf[title])).size === 1 ? near[0].title : null
+  const notOlder = closest.filter((row) => row.year != null && row.year >= named.year - YEARS_EARLIER)
   for (const years of YEARS_APART) {
-    const near = closest.filter((row) => apart(row) <= years)
+    const near = notOlder.filter((row) => apart(row) <= years)
     if (near.length > 0) return only(near)
   }
   return only(closest.filter((row) => row.bothNames && apart(row) <= YEARS_APART_BOTH_NAMES))
