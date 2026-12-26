@@ -44,15 +44,18 @@ export function chooseNamed(named: NamedTitle, rows: readonly NamedRow[], workOf
   const closest = rows
     .filter((row) => !row.otherOriginal || apart(row) === 0)
     .sort((a, b) => apart(a) - apart(b) || a.title - b.title)
-  /** Copies of one work are no choice; two works are. */
-  const only = (near: readonly NamedRow[]) =>
-    new Set(near.map(({ title }) => workOf[title])).size === 1 ? near[0].title : null
-  const notOlder = closest.filter((row) => row.year != null && row.year >= named.year - YEARS_EARLIER)
-  for (const years of YEARS_APART) {
-    const near = notOlder.filter((row) => apart(row) <= years)
-    if (near.length > 0) return only(near)
+  /** The nearest in years. Copies of one work are no choice; two works are. */
+  const nearest = (near: readonly NamedRow[], steps: readonly number[]) => {
+    const years = steps.find((most) => near.some((row) => apart(row) <= most))
+    if (years === undefined) return null
+    const at = near.filter((row) => apart(row) <= years)
+    return new Set(at.map(({ title }) => workOf[title])).size === 1 ? at[0].title : null
   }
-  return only(closest.filter((row) => row.bothNames && apart(row) <= YEARS_APART_BOTH_NAMES))
+  // Two films often share one name and hardly ever both, so a year the model got
+  // wrong must not hand the place to a film that only shares one (F-230).
+  const both = closest.filter((row) => row.bothNames && apart(row) <= YEARS_APART_BOTH_NAMES)
+  if (both.length > 0) return nearest(both, [...YEARS_APART, YEARS_APART_BOTH_NAMES])
+  return nearest(closest.filter((row) => row.year != null && row.year >= named.year - YEARS_EARLIER), YEARS_APART)
 }
 
 /** A library title without the edition its name ends with: "Lethal Weapon (Remastered)". */
