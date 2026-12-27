@@ -6,6 +6,7 @@
 
 import { ROW_KINDS, readRefList } from './trail'
 import type {
+  NextCriticItem,
   NextFromHereResponse,
   NextItem,
   NextPeopleRow,
@@ -153,6 +154,12 @@ export function closeItems(
   return [...data.close.flatMap((item, index) => [...at(index), { item, seen: false }]), ...at(data.close.length)]
 }
 
+/** What critics connect, as shown: all of it, or only the unseen when the viewer hides what they have seen. */
+export function criticItems(data: Pick<NextFromHereResponse, 'critics'>, hideSeen: boolean): NextCriticItem[] {
+  const items = data.critics ?? []
+  return hideSeen ? items.filter((item) => !item.seen) : items
+}
+
 /** A row's titles as shown: all of them, or only the unseen when the viewer hides what they have seen. */
 export function rowMembers(row: NextPeopleRow, hideSeen: boolean): NextRowMember[] {
   return hideSeen ? row.members.filter((member) => !member.seen) : row.members
@@ -246,10 +253,16 @@ export function nextPathFromTrails(params: URLSearchParams): string {
   return query ? `/next?${query}` : '/next'
 }
 
-/** The API query for a trail: its last title is the start, the rest are never suggested again. */
-export function nextQuery(trail: readonly string[]): string {
-  if (trail.length === 0) return ''
-  const params = new URLSearchParams({ title: trail[trail.length - 1] })
+/**
+ * The API query for a trail: its last title is the start, the rest are never
+ * suggested again. `lang` is the language the page is in, for the sentences
+ * critics are quoted by; only the page's own list takes it.
+ */
+export function nextQuery(trail: readonly string[], lang?: string): string {
+  const params = new URLSearchParams()
+  if (trail.length > 0) params.set('title', trail[trail.length - 1])
   if (trail.length > 1) params.set('avoid', trail.slice(0, -1).join(','))
-  return `?${params.toString()}`
+  if (lang) params.set('lang', lang)
+  const query = params.toString()
+  return query ? `?${query}` : ''
 }

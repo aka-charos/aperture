@@ -714,17 +714,22 @@ function decidedNames(title: PreparedTitle, characters: readonly string[]): Deci
     if (!key) continue
     ownSurnames.set(key, [...new Set([...(ownSurnames.get(key) ?? []), ...[...owners].map(foldedName)])])
   }
-  const characterNames = new Set<string>()
+  return { ownSurnames, characterNames: characterNameKeys(characters) }
+}
+
+/** Every character's name and each word of it, particles aside, folded (`DecidedNames.characterNames`). */
+export function characterNameKeys(characters: readonly string[]): ReadonlySet<string> {
+  const names = new Set<string>()
   for (const character of characters) {
     if (!character?.trim()) continue
-    characterNames.add(foldedName(character))
+    names.add(foldedName(character))
     for (const word of wordsOf(character)) {
       if (NAME_PARTICLES.has(word.toLowerCase()) || word.length < 2) continue
-      characterNames.add(foldedName(word))
+      names.add(foldedName(word))
     }
   }
-  characterNames.delete('')
-  return { ownSurnames, characterNames }
+  names.delete('')
+  return names
 }
 
 /**

@@ -32,10 +32,12 @@ import { SaveTrailButton } from './SaveTrailButton'
 import { fetchNext, useTrailData, useTrailLimits } from './api'
 import { ROW_KINDS, SEEN_OPACITY, extendTrail, stepTrail } from './trail'
 import type { TrailEntityKind, TrailLink, TrailTitle } from './types'
+import { CriticCard } from './CriticCard'
 import { NextMap } from './NextMap'
 import { PeopleRow } from './PeopleRow'
 import {
   closeItems,
+  criticItems,
   itemLink,
   nextQuery,
   orderReasons,
@@ -60,6 +62,9 @@ const REASONS_SHOWN = 3
  *   reasons it is there in the viewer's own terms: people on both, people they
  *   keep returning to, themes the two share, a network they favour. What they
  *   have seen stands at its place, faded, beside the suggestions.
+ * - **What critics connect**: the titles the stored analyses tie to the start,
+ *   each with the sentence that says so. A list of its own, because closeness
+ *   ranks most of these far down.
  * - **The people behind it** (Trails' threads), one row per person who shaped
  *   the start, ordered by what the viewer's record says of them, never by
  *   rarity; their other work unseen first. Its **themes and studios** follow,
@@ -87,7 +92,8 @@ type Load =
   | { status: 'ready'; data: NextFromHereResponse }
 
 function NextFromHere() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const language = i18n.language
   const [params, setParams] = useSearchParams()
   const openMedia = useOpenMedia()
   const limits = useTrailLimits()
@@ -122,7 +128,7 @@ function NextFromHere() {
   useEffect(() => {
     const controller = new AbortController()
     if (loadedKey.current !== trailKey) setLoad({ status: 'loading' })
-    fetch(`/api/next-from-here${nextQuery(trailKey ? trailKey.split(',') : [])}`, {
+    fetch(`/api/next-from-here${nextQuery(trailKey ? trailKey.split(',') : [], language)}`, {
       credentials: 'include',
       signal: controller.signal,
     })
@@ -142,7 +148,7 @@ function NextFromHere() {
         setLoad({ status: 'error', notFound: false })
       })
     return () => controller.abort()
-  }, [trailKey, attempt, watchRevision, remember])
+  }, [trailKey, attempt, watchRevision, remember, language])
 
   const data = load.status === 'ready' ? load.data : null
   const start = data?.start ?? null
@@ -221,7 +227,12 @@ function NextFromHere() {
 
   const trailTitles = trail.map((ref) => cards.get(ref)).filter((card): card is TrailTitle => card != null)
   const nothing =
-    data && start && data.close.length === 0 && data.people.length === 0 && data.moreRows.length === 0
+    data &&
+    start &&
+    data.close.length === 0 &&
+    data.people.length === 0 &&
+    data.moreRows.length === 0 &&
+    criticItems(data, false).length === 0
   const allRows = data ? [...data.people, ...data.moreRows] : []
   // A kind chosen on an earlier start keeps its chip even when this start has
   // no row of it, so a filter carried in the address can always be undone.
@@ -229,6 +240,7 @@ function NextFromHere() {
     (kind) => state.kinds.includes(kind) || allRows.some((row) => row.entity.kind === kind)
   )
   const closeShown = data ? closeItems(data, state.hideSeen) : []
+  const criticsShown = data ? criticItems(data, state.hideSeen) : []
   const peopleShown = data ? data.people.filter((row) => rowShown(row, state.kinds)) : []
   const moreShown = data ? data.moreRows.filter((row) => rowShown(row, state.kinds)) : []
 
@@ -400,6 +412,21 @@ function NextFromHere() {
                         onOpen={open}
                         onStep={stepFromItem}
                       />
+                    ))}
+                  </Box>
+                </Box>
+              )}
+              {criticsShown.length > 0 && (
+                <Box component="section" sx={{ mb: 4 }}>
+                  <Typography variant="h6">{t('next.sections.critics.title')}</Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                    {t('next.sections.critics.description')}
+                  </Typography>
+                  <Box
+                    sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))' }}
+                  >
+                    {criticsShown.map((item) => (
+                      <CriticCard key={item.title.ref} item={item} onOpen={open} onStep={(title) => stepTo(title, null)} />
                     ))}
                   </Box>
                 </Box>

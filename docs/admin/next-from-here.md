@@ -70,6 +70,10 @@ The same questions can be answered in batches by an agent such as Claude Code, a
 
 Every candidate picked carries its number and its title, so a miscounted line is caught. The agent's own titles carry a name and a year; the import says how many of them your library holds. Batches without answers are left alone, and an answer never replaces a newer one. Use an empty folder for the next export, after importing this one, or it asks about the same titles again.
 
+## What critics connect
+
+The page's **What critics connect** list comes from the stored [title analyses](../features/title-analysis.md), with nothing to switch on. It needs two things: analyses, and the `link-analysis-mentions` job, which reads each analysis once for the films and series it names (see [Jobs](global-jobs.md)). Run that job after each batch of analyses, or put the two in a [job chain](job-chains.md); a title shows up here as soon as an analysis naming it has been read. Opening the page never calls a model.
+
 ## What Changed from "Related"
 
 Title pages used to show two tabs here: **Related Movies / Series** and **Next from here**. In measurements on a real library, about 92% of Next from here's titles of the same media type were also in Related's list. Next from here also left out what the viewer had already seen, mixed in films and shows, and gave a reason for each title. So Related was folded into it. The multi-hop similarity graph is still on [Explore](../features/explore.md).

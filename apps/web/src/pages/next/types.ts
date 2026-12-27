@@ -71,6 +71,16 @@ export interface NextSeenItem extends NextItem {
   position: number
 }
 
+/** A title the stored analyses tie to the start, with the sentence that says so. */
+export interface NextCriticItem {
+  title: TrailTitle
+  sentence: string
+  /** Whose analysis says it: the start's, or this title's own. */
+  source: 'start' | 'title'
+  /** Finished, started or rated: shown for context, never suggested. */
+  seen: boolean
+}
+
 export interface NextRowMember {
   title: TrailTitle
   roles: TrailRole[]
@@ -107,6 +117,8 @@ export interface NextFromHereResponse {
   close: NextItem[]
   /** The titles the viewer has seen that stand among those, in order. Absent from an older API. */
   closeSeen?: NextSeenItem[]
+  /** What critics connect to the start, unseen first. Absent from an older API. */
+  critics?: NextCriticItem[]
   people: NextPeopleRow[]
   /** The start's themes, studios and networks, each a row like a person's, rarest first. */
   moreRows: NextPeopleRow[]

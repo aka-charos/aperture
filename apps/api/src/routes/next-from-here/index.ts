@@ -53,10 +53,17 @@ const TITLE_QUERY = {
   properties: { title: { type: 'string' }, avoid: { type: 'string' } },
 } as const
 
+const PAGE_QUERY = {
+  type: 'object',
+  properties: { ...TITLE_QUERY.properties, lang: { type: 'string' } },
+} as const
+
 const nextFromHereRoutes: FastifyPluginAsync = async (fastify) => {
   /**
-   * GET /api/next-from-here[?title=movie:<id>][&avoid=<ref>,<ref>] — titles
-   * close in feel to the start, each with the reasons it is there; the people
+   * GET /api/next-from-here[?title=movie:<id>][&avoid=<ref>,<ref>][&lang=] — titles
+   * close in feel to the start, each with the reasons it is there; the titles
+   * the stored analyses tie to it, each with the sentence that says so (in
+   * `lang`, else the viewer's language, where it is translated); the people
    * behind it and what else of theirs is in the library; its themes, studios
    * and networks as rows of their own; the map's titles and lines; and recent
    * titles to start from instead. With no `title`, the start is the viewer's
@@ -64,9 +71,9 @@ const nextFromHereRoutes: FastifyPluginAsync = async (fastify) => {
    * there is none). `avoid` is the earlier steps of the viewer's trail, never
    * suggested again; a malformed ref in it is ignored.
    */
-  fastify.get<{ Querystring: { title?: string; avoid?: string } }>(
+  fastify.get<{ Querystring: { title?: string; avoid?: string; lang?: string } }>(
     '/api/next-from-here',
-    { preHandler: requireAuth, schema: { tags: ['next-from-here'], querystring: TITLE_QUERY } },
+    { preHandler: requireAuth, schema: { tags: ['next-from-here'], querystring: PAGE_QUERY } },
     async (request, reply) => {
       const userId = request.user?.id
       if (!userId) return reply.status(401).send({ error: 'Not signed in' })
@@ -75,7 +82,13 @@ const nextFromHereRoutes: FastifyPluginAsync = async (fastify) => {
         ref = parseTitleRef(request.query.title)
         if (!ref) return reply.status(400).send(BAD_TITLE)
       }
-      const result = await getNextFromHere(await viewerScope(request), userId, ref, readAvoid(request.query.avoid))
+      const result = await getNextFromHere(
+        await viewerScope(request),
+        userId,
+        ref,
+        readAvoid(request.query.avoid),
+        request.query.lang
+      )
       if (!result) return reply.status(404).send(NOT_FOUND)
       return result
     }

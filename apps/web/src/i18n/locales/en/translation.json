@@ -7444,6 +7444,10 @@
         "description": "The titles nearest this one in tone and subject, among those you haven't seen.",
         "descriptionWithSeen": "The titles nearest this one in tone and subject. The ones you've seen are faded."
       },
+      "critics": {
+        "title": "What critics connect",
+        "description": "Titles tied to this one in the film analyses: what it draws on, the company it keeps, and later work that looks back to it."
+      },
       "people": {
         "title": "The people behind it",
         "description": "Who made this one, and what else of theirs is in your library, unseen first. The people you keep coming back to come first."
@@ -7452,6 +7456,9 @@
         "title": "Themes and studios",
         "description": "What else in your library shares this title's themes, studios and networks, the rarest first."
       }
+    },
+    "critics": {
+      "fromTheirs": "From the analysis of {{title}}"
     },
     "reason": {
       "sharedSame": "{{role}} of both: {{name}}",

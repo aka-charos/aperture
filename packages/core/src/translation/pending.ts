@@ -310,6 +310,20 @@ export function pendingAnalysisTranslationsFromSql(
 }
 
 /**
+ * Join each analysis read as `ta` to its current translation (`tt`, no row when
+ * there is none), by the rules of {@link currentAnalysisTranslationSql}.
+ */
+export function analysisTranslationJoinSql(language: string, sourceLanguage: string): string {
+  const src = analysisSourceSql('ta')
+  return `LEFT JOIN title_translations tt
+            ON tt.media_type = ta.media_type AND tt.media_id = ta.media_id
+           AND tt.language = ${language}
+           AND tt.field = '${ANALYSIS_TRANSLATION_FIELD}'
+           AND tt.source_hash = md5(${src})
+           AND tt.language <> ${textLanguageSql(src, sourceLanguage)}`
+}
+
+/**
  * The current translation of one analysis into one language, with the paragraph
  * index it is shown under and the language it was translated from. `$1` media
  * type, `$2` media id, `$3` language, `$4` the configured source language.

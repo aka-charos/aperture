@@ -3378,3 +3378,77 @@ The TMDb row says nothing either way: the differences are inside the noise, and 
 **Now** the page shows the seen titles too, faded, each at its place, and the switch covers both. The suggestions are untouched: the seen ones come from a second scoring of the same neighbours with only the trail left out, travel in their own field (`closeSeen`), and use no suggestion's place and no person's allowance. Against the build before it, for the eight viewers with the longest histories and 14 starts each, all 112 answers were the same apart from the new field. A page showed one seen title at the median and twelve (the limit) twice.
 
 **When comparing two builds, build their credits indexes one after the other.** Loaded at the same moment, Postgres hands two scans of one table its rows from different places, 12,711 of 13,702 titles stood elsewhere in the second index, and ties fell differently in 16 of the 112 answers (up to 71 in another run) with the same suggestions in them.
+
+## F-232
+
+**Adding a film's title analysis to its embedded text makes the neighbours worse; a second embedding mixed in makes them better, whether made from the analyses or from the other models already stored (trial, 2026-12-27; nothing shipped).**
+
+**Trial.** 606 films with an analysis (379 not in English, 120 from before 1980, 123 under 5,000 votes), each embedded three more ways with the model in use: the stored text plus the analysis's `work` sections (W), plus `tradition` too (WT), plus everything but `reception` (ALL). Every section labelled `reception` was left out. Both sides re-embedded, neighbours searched among the 606, series-mates left out, nDCG at 12, difference ± standard error (better / worse). Judges: TMDb's recommendations, and the stored Sonnet orders ([F-228](#f-228), [F-230](#f-230)). Sonnet's judge leans towards today's vector, since most of its picks came from that vector's candidates; TMDb's does not. The films an analysis names ([F-226](#f-226)) could not judge, as their names are in the text.
+
+| | TMDb (122 starts) | Sonnet (300 starts) |
+|---|---|---|
+| today's text | 0.409 | 0.743 |
+| W | −0.010 ± 0.011 (44 / 51) | −0.013 ± 0.007 (149 / 137) |
+| WT | −0.046 ± 0.016 (39 / 60) | −0.065 ± 0.010 (116 / 178) |
+| ALL | −0.041 ± 0.016 (40 / 61) | −0.050 ± 0.009 (117 / 174) |
+| today's similarity, a quarter from W | +0.008 ± 0.005 (39 / 25) | +0.010 ± 0.003 (163 / 81) |
+| the same, half from W | +0.002 ± 0.008 (48 / 39) | +0.015 ± 0.004 (172 / 98) |
+| the same, a quarter from ALL | −0.003 ± 0.006 (41 / 38) | +0.013 ± 0.004 (169 / 86) |
+
+Films not in English alone: W level on both judges, WT and ALL below today's on both. Too few little-known starts to say anything (14 and 12).
+
+**Part coverage.** With every other film of the 606 given its analysis and the rest left as they are (49% analysed), an analysed film's ten nearest were 67% analysed under W, 77% under WT and 89% under ALL; a plain film's, 19%, 9% and 4%. The vector reads "has an analysis" as content.
+
+**The analysis on its own, as a second signal.** The mixed rows above were a poor test: W still holds today's text. The analysis alone was embedded next (`work` + `tradition`, the film's own title and its people's names taken out) and mixed by similarity, each in its own unit per start. The order changed the answer, by itself worse, mixed in better. Other models' embeddings of today's text gain about as much, so part of it is two opinions being better than one; but the analysis still adds to them on Sonnet's lists. Same 601 films, 122 and 298 starts:
+
+| | TMDb | Sonnet |
+|---|---|---|
+| analysis alone | −0.049 ± 0.019 | −0.089 ± 0.012 |
+| today + analysis (0.75 / 0.25) | +0.011 ± 0.008 | +0.034 ± 0.004 |
+| today + `gemini-embedding-2~semantic_similarity` (0.6 / 0.4) | +0.031 ± 0.007 | +0.024 ± 0.004 |
+| today + `gemini-embedding-001` (0.6 / 0.4) | +0.030 ± 0.010 | +0.028 ± 0.005 |
+| today + both of those | +0.041 ± 0.010 | +0.040 ± 0.005 |
+| today + both + analysis | +0.048 ± 0.011 | +0.065 ± 0.006 |
+
+As a separate signal it does not cluster analysed films: with half of them analysed, 42% of an analysed film's ten nearest are (49% of the pool), but the gain falls to a quarter on Sonnet's lists and to nothing on TMDb's.
+
+**The two stored sets, over the whole library** (12,576 films, 977 shows; no cost). `both` = 0.4 today, 0.3 for each of the other two. nDCG at 12, each set in the unit of the start's own 5th to 50th neighbour:
+
+| | starts | today | + sem | + 001 | both |
+|---|---|---|---|---|---|
+| films, TMDb | 154 | 0.109 | +0.010 ± 0.003 | +0.008 ± 0.005 | +0.016 ± 0.005 (58 / 34) |
+| English films, Sonnet | 1,081 | 0.401 | +0.040 ± 0.002 | +0.056 ± 0.003 | +0.072 ± 0.003 |
+| other films, Sonnet | 1,353 | 0.480 | +0.022 ± 0.002 | +0.040 ± 0.002 | +0.043 ± 0.003 |
+| films under 5,000 votes, Sonnet | 186 | 0.382 | +0.034 ± 0.006 | +0.044 ± 0.007 | +0.050 ± 0.008 |
+| shows, TMDb | 62 | 0.236 | not stored | +0.015 ± 0.008 | |
+| shows, Sonnet | 129 | 0.491 | not stored | +0.025 ± 0.008 | |
+
+Neither set beats today's by itself on both judges. By eye the changes are mostly better (The Piano gains Bright Star and Sirens, Loveless gains The Return and Elena, The Machinist gains Insomnia and Transsiberian) and the known oddities of [F-227](#f-227) shrink without going (9 falls from 3rd to 12th on Session 9; The Conjuring 2 stays on Paddington 2).
+
+**Judged by the critics instead (2026-12-27, later the same day).** The operator objected to both judges, and was right: TMDb leans to the mainstream, Sonnet to the West, and both reward agreement, so neither can credit what only an analysis knows. The third judge is the films an analysis itself names (`title_analysis_mentions`, 1,711 films read so far), with the director's other films and series-mates left out: 1,347 pairs from 773 films.
+
+- **Today's order misses most of them.** Over the whole library, 17% are in the first 12, 42% in the first 100, middle place 185; the two older sets are the same within two points. A stored Sonnet order lists 56% of those it could. Secrets & Lies is tied to A Woman Under the Influence, which is 771st.
+- **The analyses find more.** `work` and `tradition` embedded apart, every named film and the film's own title blanked, among 2,563 analysed films (740 pairs):
+
+| | first 12 | first 50 | middle place | of the 254 pairs past today's 100, in the first 50 |
+|---|---|---|---|---|
+| today | 38% | 55% | 33 | 0 by definition |
+| older sets, each | 37 to 38% | 56 to 58% | 31, 34 | 12%, 13% |
+| three plot sets mixed | 42% | 61% | 24 | 6% |
+| `work` alone | 33% | 52% | 41 | 20% |
+| `tradition` alone | 38% | 57% | 30 | 30% |
+| `work` + `tradition` | 42% | 62% | 23 | 27% |
+| today + both sections | 45% | 64% | 19 | 14% |
+| three plot sets + both sections | 48% | 65% | 16 | 19% |
+
+With answers whose director the text names left out (482 pairs) the order of the rows holds: 40, 30, 30, 23, 20 for today, plot mix, sections, today + sections, all. For starts not in English the sections alone (23) beat the plot mix (34). The judge leans to the analyses: the sentence around a blanked title still describes the link.
+
+- **Averaging throws away what they add.** An analysis list shares about 3.5 of 12 titles with today's; mixing pulls the far links back out (27% to 14%). By eye the analysis-only picks are the finds and the noise together: Rear Window to A Short Film About Love and The Conversation, Suspiria to The Tales of Hoffmann, Le Samouraï to Youth of the Beast; but also Rocky IV to The Shoes of the Fisherman, Secrets & Lies to Settlers. So they need a place of their own and a check, not a share of a mean.
+- **The links themselves** are already stored with their sentence: 1,119 of the 1,347 stand in `tradition` or `work`, on 677 films. Read by eye (22), most are influences or kinships (Sisters to Repulsion, Shrink to Magnolia); about a quarter are an actor or crew credit (Lara to Downfall).
+- **The first test was not botched**: every film's W, WT and ALL vector is nearest to its own stored vector (606 of 606).
+
+**Built: "What critics connect" on Next from here** (2026-12-27). A list of its own with the sentence as its evidence, both ways round. On the live data, over the 1,711 films whose analyses had been read: 678 have a row, 984 links from their own analysis and 133 from others' (a title named by others needs no analysis of its own, so more pages have one). Of 75 links read, about 8 are still a credit (Terminator Genisys to Game of Thrones, "arriving after"; Thunderheart to The Doors, "viewers who know him from"): the person is not named in the sentence or not in the library's credits. A phrase list was not added for a tenth of the links. The Greek sentence is found for 94%. Cost: 31 ms at the median, 49 at the 95th percentile, before the index.
+
+A name is matched by the panel's own placement rules (`mentionLinks.ts`). Taking the first match instead let in "the 1934 and 1950 films" as the film Treasure Island (1934) and the legend of Jesse James as the film; 15 links went, about half of them right (1917, 2001 and 8½ are bare numbers), a price the panel pays too. Not caught: a real person who shares a film's name and is no character of the title (A Study in Terror to Jack the Ripper). The translated sentence is the counterpart of the one chosen: looking only for the work's name returned an earlier sentence that had been passed over as a credit.
+
+**Decision.** The analysis never goes in the canonical text; it is worth its own vectors, one per section, and its own place on the page. Mixing stored sets is worth building only as its own change: every new title would need each set, the older ones have stopped growing (135 films behind) and shows lack one. Weights were tried on the same starts they are reported on, though every weight tried gained. Not measured: the page with its theme and maker lifts, titles with a stored model order (its picks lead anyway), the analysis as a second signal over the whole library, and recommendations. Cost of all of it: $0.75.

@@ -64,6 +64,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const CAST = (alias: string) =>
   `CASE WHEN jsonb_typeof(${alias}.actors) = 'array' THEN ${alias}.actors ELSE '[]'::jsonb END`
 
+/** The characters played in the analysed title `alias` (a `title_analysis` row) names. */
+export function charactersSql(alias: string): string {
+  return `ARRAY(
+                SELECT a->>'role'
+                  FROM (SELECT actors FROM movies WHERE ${alias}.media_type = 'movie' AND id = ${alias}.media_id
+                        UNION ALL
+                        SELECT actors FROM series WHERE ${alias}.media_type = 'series' AND id = ${alias}.media_id) t,
+                       jsonb_array_elements(${CAST('t')}) a
+                 WHERE a->>'role' IS NOT NULL)`
+}
+
 /** A film's credits, crew from TMDb enrichment included. */
 const MOVIE_CREDITS_SQL = (alias: string) => `
   COALESCE(${alias}.directors, '{}') || COALESCE(${alias}.writers, '{}')

@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   closeItems,
+  criticItems,
   franchiseIdFromKey,
   itemLink,
   nextQuery,
@@ -258,6 +259,8 @@ test('a trail is looked up only while a title or a side-by-side pair is unknown,
 
 test('the API is asked from the last title, the earlier ones never suggested again', () => {
   assert.equal(nextQuery([]), '')
+  assert.equal(nextQuery([], 'el'), '?lang=el')
+  assert.equal(nextQuery(['movie:x'], 'el'), '?title=movie%3Ax&lang=el')
   assert.equal(nextQuery(['movie:x']), '?title=movie%3Ax')
   assert.equal(nextQuery(['movie:a', 'movie:b', 'movie:c']), '?title=movie%3Ac&avoid=movie%3Aa%2Cmovie%3Ab')
 })
@@ -365,4 +368,17 @@ test('the map: the start in the middle, every line a named reason, a person befo
     'similarity',
   ])
   assert.equal(buildMapData({ ...data, start: null }, labels), null)
+})
+
+test('what critics connect leaves out seen titles only when asked, and an older API sends none', () => {
+  const item = (id: string, seen: boolean) => ({
+    title: { ref: `movie:${id}`, type: 'movie' as const, id, title: id, year: null, posterUrl: null },
+    sentence: 'It draws on this one.',
+    source: 'start' as const,
+    seen,
+  })
+  const critics = [item('a', false), item('b', true)]
+  assert.deepEqual(criticItems({ critics }, false), critics)
+  assert.deepEqual(criticItems({ critics }, true), [critics[0]])
+  assert.deepEqual(criticItems({}, false), [])
 })

@@ -2323,6 +2323,7 @@ export {
   NEXT_PEOPLE_ROWS,
   NEXT_STARTS_OFFERED,
   NEXT_WALK_STEPS,
+  type NextCriticItem,
   type NextFromHere,
   type NextItem,
   type NextMapLink,

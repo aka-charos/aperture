@@ -8,7 +8,8 @@
  * and the viewer's own record — what they finished (the watched tick's reading,
  * `getWatchStatusForUser`) and how they rated it. Where a language model has
  * ordered a title's neighbours, that stored order leads (modelOrder.ts,
- * orderStore.ts); the page itself never calls a model.
+ * orderStore.ts); the page itself never calls a model. What critics tie to the
+ * start, read from the stored analyses, is a list of its own (critics.ts).
  */
 
 import { query } from '../lib/db.js'
@@ -19,6 +20,8 @@ import { entityView, resolve, titleView, viewFor, type TrailEntity, type TrailTi
 import { anyCopyOf, type TrailView } from '../trails/graph.js'
 import { formatTitleRef, rolesOf, type LinkRole, type TitleRef } from '../trails/rules.js'
 import { getWatchStatusForUser } from '../watching/watchedItems.js'
+import type { CriticLink } from './critics.js'
+import { loadCritics } from './criticsLoad.js'
 import { mapLinks } from './map.js'
 import { withPickedNeighbours } from './modelOrder.js'
 import { candidatesWithin, type NeighbourSearch } from './neighbours.js'
@@ -105,6 +108,17 @@ export interface NextSeenItem extends NextItem {
   position: number
 }
 
+/** A title the stored analyses tie to the start, with the sentence that says so (critics.ts). */
+export interface NextCriticItem {
+  title: TrailTitle
+  /** In the viewer's language where the analysis is translated. */
+  sentence: string
+  /** Whose analysis says it: the start's, or this title's own. */
+  source: CriticLink['source']
+  /** Finished, started or rated: shown for context, never suggested. */
+  seen: boolean
+}
+
 export interface NextRowMember {
   title: TrailTitle
   /** The roles this title gives the row's person (or franchise, or company). */
@@ -149,6 +163,8 @@ export interface NextFromHere {
   close: NextItem[]
   /** The titles the viewer has seen that stand among those, in order. */
   closeSeen: NextSeenItem[]
+  /** What critics connect to the start, unseen first; empty when no analysis names a title held here. */
+  critics: NextCriticItem[]
   /** The people (and franchise, and favoured studio or network) behind the start, strongest for this viewer first. */
   people: NextPeopleRow[]
   /**
@@ -553,7 +569,9 @@ export async function getNextFromHere(
   scope: LibraryScope,
   userId: string,
   ref: TitleRef | null,
-  avoid: readonly TitleRef[] = []
+  avoid: readonly TitleRef[] = [],
+  /** The language the page is shown in; the viewer's own setting when absent. */
+  language?: string | null
 ): Promise<NextFromHere | null> {
   // With the start known, the neighbours do not wait on the viewer's record.
   // neighboursOf never rejects, so the early promise cannot go unhandled.
@@ -565,10 +583,13 @@ export async function getNextFromHere(
   })
   if (!prepared) return null
   if (prepared.start == null) {
-    return { start: null, close: [], closeSeen: [], people: [], moreRows: [], map: { refs: [], links: [] }, starts: prepared.starts }
+    return { start: null, close: [], closeSeen: [], critics: [], people: [], moreRows: [], map: { refs: [], links: [] }, starts: prepared.starts }
   }
   const { view, start, record, seen, avoided, context } = prepared
-  const { candidates, withSeen } = await candidatesFor(prepared, scope, start, CLOSE_ITEMS, { early })
+  const [{ candidates, withSeen }, critics] = await Promise.all([
+    candidatesFor(prepared, scope, start, CLOSE_ITEMS, { early }),
+    loadCritics(view, start, { userId, language }, seen, avoided),
+  ])
   const close = pickClose(candidates)
   const scores = new Map(candidates.map((candidate) => [candidate.title, candidate.score]))
   const rows = peopleRows({
@@ -599,6 +620,7 @@ export async function getNextFromHere(
       ...itemView(view, candidate),
       position,
     })),
+    critics: critics.map(({ title, ...link }) => ({ title: titleView(view.index.titles[title]), ...link })),
     people: rows.map((row) => rowView(view, row)),
     moreRows: others.map((row) => rowView(view, row)),
     map: {

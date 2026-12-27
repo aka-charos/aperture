@@ -102,7 +102,7 @@ function linkFor(start: number, end: number, target: MentionTarget): AnalysisLin
 }
 
 /** A surface of digits alone ("2001", "1917") reads as a year as often as a title: never linked. */
-const NUMBER_ONLY = /^[\p{N}\s.,:-]+$/u
+export const NUMBER_ONLY = /^[\p{N}\s.,:-]+$/u
 
 /** A key for a work target; null for a person. */
 const workKey = (target: MentionTarget): string | null => (target.kind === 'person' ? null : targetKey(target))

@@ -40,13 +40,23 @@ No more than two titles share the same person with the start, whatever their par
 
 What counts as liking a title: rating it 7 or higher, or finishing it without rating it. A title rated 4 or lower counts against the people on it.
 
+## What critics connect
+
+Films and shows that the [film analyses](title-analysis.md) tie to this one, each with the sentence that says how: an influence ("Roman Polanski's *Repulsion* informs the film's hallucinatory, body-horror sensibility"), a tradition the two share, or a method one takes from the other. **Close in feel** compares what titles are about, and often puts these far down its list or misses them, so they have a list of their own.
+
+It works both ways. Titles this one's analysis names come first. Then come titles whose own analysis names this one, closest first; their sentence speaks of *them*, so the card says **From the analysis of …**. The sentence is in your language when that analysis has been translated.
+
+What you haven't seen comes first, then what you have, faded; **Hide what I've seen** leaves those out. Up to twelve are shown. A title by the same director or creator, or from the same franchise, isn't repeated here, because it has its own row below. Titles an analysis mentions only when it talks about how this one was made or received are left out too.
+
+The list appears only when an analysis names something in your library. The analyses are written and read a few at a time, so it fills in as they are.
+
 ## The people behind it
 
 One row for each person who shaped the start (its director, creator, writers, cinematographer, composer and lead actors), one for its franchise, and one for a studio or network you favour. Each row shows what else of theirs is in your library: the titles you haven't seen first, best suggestion first, then the ones you have, faded.
 
 The rows are ordered by **you**, not by how famous anyone is. Someone you keep coming back to comes first, with a line saying why ("You liked 3 of their titles, rated 8.7 on average"). Then the people with the biggest part in the start: a director or creator first, then a writer or lead, then a cinematographer or composer, then the franchise. A bit part or an editor never gets a row.
 
-Turn on **Hide what I've seen** to leave the titles you've seen out of the rows, and out of **Close in feel**. **Show all** opens a long row in place, and a row's name opens that person's, studio's or franchise's own page.
+Turn on **Hide what I've seen** to leave the titles you've seen out of the rows, **Close in feel** and **What critics connect**. **Show all** opens a long row in place, and a row's name opens that person's, studio's or franchise's own page.
 
 ## Themes and studios
 
@@ -80,5 +90,6 @@ The **corner button** on any suggestion's poster (in the list, a row or the map)
 ## Why a list is short or empty
 
 - Close in feel needs the title's AI embedding. A title without one (new, or not yet embedded) gets only the rows.
+- **What critics connect** needs a film analysis that names another title you can open, and that analysis must have been read for the titles in it.
 - Someone you have watched a lot may have nothing left: suggestions leave out everything you have finished, started or rated.
 - The credits come from your media server and the metadata enrichment. New titles appear here within the hour after they are synced.
