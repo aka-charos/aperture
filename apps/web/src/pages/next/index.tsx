@@ -40,6 +40,7 @@ import {
   criticItems,
   itemLink,
   nextQuery,
+  nothingToShow,
   orderReasons,
   readNextUrl,
   reasonText,
@@ -226,13 +227,7 @@ function NextFromHere() {
     update({ kinds: state.kinds.includes(kind) ? state.kinds.filter((k) => k !== kind) : [...state.kinds, kind] })
 
   const trailTitles = trail.map((ref) => cards.get(ref)).filter((card): card is TrailTitle => card != null)
-  const nothing =
-    data &&
-    start &&
-    data.close.length === 0 &&
-    data.people.length === 0 &&
-    data.moreRows.length === 0 &&
-    criticItems(data, false).length === 0
+  const nothing = data && start && nothingToShow(data, state.hideSeen)
   const allRows = data ? [...data.people, ...data.moreRows] : []
   // A kind chosen on an earlier start keeps its chip even when this start has
   // no row of it, so a filter carried in the address can always be undone.

@@ -52,21 +52,89 @@ export interface CriticText {
   translation: string | null
   /** The characters the analysed title's cast plays, as stored. */
   characters: readonly string[]
+  /** Every work the analysis names, as it writes them: a sentence is never cut inside one. */
+  titles: readonly string[]
 }
 
 const plain = (sentence: string) => sentence.replace(/\*+/g, '').trim()
 
+/** `text` with every place that holds one of `names` rewritten. Longer names first, so none is cut by a shorter one inside it. */
+function rewriteNames(text: string, names: readonly string[], rewrite: (found: string) => string): string {
+  return [...new Set(names)]
+    .sort((a, b) => b.length - a.length)
+    .reduce(
+      (out, name) =>
+        findSurfaces(out, name).reduceRight(
+          (kept, { start, end }) => kept.slice(0, start) + rewrite(kept.slice(start, end)) + kept.slice(end),
+          out
+        ),
+      text
+    )
+}
+
+/** Stands for a space inside a title while the text is cut; a private-use character no prose holds. */
+const HELD_SPACE = '\uE000'
+
+/** A title's last word that is short for something: its full stop ends no sentence, which the cutter sees by the space before it. */
+const ABBREVIATED_END = /\s+(?=(?:jr|sr|inc|vol|co|ltd)\.?$)/i
+
+/** The sentences of a paragraph, never cut inside a title ("Mamma Mia! Here We Go Again"). */
+function sentencesOf(paragraph: string, titles: readonly string[]): string[] {
+  const held = rewriteNames(paragraph, titles, (title) => {
+    const [head, ...end] = title.split(ABBREVIATED_END)
+    return [head.replace(/\s+/g, HELD_SPACE), ...end].join(' ')
+  })
+  return splitSentences(held).map((sentence) => sentence.replaceAll(HELD_SPACE, ' '))
+}
+
 /** What follows a surname without being one. */
 const NAME_SUFFIX = new Set(['jr', 'sr', 'ii', 'iii', 'iv'])
 
-/** Whether the sentence names one of `people`, by their surname written as a name ("King", never "king"). */
-function namesOneOf(sentence: string, people: readonly string[]): boolean {
+/**
+ * Whether the sentence names one of `people`: their surname, written as a name
+ * and not as someone else's. A different first name in front makes it another
+ * person's ("Peter Jackson" is not Samuel L. Jackson); one that starts with the
+ * same letter may be a spelling of theirs (Alexander, Aleksandr). A name inside
+ * the work's own title is nobody's ("Fantastic Mr. Fox").
+ *
+ * Wider than the panel's rule for a link on a name (analysis/personLinks.ts),
+ * which leaves out surnames of two letters and most respellings: there a doubt
+ * costs a link, here it would present a credit as a kinship.
+ */
+function namesOneOf(
+  sentence: string,
+  surface: string,
+  people: readonly string[],
+  vocabulary: ReadonlySet<string>
+): boolean {
   if (people.length === 0) return false
-  const names = (sentence.match(/[\p{L}\p{M}'’-]+/gu) ?? []).filter((word) => !/^\p{Ll}/u.test(word))
-  const words = new Set(names.flatMap(foldNameWords))
-  return people.some((name) => {
-    const surname = foldNameWords(name).filter((word) => !NAME_SUFFIX.has(word)).at(-1)
-    return surname != null && words.has(surname)
+  const said = rewriteNames(sentence, [surface], () => 'it')
+  const opensAsWord = opensSentenceAsWord(said, vocabulary)
+  const words = [...said.matchAll(/[\p{L}\p{M}]+(?:[-'’][\p{L}\p{M}]+)*/gu)].map((match) => ({
+    text: match[0],
+    start: match.index,
+    end: match.index + match[0].length,
+  }))
+  const isName = (word: string) => !/^\p{Ll}/u.test(word)
+  /** The word in front that is part of the same name, middle initials passed over. */
+  const inFront = (i: number): string | null => {
+    for (let j = i - 1; j >= 0; j--) {
+      const gap = said.slice(words[j].end, words[j + 1].start)
+      const initial = words[j].text.length === 1
+      if (gap !== ' ' && !(initial && (gap === '. ' || gap === '.'))) return null
+      if (!isName(words[j].text) || opensAsWord(words[j].start)) return null
+      if (!initial) return words[j].text
+    }
+    return null
+  }
+  return people.some((person) => {
+    const name = foldNameWords(person).filter((word) => !NAME_SUFFIX.has(word))
+    const surname = name.at(-1)
+    return words.some(({ text }, i) => {
+      if (!surname || !isName(text) || foldNameWords(text).at(-1) !== surname) return false
+      const first = foldNameWords(inFront(i) ?? '')[0]
+      return !first || name.includes(first) || name[0][0] === first[0]
+    })
   })
 }
 
@@ -76,8 +144,12 @@ function namesOneOf(sentence: string, people: readonly string[]): boolean {
  * itself translated is matched by place, when the paragraph was translated
  * sentence for sentence. Null when neither tells which one it is.
  */
-function counterpart(translated: string, sentences: readonly string[], at: number, surface: string): string | null {
-  const theirs = splitSentences(translated)
+function counterpart(
+  theirs: readonly string[],
+  sentences: readonly string[],
+  at: number,
+  surface: string
+): string | null {
   const naming = (list: readonly string[]) =>
     list.flatMap((sentence, i) => (findSurfaces(sentence, surface).length > 0 ? [i] : []))
   const [mine, others] = [naming(sentences), naming(theirs)]
@@ -101,16 +173,23 @@ export function criticSentence(text: CriticText, surface: string, sharedPeople: 
     const asWord = opensSentenceAsWord(sentence, vocabulary)
     return findSurfaces(sentence, surface).some(({ start, end }) => !runsOn(start, end) && !(oneWord && asWord(start)))
   }
+  const titles = [surface, ...text.titles]
   const paragraphs = splitAnalysisParagraphs(text.analysis)
   const translated = text.translation ? splitAnalysisParagraphs(text.translation) : []
   const questions = new Map((text.paragraphMap ?? []).map((entry) => [entry.paragraph, entry.questions]))
   for (const [index, paragraph] of paragraphs.entries()) {
     const asked = questions.get(index + 1) ?? []
     if (asked.length === 0 || !asked.every((question) => KINSHIP.has(question))) continue
-    const sentences = splitSentences(paragraph)
-    const at = sentences.findIndex((sentence) => namesWork(sentence) && !namesOneOf(sentence, sharedPeople))
+    if (findSurfaces(paragraph, surface).length === 0) continue
+    const sentences = sentencesOf(paragraph, titles)
+    const at = sentences.findIndex(
+      (sentence) => namesWork(sentence) && !namesOneOf(sentence, surface, sharedPeople, vocabulary)
+    )
     if (at < 0) continue
-    const inTheirs = translated.length === paragraphs.length ? counterpart(translated[index], sentences, at, surface) : null
+    const inTheirs =
+      translated.length === paragraphs.length
+        ? counterpart(sentencesOf(translated[index], titles), sentences, at, surface)
+        : null
     return plain(inTheirs ?? sentences[at])
   }
   return null

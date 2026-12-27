@@ -6,6 +6,7 @@ import {
   franchiseIdFromKey,
   itemLink,
   nextQuery,
+  nothingToShow,
   orderReasons,
   tieReason,
   nextPath,
@@ -381,4 +382,9 @@ test('what critics connect leaves out seen titles only when asked, and an older 
   assert.deepEqual(criticItems({ critics }, false), critics)
   assert.deepEqual(criticItems({ critics }, true), [critics[0]])
   assert.deepEqual(criticItems({}, false), [])
+  // Only seen titles left, and those hidden: the page says so rather than show nothing.
+  const only = { close: [], people: [], moreRows: [], critics: [critics[1]] }
+  assert.equal(nothingToShow(only, false), false)
+  assert.equal(nothingToShow(only, true), true)
+  assert.equal(nothingToShow({ ...only, critics }, true), false)
 })

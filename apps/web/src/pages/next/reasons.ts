@@ -160,6 +160,23 @@ export function criticItems(data: Pick<NextFromHereResponse, 'critics'>, hideSee
   return hideSeen ? items.filter((item) => !item.seen) : items
 }
 
+/**
+ * Whether the page has nothing to list after the start. Seen titles critics
+ * connect are content only while seen titles show, or hiding them would leave
+ * the page blank with no word of why.
+ */
+export function nothingToShow(
+  data: Pick<NextFromHereResponse, 'close' | 'people' | 'moreRows' | 'critics'>,
+  hideSeen: boolean
+): boolean {
+  return (
+    data.close.length === 0 &&
+    data.people.length === 0 &&
+    data.moreRows.length === 0 &&
+    criticItems(data, hideSeen).length === 0
+  )
+}
+
 /** A row's titles as shown: all of them, or only the unseen when the viewer hides what they have seen. */
 export function rowMembers(row: NextPeopleRow, hideSeen: boolean): NextRowMember[] {
   return hideSeen ? row.members.filter((member) => !member.seen) : row.members

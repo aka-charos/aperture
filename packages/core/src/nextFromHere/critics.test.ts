@@ -17,6 +17,7 @@ const text = (over: Partial<CriticText> = {}): CriticText => ({
   ],
   translation: null,
   characters: [],
+  titles: [],
   ...over,
 })
 
@@ -54,6 +55,38 @@ test('a surname counts only written as a name, and a Jr. is not one', () => {
     paragraphMap: own.paragraphMap,
   })
   assert.equal(criticSentence(junior, 'Iron Man', ['Robert Downey Jr.']), null)
+})
+
+test("another person's surname, or one inside the title, is not the shared person", () => {
+  const own = (analysis: string) => text({ analysis, paragraphMap: [{ paragraph: 1, questions: ['tradition'] }] })
+  const said = own("Its scale descends from Peter Jackson's King Kong, and so does its pity for the beast.")
+  assert.match(criticSentence(said, 'King Kong', ['Samuel L. Jackson']) ?? '', /^Its scale/)
+  assert.equal(criticSentence(said, 'King Kong', ['Peter Jackson']), null)
+  const fox = own('The dry line readings are close kin to Fantastic Mr. Fox, only slower and sadder.')
+  assert.match(criticSentence(fox, 'Fantastic Mr. Fox', ['Michael J. Fox']) ?? '', /^The dry/)
+  // A short surname, and a first name spelled another way, are still theirs.
+  const li = own('When Li returned to the part of Chen Zhen in Fist of Legend, he was a star.')
+  assert.equal(criticSentence(li, 'Fist of Legend', ['Jet Li']), null)
+  const shot = own('Alexander Knyazhinsky, who would later shoot Stalker, builds the world from fragments.')
+  assert.equal(criticSentence(shot, 'Stalker', ['Aleksandr Knyazhinsky']), null)
+  // Two shared people of one surname: a bare surname still names one of them.
+  const coens = own('Coen shot it the way Fargo was shot, flat and white and far from anyone.')
+  assert.equal(criticSentence(coens, 'Fargo', ['Joel Coen', 'Ethan Coen']), null)
+})
+
+test('a sentence is never cut inside a title that holds a stop of its own', () => {
+  const analysis =
+    'It is a sequel made to be sung. It follows the pattern of Mamma Mia! Here We Go Again, trading plot for songs, and of Chicago too.'
+  const own = text({ analysis, paragraphMap: [{ paragraph: 1, questions: ['tradition'] }] })
+  const whole = /^It is a sequel.*Here We Go Again, trading plot for songs, and of Chicago too\.$|^It follows.*and of Chicago too\.$/
+  assert.match(criticSentence(own, 'Mamma Mia! Here We Go Again', []) ?? '', whole)
+  // An abbreviation ending a title ends no sentence; a short last word does.
+  const cut = (prose: string, surface: string) =>
+    criticSentence(text({ analysis: prose, paragraphMap: own.paragraphMap }), surface, [])
+  assert.match(cut("The trick descends from Buster Keaton's Sherlock Jr. (1924), which set the method first.", 'Sherlock Jr.') ?? '', /first\.$/)
+  assert.match(cut('The banter owes all of its charm to Cabin in the Sky. Then the film goes its own way.', 'Cabin in the Sky') ?? '', /Sky\.$/)
+  // Another title's stop does not cut the sentence that names this one.
+  assert.match(criticSentence({ ...own, titles: ['Mamma Mia! Here We Go Again', 'Chicago'] }, 'Chicago', []) ?? '', whole)
 })
 
 test('a name is the work only where the panel would link it', () => {

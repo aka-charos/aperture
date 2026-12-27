@@ -138,6 +138,7 @@ export async function loadCritics(
       paragraphMap: row.paragraph_map,
       translation: row.translation,
       characters: row.characters ?? [],
+      titles: (row.mentions ?? []).filter(({ kind }) => kind !== 'person').map(({ surface }) => surface),
     })
     /** The copy of a work this viewer may open, when it can be listed here at all. */
     const openCopy = (named: number | undefined): number | null => {
