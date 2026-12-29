@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react'
+import { useId, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Box, Button, Paper, Typography } from '@mui/material'
 import AltRouteIcon from '@mui/icons-material/AltRoute'
@@ -23,32 +23,38 @@ interface SuggestionCardProps {
  * One suggestion: a click anywhere opens its details, and one labelled button
  * steps on from it.
  *
- * The title is the button, stretched over the card by its `::after`, so the
- * card is one stop for the keyboard and a screen reader, and "Next from here"
- * is not a button inside a button. The poster and that button sit above the
- * stretched area: the poster for its hover, the button for its own click.
+ * The card takes the click itself and the title is a button beside it, for the
+ * keyboard and a screen reader. Never lay a control over the card instead: the
+ * text under it can then be neither selected nor edited in place (the inline
+ * editor finds a string by the element clicked).
  */
 export function SuggestionCard({ title, seen, mark, onOpen, onStep, children }: SuggestionCardProps) {
   const { t } = useTranslation()
   const id = useId()
+  const openFromCard = (event: MouseEvent<HTMLElement>) => {
+    // Its buttons answer for themselves.
+    if ((event.target as Element).closest('button')) return
+    // The end of a drag across the text, to copy it, is a click too.
+    const selection = window.getSelection()
+    if (selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) return
+    onOpen(title)
+  }
   return (
     <Paper
       variant="outlined"
+      onClick={openFromCard}
       sx={{
-        position: 'relative',
-        isolation: 'isolate',
         p: 1.5,
         display: 'flex',
         gap: 1.5,
         alignItems: 'flex-start',
+        cursor: 'pointer',
         opacity: seen ? SEEN_OPACITY : 1,
         transition: 'border-color 0.2s ease',
         '&:hover': { borderColor: 'primary.main' },
       }}
     >
-      <Box sx={{ position: 'relative', zIndex: 1, flexShrink: 0 }}>
-        <TitleTile title={title} onOpen={onOpen} width={92} caption={false} focusable={false} />
-      </Box>
+      <TitleTile title={title} width={92} caption={false} />
       <Box sx={{ minWidth: 0, flex: 1, alignSelf: 'stretch', display: 'flex', flexDirection: 'column' }}>
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'baseline', justifyContent: 'space-between' }}>
           <Typography
@@ -67,9 +73,8 @@ export function SuggestionCard({ title, seen, mark, onOpen, onStep, children }: 
               textAlign: 'start',
               overflowWrap: 'anywhere',
               cursor: 'pointer',
-              '&::after': { content: '""', position: 'absolute', inset: 0, borderRadius: 1 },
-              '&:focus-visible': { outline: 'none' },
-              '&:focus-visible::after': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
+              borderRadius: 0.5,
+              '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 3 },
             }}
           >
             {title.title}
@@ -92,7 +97,7 @@ export function SuggestionCard({ title, seen, mark, onOpen, onStep, children }: 
           size="small"
           startIcon={<AltRouteIcon />}
           onClick={() => onStep(title)}
-          sx={{ position: 'relative', zIndex: 1, alignSelf: 'flex-start', mt: 'auto', marginInlineStart: -0.5 }}
+          sx={{ alignSelf: 'flex-start', mt: 'auto', marginInlineStart: -0.5 }}
         >
           {t('next.actions.step')}
         </Button>

@@ -8,7 +8,8 @@ import type { TrailTitle } from './types'
 
 interface TitleTileProps {
   title: TrailTitle
-  onOpen: (title: TrailTitle) => void
+  /** Absent inside a card that opens the title itself: the poster is then a picture, not a button. */
+  onOpen?: (title: TrailTitle) => void
   /** Follow the threads out of this title; absent draws no button. */
   onFollow?: (title: TrailTitle) => void
   /** The corner button's label, when it does something other than follow this title's threads. */
@@ -19,8 +20,6 @@ interface TitleTileProps {
   emphasised?: boolean
   /** Print the title and year under the poster. False where the caller prints them beside it. */
   caption?: boolean
-  /** A stop for the keyboard. False inside a card that has its own button for opening the title. */
-  focusable?: boolean
 }
 
 /**
@@ -37,7 +36,6 @@ export function TitleTile({
   width = 112,
   emphasised = false,
   caption = true,
-  focusable = true,
 }: TitleTileProps) {
   const { t } = useTranslation()
   const label = followLabel ?? t('next.actions.from', { title: title.title })
@@ -55,8 +53,8 @@ export function TitleTile({
       }}
     >
       <Box
-        onClick={() => onOpen(title)}
-        {...(focusable && {
+        {...(onOpen && {
+          onClick: () => onOpen(title),
           role: 'button',
           tabIndex: 0,
           onKeyDown: (event: KeyboardEvent) => {

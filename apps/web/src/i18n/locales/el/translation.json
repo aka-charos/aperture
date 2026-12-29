@@ -3012,7 +3012,7 @@
     },
     "reason": {
       "sharedSame": "{{role}} και στα δύο: {{name}}",
-      "sharedDiffers": "{{name}}: {{here}} σε αυτόν τον τίτλο, {{there}} στον προηγούμενο",
+      "sharedDiffers": "{{name}} και στα δύο: {{here}} σε αυτόν τον τίτλο, {{there}} στον άλλο",
       "franchise": "Ίδιο franchise: {{name}}",
       "favouriteRated_one": "{{role}} σε αυτόν τον τίτλο: {{name}}. Σας άρεσε {{count}} τίτλος αυτού του προσώπου, με μέση βαθμολογία σας {{average}}",
       "favouriteRated_other": "{{role}} σε αυτόν τον τίτλο: {{name}}. Σας άρεσαν {{count}} από τους τίτλους αυτού του προσώπου, με μέση βαθμολογία σας {{average}}",

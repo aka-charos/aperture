@@ -7462,7 +7462,7 @@
     },
     "reason": {
       "sharedSame": "{{role}} of both: {{name}}",
-      "sharedDiffers": "{{name}}: {{here}} of this one, {{there}} of the one before",
+      "sharedDiffers": "{{name}} on both: {{here}} of this one, {{there}} of the other",
       "franchise": "Same franchise: {{name}}",
       "favouriteRated_one": "{{role}} of this one: {{name}}. You liked {{count}} of their titles, rated {{average}} on average",
       "favouriteRated_other": "{{role}} of this one: {{name}}. You liked {{count}} of their titles, rated {{average}} on average",

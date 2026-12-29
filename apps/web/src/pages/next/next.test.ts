@@ -401,9 +401,13 @@ test('no reason repeats the title the page is already headed by', () => {
     for (const [key, text] of Object.entries(next.reason)) {
       assert.doesNotMatch(text, /\{\{(start|title)\}\}/, `${locale}: next.reason.${key}`)
     }
-    // With no title named, the card's own role comes first and is said to be its own.
-    const own = { en: '{{here}} of this one', el: '{{here}} σε αυτόν τον τίτλο' }[locale]
-    if (own) assert.ok(next.reason.sharedDiffers.startsWith(`{{name}}: ${own},`), locale)
+    // With no title named, the line speaks of the two it is about: "the one
+    // before" would read as the previous card in the list.
+    const own = {
+      en: '{{name}} on both: {{here}} of this one, {{there}} of the other',
+      el: '{{name}} και στα δύο: {{here}} σε αυτόν τον τίτλο, {{there}} στον άλλο',
+    }[locale]
+    if (own) assert.equal(next.reason.sharedDiffers, own)
   }
 })
 
