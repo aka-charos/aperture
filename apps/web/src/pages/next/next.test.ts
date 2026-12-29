@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import {
+  cardReasonText,
+  cardReasons,
   closeItems,
   criticItems,
   franchiseIdFromKey,
@@ -9,6 +11,7 @@ import {
   nextQuery,
   nothingToShow,
   orderReasons,
+  rankMark,
   tieReason,
   nextPath,
   nextPathFromTrails,
@@ -398,5 +401,34 @@ test('no reason repeats the title the page is already headed by', () => {
     for (const [key, text] of Object.entries(next.reason)) {
       assert.doesNotMatch(text, /\{\{(start|title)\}\}/, `${locale}: next.reason.${key}`)
     }
+    // With no title named, the card's own role comes first and is said to be its own.
+    const own = { en: '{{here}} of this one', el: '{{here}} σε αυτόν τον τίτλο' }[locale]
+    if (own) assert.ok(next.reason.sharedDiffers.startsWith(`{{name}}: ${own},`), locale)
   }
+})
+
+test('a card says closeness as a number, and in words only when nothing else ties it to the start', () => {
+  const feel: NextReason = { kind: 'feel', rank: 4 }
+  const shared: NextReason = { kind: 'shared', entity: person('A'), rolesThere: ['director'], rolesHere: ['director'] }
+  const themes: NextReason = { kind: 'themes', entities: [keyword('asylum')] }
+  const favourite: NextReason = { kind: 'favourite', entity: person('B'), rolesHere: ['lead'], liked: 3, averageRating: null }
+
+  assert.deepEqual(cardReasons([feel, shared]), { rank: 4, reasons: [shared] })
+  assert.deepEqual(cardReasons([favourite, feel, themes]), { rank: 4, reasons: [themes, favourite] })
+  // A favourite says nothing of the start, so closeness still leads it.
+  assert.deepEqual(cardReasons([favourite, feel]), { rank: 4, reasons: [feel, favourite] })
+  assert.deepEqual(cardReasons([shared]), { rank: null, reasons: [shared] })
+  assert.equal(cardReasons([shared, shared, shared, shared, feel]).reasons.length, 3)
+
+  // The number is beside the title already.
+  assert.deepEqual(cardReasonText(feel, 'movie'), { key: 'next.reason.feelNearMovie' })
+  assert.deepEqual(cardReasonText({ kind: 'feel', rank: 1 }, 'series'), { key: 'next.reason.feelClosestSeries' })
+  assert.deepEqual(cardReasonText(shared, 'movie'), reasonText(shared, 'movie'))
+})
+
+test('a title of the other kind says which it is, since films and shows are ranked apart', () => {
+  assert.deepEqual(rankMark(1, 'movie', 'movie'), { key: 'next.rank.same', rank: 1 })
+  assert.deepEqual(rankMark(1, 'series', 'movie'), { key: 'next.rank.series', rank: 1 })
+  assert.deepEqual(rankMark(2, 'movie', 'series'), { key: 'next.rank.movie', rank: 2 })
+  assert.equal(rankMark(null, 'movie', 'movie'), null)
 })

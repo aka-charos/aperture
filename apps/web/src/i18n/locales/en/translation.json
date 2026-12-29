@@ -7441,8 +7441,8 @@
     "sections": {
       "close": {
         "title": "Close in feel",
-        "description": "The titles nearest this one in tone and subject, among those you haven't seen.",
-        "descriptionWithSeen": "The titles nearest this one in tone and subject. The ones you've seen are faded."
+        "description": "The titles nearest this one in tone and subject, among those you haven't seen. #1 is the closest.",
+        "descriptionWithSeen": "The titles nearest this one in tone and subject. #1 is the closest, and the ones you've seen are faded."
       },
       "critics": {
         "title": "What critics connect",
@@ -7462,7 +7462,7 @@
     },
     "reason": {
       "sharedSame": "{{role}} of both: {{name}}",
-      "sharedDiffers": "{{name}}: {{there}}, then {{here}}",
+      "sharedDiffers": "{{name}}: {{here}} of this one, {{there}} of the one before",
       "franchise": "Same franchise: {{name}}",
       "favouriteRated_one": "{{role}} of this one: {{name}}. You liked {{count}} of their titles, rated {{average}} on average",
       "favouriteRated_other": "{{role}} of this one: {{name}}. You liked {{count}} of their titles, rated {{average}} on average",
@@ -7474,11 +7474,14 @@
       "feelClosestSeries": "The show closest in feel in your library",
       "feelMovie": "Among the films closest in feel (#{{rank}})",
       "feelSeries": "Among the shows closest in feel (#{{rank}})",
+      "feelNearMovie": "Among the films closest in feel",
+      "feelNearSeries": "Among the shows closest in feel",
       "themes_one": "Shares a theme: {{names}}",
       "themes_other": "Shares themes: {{names}}"
     },
     "actions": {
       "from": "Next from {{title}}",
+      "step": "Next from here",
       "retry": "Try again",
       "surprise": "Surprise me",
       "savePlaylist": "Save as playlist"
@@ -7586,6 +7589,11 @@
       "tooltip_other": "Walk {{count}} steps from here, each to the best suggestion from the one before, never to anything you've seen",
       "none": "Nothing you haven't seen leads on from here. Try another title.",
       "failed": "Couldn't walk on from here. Try again."
+    },
+    "rank": {
+      "same": "#{{rank}}",
+      "movie": "Film #{{rank}}",
+      "series": "Show #{{rank}}"
     }
   },
   "colorMode": {

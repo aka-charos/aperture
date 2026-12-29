@@ -20,6 +20,7 @@ import type {
 export type ReasonText =
   | { key: 'next.reason.feelClosestMovie' | 'next.reason.feelClosestSeries' }
   | { key: 'next.reason.feelMovie' | 'next.reason.feelSeries'; rank: number }
+  | { key: 'next.reason.feelNearMovie' | 'next.reason.feelNearSeries' }
   | { key: 'next.reason.sharedSame'; name: string; role: TrailRole }
   | { key: 'next.reason.sharedDiffers'; name: string; there: TrailRole; here: TrailRole }
   | { key: 'next.reason.franchise'; name: string }
@@ -97,6 +98,44 @@ export function reasonText(reason: NextReason, type: 'movie' | 'series'): Reason
     case 'themes':
       return { key: 'next.reason.themes', names: reason.entities.map((entity) => entity.name) }
   }
+}
+
+/** Reasons shown under each title; the rest are not more convincing. */
+const CARD_REASONS = 3
+
+/**
+ * What a "Close in feel" card says. Every title in that list is close, so
+ * closeness is a number beside the title, and a sentence only where nothing
+ * else ties the title to the start: a taste note must not lead.
+ */
+export function cardReasons(reasons: readonly NextReason[]): { rank: number | null; reasons: NextReason[] } {
+  const ordered = orderReasons(reasons)
+  const feel = ordered.find((reason) => reason.kind === 'feel')
+  const otherTie = ordered.some((reason) => reason.kind !== 'feel' && KINDS[reason.kind].tie)
+  return {
+    rank: feel?.kind === 'feel' ? feel.rank : null,
+    reasons: ordered.filter((reason) => reason.kind !== 'feel' || !otherTie).slice(0, CARD_REASONS),
+  }
+}
+
+/** A reason on such a card: worded as anywhere else, less the rank its number already gives. */
+export function cardReasonText(reason: NextReason, type: 'movie' | 'series'): ReasonText {
+  return reason.kind === 'feel' && reason.rank > 1
+    ? { key: type === 'movie' ? 'next.reason.feelNearMovie' : 'next.reason.feelNearSeries' }
+    : reasonText(reason, type)
+}
+
+/**
+ * The number beside the title. Films and shows are ranked apart, so one of the
+ * other kind than the start says which it is, or two cards would both be #1.
+ */
+export function rankMark(
+  rank: number | null,
+  type: 'movie' | 'series',
+  startType: 'movie' | 'series'
+): { key: 'next.rank.same' | 'next.rank.movie' | 'next.rank.series'; rank: number } | null {
+  if (rank == null) return null
+  return { key: type === startType ? 'next.rank.same' : `next.rank.${type}`, rank }
 }
 
 // ---------------------------------------------------------------------------

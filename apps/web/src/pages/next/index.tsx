@@ -8,7 +8,6 @@ import {
   Chip,
   CircularProgress,
   FormControlLabel,
-  Paper,
   Stack,
   Switch,
   ToggleButton,
@@ -30,20 +29,22 @@ import { TitleTile } from './TitleTile'
 import { TrailStrip } from './TrailStrip'
 import { SaveTrailButton } from './SaveTrailButton'
 import { fetchNext, useTrailData, useTrailLimits } from './api'
-import { ROW_KINDS, SEEN_OPACITY, extendTrail, stepTrail } from './trail'
+import { ROW_KINDS, extendTrail, stepTrail } from './trail'
 import type { TrailEntityKind, TrailLink, TrailTitle } from './types'
 import { CriticCard } from './CriticCard'
 import { NextMap } from './NextMap'
 import { PeopleRow } from './PeopleRow'
+import { SuggestionCard } from './SuggestionCard'
 import {
+  cardReasonText,
+  cardReasons,
   closeItems,
   criticItems,
   itemLink,
   nextQuery,
   nothingToShow,
-  orderReasons,
+  rankMark,
   readNextUrl,
-  reasonText,
   rowLink,
   rowShown,
   writeNextUrl,
@@ -51,9 +52,6 @@ import {
 } from './reasons'
 import { useReasonText } from './useReasonText'
 import type { NextFromHereResponse, NextItem, NextPeopleRow, NextRowMember, NextWalkResponse } from './types'
-
-/** Reasons shown under each title; the rest are not more convincing. */
-const REASONS_SHOWN = 3
 
 /**
  * Next from here: what to watch after a title, and the way back. One page for
@@ -403,6 +401,7 @@ function NextFromHere() {
                         key={item.title.ref}
                         item={item}
                         seen={seen}
+                        startType={start.type}
                         onOpen={open}
                         onStep={stepFromItem}
                       />
@@ -516,48 +515,37 @@ function NextFromHere() {
 function ItemCard({
   item,
   seen,
+  startType,
   onOpen,
   onStep,
 }: {
   item: NextItem
   /** Already seen: faded, as in the rows, and there only to show what stands at its place. */
   seen: boolean
+  startType: TrailTitle['type']
   onOpen: (title: TrailTitle) => void
   onStep: (item: NextItem) => void
 }) {
   const { t } = useTranslation()
   const say = useReasonText()
-  const reasons = useMemo(() => orderReasons(item.reasons).slice(0, REASONS_SHOWN), [item.reasons])
+  const { type } = item.title
+  const { rank, reasons } = useMemo(() => cardReasons(item.reasons), [item.reasons])
+  const mark = rankMark(rank, type, startType)
   return (
-    <Paper
-      variant="outlined"
-      sx={{ p: 1.5, display: 'flex', gap: 1.5, alignItems: 'flex-start', opacity: seen ? SEEN_OPACITY : 1 }}
+    <SuggestionCard
+      title={item.title}
+      seen={seen}
+      mark={mark && t(mark.key, { rank: mark.rank })}
+      onOpen={onOpen}
+      onStep={() => onStep(item)}
     >
-      <TitleTile
-        title={item.title}
-        onOpen={onOpen}
-        onFollow={() => onStep(item)}
-        followLabel={t('next.actions.from', { title: item.title.title })}
-        width={92}
-        caption={false}
-      />
-      <Box sx={{ minWidth: 0, flex: 1 }}>
-        <Typography variant="subtitle2" sx={{ lineHeight: 1.3 }}>
-          {item.title.title}
-          {item.title.year ? (
-            <Typography component="span" variant="body2" color="text.secondary">
-              {` (${item.title.year})`}
-            </Typography>
-          ) : null}
-        </Typography>
-        <Box component="ul" sx={{ m: 0, mt: 0.75, pl: 2.25, display: 'grid', gap: 0.5 }}>
-          {reasons.map((reason, index) => (
-            <Typography key={index} component="li" variant="body2" color={index === 0 ? 'text.primary' : 'text.secondary'}>
-              {say(reasonText(reason, item.title.type))}
-            </Typography>
-          ))}
-        </Box>
+      <Box component="ul" sx={{ m: 0, pl: 2.25, display: 'grid', gap: 0.5 }}>
+        {reasons.map((reason, index) => (
+          <Typography key={index} component="li" variant="body2" color={index === 0 ? 'text.primary' : 'text.secondary'}>
+            {say(cardReasonText(reason, type))}
+          </Typography>
+        ))}
       </Box>
-    </Paper>
+    </SuggestionCard>
   )
 }

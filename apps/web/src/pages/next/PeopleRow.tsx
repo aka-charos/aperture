@@ -100,7 +100,7 @@ export function PeopleRow({ row, startType, hideSeen, onOpen, onStep }: PeopleRo
           sx={
             expanded
               ? { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))', gap: 1.5 }
-              : { display: 'flex', gap: 1.5, overflowX: 'auto', pb: 1, alignItems: 'flex-start' }
+              : { display: 'flex', gap: 1.5, overflowX: 'auto', p: 0.75, pb: 1, m: -0.75, mb: 0, alignItems: 'flex-start' }
           }
         >
           {shown.map((member) => (

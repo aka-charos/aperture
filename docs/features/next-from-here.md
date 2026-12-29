@@ -10,11 +10,15 @@ The titles nearest the start in tone and subject: the same similarity the [Media
 
 What you have seen is shown too, faded, at the place it would have had: a list that starts at #2 shows you what #1 was. Those titles are extra, so you still get up to twelve suggestions, and up to twelve seen ones appear among them. **Hide what I've seen** leaves them out.
 
+The number on a card (**#4**) is how close that title feels: #1 is the closest of its kind in your library, counting titles you have already seen. Films and shows are numbered apart, so when the start is a film, a show says **Show #1**. A title that is here because of someone on both, and isn't among the nearest, has no number.
+
+Click anywhere on a card to open the title's details. **Next from here** on the card makes that title the new start (see [Your trail](#your-trail)).
+
 Each title shows up to three reasons. First come the ones that tie it to the start, most specific first:
 
 - **Someone on both**: "Director of both: Hal Hartley", or, when the roles differ, "Clint Eastwood: Lead actor on *Dirty Harry*, Director here". Only roles that shape a title count. An editor, a bit part or a studio never links two titles here.
 - **Themes they share**: the TMDb keywords on both titles that are specific enough to mean something in your library, rarest first ("Shares themes: abandoned asylum, psychiatric hospital"). A keyword on a large part of your library is never named.
-- **Close in feel**: where it ranks among the films, or among the shows, closest to the start (#1 is the closest of its kind in your library, counting titles you have already seen).
+- **Close in feel**: said in words only when nothing more specific ties the two together ("Among the films closest in feel"). Otherwise the number says it.
 
 Then the ones about you, which say why the suggestion suits you but not why it follows the start:
 
@@ -72,7 +76,7 @@ Click a poster for its details. **Shift+click**, the poster's corner button, or 
 
 ## Your trail
 
-The **corner button** on any suggestion's poster (in the list, a row or the map) makes that title the new start. The page keeps the way you came as **Your trail**, posters joined by what linked each step, and never suggests a title already on it.
+**Next from here** on a suggestion's card, or the **corner button** on a poster in a row or on the map, makes that title the new start. The page keeps the way you came as **Your trail**, posters joined by what linked each step, and never suggests a title already on it.
 
 - **Take me somewhere** walks a few steps for you. Each step goes to the best suggestion from the title before, never to anything you've seen or anything already on the trail, and it doesn't follow the same person or franchise twice while there is another way on.
 - Use a poster's corner button in the trail to **go back** to that step.

@@ -12,6 +12,8 @@ export function useReasonText() {
       switch (text.key) {
         case 'next.reason.feelClosestMovie':
         case 'next.reason.feelClosestSeries':
+        case 'next.reason.feelNearMovie':
+        case 'next.reason.feelNearSeries':
           return t(text.key)
         case 'next.reason.franchise':
           return t(text.key, { name: text.name })
