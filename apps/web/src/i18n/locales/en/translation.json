@@ -7458,11 +7458,11 @@
       }
     },
     "critics": {
-      "fromTheirs": "From the analysis of {{title}}"
+      "fromTheirs": "From its own analysis"
     },
     "reason": {
       "sharedSame": "{{role}} of both: {{name}}",
-      "sharedDiffers": "{{name}}: {{there}} on {{start}}, {{here}} here",
+      "sharedDiffers": "{{name}}: {{there}}, then {{here}}",
       "franchise": "Same franchise: {{name}}",
       "favouriteRated_one": "{{role}} of this one: {{name}}. You liked {{count}} of their titles, rated {{average}} on average",
       "favouriteRated_other": "{{role}} of this one: {{name}}. You liked {{count}} of their titles, rated {{average}} on average",
@@ -7470,10 +7470,10 @@
       "favourite_other": "{{role}} of this one: {{name}}. You finished and liked {{count}} of their titles",
       "companyMovies": "From {{name}}: you finish {{ratio}}× as many of its films as your library would suggest ({{count}} so far)",
       "companySeries": "From {{name}}: you finish {{ratio}}× as many of its shows as your library would suggest ({{count}} so far)",
-      "feelClosestMovie": "The closest film in feel to {{start}} in your library",
-      "feelClosestSeries": "The closest show in feel to {{start}} in your library",
-      "feelMovie": "Among the films closest in feel to {{start}} (#{{rank}})",
-      "feelSeries": "Among the shows closest in feel to {{start}} (#{{rank}})",
+      "feelClosestMovie": "The film closest in feel in your library",
+      "feelClosestSeries": "The show closest in feel in your library",
+      "feelMovie": "Among the films closest in feel (#{{rank}})",
+      "feelSeries": "Among the shows closest in feel (#{{rank}})",
       "themes_one": "Shares a theme: {{names}}",
       "themes_other": "Shares themes: {{names}}"
     },

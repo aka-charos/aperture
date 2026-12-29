@@ -18,10 +18,10 @@ import type {
 } from './types'
 
 export type ReasonText =
-  | { key: 'next.reason.feelClosestMovie' | 'next.reason.feelClosestSeries'; start: string }
-  | { key: 'next.reason.feelMovie' | 'next.reason.feelSeries'; start: string; rank: number }
+  | { key: 'next.reason.feelClosestMovie' | 'next.reason.feelClosestSeries' }
+  | { key: 'next.reason.feelMovie' | 'next.reason.feelSeries'; rank: number }
   | { key: 'next.reason.sharedSame'; name: string; role: TrailRole }
-  | { key: 'next.reason.sharedDiffers'; name: string; there: TrailRole; here: TrailRole; start: string }
+  | { key: 'next.reason.sharedDiffers'; name: string; there: TrailRole; here: TrailRole }
   | { key: 'next.reason.franchise'; name: string }
   | { key: 'next.reason.favouriteRated'; name: string; role: TrailRole; count: number; average: number }
   | { key: 'next.reason.favourite'; name: string; role: TrailRole; count: number }
@@ -57,21 +57,25 @@ export function tieReason(reasons: readonly NextReason[]): NextReason | null {
   return orderReasons(reasons).find((reason) => KINDS[reason.kind].tie) ?? null
 }
 
-export function reasonText(reason: NextReason, start: string, type: 'movie' | 'series'): ReasonText {
+/**
+ * No reason names the start: every surface showing one is headed by that
+ * title, and a page of cards would repeat its name on each of them.
+ */
+export function reasonText(reason: NextReason, type: 'movie' | 'series'): ReasonText {
   switch (reason.kind) {
     // The rank is among neighbours of the suggestion's own type (core ranks
     // films and shows apart), so the wording names which.
     case 'feel':
       return reason.rank <= 1
-        ? { key: type === 'movie' ? 'next.reason.feelClosestMovie' : 'next.reason.feelClosestSeries', start }
-        : { key: type === 'movie' ? 'next.reason.feelMovie' : 'next.reason.feelSeries', start, rank: reason.rank }
+        ? { key: type === 'movie' ? 'next.reason.feelClosestMovie' : 'next.reason.feelClosestSeries' }
+        : { key: type === 'movie' ? 'next.reason.feelMovie' : 'next.reason.feelSeries', rank: reason.rank }
     case 'shared': {
       if (reason.entity.kind === 'franchise') return { key: 'next.reason.franchise', name: reason.entity.name }
       const there = reason.rolesThere[0]
       const here = reason.rolesHere[0]
       return there === here || !there || !here
         ? { key: 'next.reason.sharedSame', name: reason.entity.name, role: here ?? there }
-        : { key: 'next.reason.sharedDiffers', name: reason.entity.name, there, here, start }
+        : { key: 'next.reason.sharedDiffers', name: reason.entity.name, there, here }
     }
     case 'favourite':
       return reason.averageRating != null

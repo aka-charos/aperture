@@ -21,8 +21,6 @@ type View = 'list' | 'map'
 interface NextFromHerePanelProps {
   /** This title as Next from here names it (`movie:<id>`); the page renders no panel without one. */
   titleRef: string
-  /** This title's name, which the reasons are worded against ("closest in feel to …"). */
-  mediaTitle: string
   onOpen: (title: TrailTitle) => void
 }
 
@@ -37,7 +35,7 @@ interface NextFromHerePanelProps {
  * the first time someone switches to it. Mounted once per title (the page
  * keys it by id), so every title opens as a list.
  */
-export function NextFromHerePanel({ titleRef, mediaTitle, onOpen }: NextFromHerePanelProps) {
+export function NextFromHerePanel({ titleRef, onOpen }: NextFromHerePanelProps) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const say = useReasonText()
@@ -120,7 +118,7 @@ export function NextFromHerePanel({ titleRef, mediaTitle, onOpen }: NextFromHere
                   // taste alone: under this title's name, that reads as a claim
                   // about this title.
                   const reason = tieReason(item.reasons)
-                  const sentence = reason ? say(reasonText(reason, mediaTitle, item.title.type)) : null
+                  const sentence = reason ? say(reasonText(reason, item.title.type)) : null
                   return (
                     <TitlePosterCard
                       key={item.title.ref}

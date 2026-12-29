@@ -12,18 +12,17 @@ export function useReasonText() {
       switch (text.key) {
         case 'next.reason.feelClosestMovie':
         case 'next.reason.feelClosestSeries':
-          return t(text.key, { start: text.start })
+          return t(text.key)
         case 'next.reason.franchise':
           return t(text.key, { name: text.name })
         case 'next.reason.feelMovie':
         case 'next.reason.feelSeries':
-          return t(text.key, { start: text.start, rank: text.rank })
+          return t(text.key, { rank: text.rank })
         case 'next.reason.sharedSame':
           return t(text.key, { name: text.name, role: t(roleKey(text.role)) })
         case 'next.reason.sharedDiffers':
           return t(text.key, {
             name: text.name,
-            start: text.start,
             there: t(roleKey(text.there)),
             here: t(roleKey(text.here)),
           })

@@ -23,7 +23,7 @@ export function CriticCard({ item, onOpen, onStep }: CriticCardProps) {
       variant="outlined"
       sx={{ p: 1.5, display: 'flex', gap: 1.5, alignItems: 'flex-start', opacity: seen ? SEEN_OPACITY : 1 }}
     >
-      <TitleTile title={title} onOpen={onOpen} onFollow={onStep} width={92} />
+      <TitleTile title={title} onOpen={onOpen} onFollow={onStep} width={92} caption={false} />
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Typography variant="subtitle2" sx={{ lineHeight: 1.3 }}>
           {title.title}
@@ -38,7 +38,7 @@ export function CriticCard({ item, onOpen, onStep }: CriticCardProps) {
         </Typography>
         {source === 'title' && (
           <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>
-            {t('next.critics.fromTheirs', { title: title.title })}
+            {t('next.critics.fromTheirs')}
           </Typography>
         )}
       </Box>

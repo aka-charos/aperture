@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync, readdirSync } from 'node:fs'
 import {
   closeItems,
   criticItems,
@@ -92,22 +93,21 @@ test("a card's one reason is its tie to the start, never a taste note (the DiCap
 
 test('a shared person names one role when both titles give the same one, else both', () => {
   assert.deepEqual(
-    reasonText({ kind: 'shared', entity: person('Hal Hartley'), rolesThere: ['director'], rolesHere: ['director', 'writer'] }, 'Trust', 'movie'),
+    reasonText({ kind: 'shared', entity: person('Hal Hartley'), rolesThere: ['director'], rolesHere: ['director', 'writer'] }, 'movie'),
     { key: 'next.reason.sharedSame', name: 'Hal Hartley', role: 'director' }
   )
   assert.deepEqual(
-    reasonText({ kind: 'shared', entity: person('Clint Eastwood'), rolesThere: ['lead'], rolesHere: ['director'] }, 'Dirty Harry', 'movie'),
-    { key: 'next.reason.sharedDiffers', name: 'Clint Eastwood', there: 'lead', here: 'director', start: 'Dirty Harry' }
+    reasonText({ kind: 'shared', entity: person('Clint Eastwood'), rolesThere: ['lead'], rolesHere: ['director'] }, 'movie'),
+    { key: 'next.reason.sharedDiffers', name: 'Clint Eastwood', there: 'lead', here: 'director' }
   )
   assert.deepEqual(
     reasonText(
       { kind: 'shared', entity: { ...person('Alien'), kind: 'franchise' }, rolesThere: ['franchise'], rolesHere: ['franchise'] },
-      'Alien',
       'movie'
     ),
     { key: 'next.reason.franchise', name: 'Alien' }
   )
-  assert.deepEqual(reasonText({ kind: 'themes', entities: [keyword('asylum'), keyword('tape recorder')] }, 'X', 'movie'), {
+  assert.deepEqual(reasonText({ kind: 'themes', entities: [keyword('asylum'), keyword('tape recorder')] }, 'movie'), {
     key: 'next.reason.themes',
     names: ['asylum', 'tape recorder'],
   })
@@ -115,18 +115,18 @@ test('a shared person names one role when both titles give the same one, else bo
 
 test('a favourite states the average only when the viewer rated some; the first place is said plainly', () => {
   assert.deepEqual(
-    reasonText({ kind: 'favourite', entity: person('Kelly Reichardt'), rolesHere: ['director'], liked: 3, averageRating: 8.5 }, 'X', 'movie'),
+    reasonText({ kind: 'favourite', entity: person('Kelly Reichardt'), rolesHere: ['director'], liked: 3, averageRating: 8.5 }, 'movie'),
     { key: 'next.reason.favouriteRated', name: 'Kelly Reichardt', role: 'director', count: 3, average: 8.5 }
   )
   assert.equal(
-    reasonText({ kind: 'favourite', entity: person('K'), rolesHere: ['lead'], liked: 2, averageRating: null }, 'X', 'movie').key,
+    reasonText({ kind: 'favourite', entity: person('K'), rolesHere: ['lead'], liked: 2, averageRating: null }, 'movie').key,
     'next.reason.favourite'
   )
   // A rank is among the suggestion's own type, so the wording names it.
-  assert.equal(reasonText({ kind: 'feel', rank: 1 }, 'X', 'movie').key, 'next.reason.feelClosestMovie')
-  assert.equal(reasonText({ kind: 'feel', rank: 4 }, 'X', 'series').key, 'next.reason.feelSeries')
+  assert.equal(reasonText({ kind: 'feel', rank: 1 }, 'movie').key, 'next.reason.feelClosestMovie')
+  assert.equal(reasonText({ kind: 'feel', rank: 4 }, 'series').key, 'next.reason.feelSeries')
   assert.equal(
-    reasonText({ kind: 'company', entity: person('HBO'), finished: 5, ratio: 2.5 }, 'X', 'series').key,
+    reasonText({ kind: 'company', entity: person('HBO'), finished: 5, ratio: 2.5 }, 'series').key,
     'next.reason.companySeries'
   )
 })
@@ -387,4 +387,16 @@ test('what critics connect leaves out seen titles only when asked, and an older 
   assert.equal(nothingToShow(only, false), false)
   assert.equal(nothingToShow(only, true), true)
   assert.equal(nothingToShow({ ...only, critics }, true), false)
+})
+
+test('no reason repeats the title the page is already headed by', () => {
+  const locales = new URL('../../i18n/locales/', import.meta.url)
+  for (const locale of readdirSync(locales)) {
+    const { next } = JSON.parse(readFileSync(new URL(`${locale}/translation.json`, locales), 'utf8')) as {
+      next: { reason: Record<string, string> }
+    }
+    for (const [key, text] of Object.entries(next.reason)) {
+      assert.doesNotMatch(text, /\{\{(start|title)\}\}/, `${locale}: next.reason.${key}`)
+    }
+  }
 })

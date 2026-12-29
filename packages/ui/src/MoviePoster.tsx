@@ -85,6 +85,11 @@ export interface MoviePosterProps {
   onExploreClick?: () => void
   /** Hide the explore button */
   hideExploreButton?: boolean
+  /**
+   * Print no title or year under the poster, for a caller that prints them
+   * itself beside it. The image keeps the title as its alternative text.
+   */
+  hideTitle?: boolean
   /** Hide the year line under the title (e.g. collections / non-movie posters). */
   hideYear?: boolean
   /** When set, shown instead of the default year line under the title (e.g. "2024 · 2h 15m"). */
@@ -224,6 +229,7 @@ export function MoviePoster({
   reserveWatchingToggleSpace = false,
   onExploreClick,
   hideExploreButton = false,
+  hideTitle = false,
   hideYear = false,
   metaLine,
   loading = false,
@@ -595,13 +601,14 @@ export function MoviePoster({
       </Paper>
 
       {/* Title and metadata below poster */}
-      <Box mt={1}>
+      <Box sx={{ '&:not(:empty)': { mt: 1 } }}>
         {/* "Title (2016)" on one line: a year on a line of its own spent a whole
             row of every card on four digits. The year sits outside the
             ellipsis, so a long title is clipped and its year still reads. A
             caller's metaLine ("2024 · 2h 15m") keeps its own line, since it
             carries more than the year. */}
         {(() => {
+          if (hideTitle) return null
           const inlineYear = !hideYear && !(metaLine != null && metaLine !== '') && year != null
           const yearText = inlineYear ? `(${year})` : null
           return titleLines > 1 ? (

@@ -50,7 +50,8 @@ export function TrailStrip({ trail, cards, links, onStepBack, onOpen }: TrailStr
       ref={scroller}
       role="list"
       aria-label={t('next.strip.label')}
-      sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, overflowX: 'auto', pb: 1.5 }}
+      // Room for the last poster's ring, which a scrolling box cuts at its edges.
+      sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, overflowX: 'auto', p: 0.75, pb: 1.5, mx: -0.75 }}
     >
       {shown.map(({ position, card }, index) => (
         <Box key={card.ref} role="listitem" sx={{ display: 'flex', alignItems: 'flex-start', gap: 1, flexShrink: 0 }}>
@@ -83,7 +84,8 @@ function Connector({ link }: { link: TrailLink | null }) {
         flexDirection: 'column',
         alignItems: 'center',
         gap: 0.5,
-        mt: -4,
+        // Half the caption's height up, so it sits level with the middle of the posters.
+        mt: -8,
         textAlign: 'center',
       }}
     >

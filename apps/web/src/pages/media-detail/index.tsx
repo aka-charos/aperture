@@ -287,7 +287,6 @@ export function MediaDetailPage({
               <NextFromHerePanel
                 key={titleRef}
                 titleRef={titleRef}
-                mediaTitle={media.title}
                 onOpen={(title) =>
                   onOpenMedia
                     ? onOpenMedia(title.type, title.id)

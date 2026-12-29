@@ -2759,12 +2759,7 @@
     },
     "reason": {
       "sharedSame": "{{role}} of both: {{name}}",
-      "sharedDiffers": "{{name}}: {{there}} on {{start}}, {{here}} here",
       "franchise": "Same franchise: {{name}}",
-      "feelClosestMovie": "The closest film in feel to {{start}} in your library",
-      "feelClosestSeries": "The closest show in feel to {{start}} in your library",
-      "feelMovie": "Among the films closest in feel to {{start}} (#{{rank}})",
-      "feelSeries": "Among the shows closest in feel to {{start}} (#{{rank}})",
       "themes_one": "Shares a theme: {{names}}",
       "themes_other": "Shares themes: {{names}}"
     },

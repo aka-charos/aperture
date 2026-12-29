@@ -16,6 +16,8 @@ interface TitleTileProps {
   width?: number | '100%'
   /** Drawn with a ring: the title a trail starts or ends at. */
   emphasised?: boolean
+  /** Print the title and year under the poster. False where the caller prints them beside it. */
+  caption?: boolean
 }
 
 /**
@@ -30,6 +32,7 @@ export function TitleTile({
   followLabel,
   width = 112,
   emphasised = false,
+  caption = true,
 }: TitleTileProps) {
   const { t } = useTranslation()
   const label = followLabel ?? t('next.actions.from', { title: title.title })
@@ -56,6 +59,10 @@ export function TitleTile({
         size="small"
         responsive
         titleLines={2}
+        hideTitle={!caption}
+        // On a line of its own: beside the title it takes half of a tile this
+        // narrow, and most titles were cut to a word.
+        metaLine={caption && title.year ? String(title.year) : null}
         hideRating
         hideUserRating
         hideWatchingToggle

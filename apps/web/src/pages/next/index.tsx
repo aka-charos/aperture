@@ -329,7 +329,7 @@ function NextFromHere() {
       {data && start && (
         <>
           <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', mb: 3, flexWrap: 'wrap' }}>
-            <TitleTile title={start} onOpen={open} width={84} emphasised />
+            <TitleTile title={start} onOpen={open} width={84} emphasised caption={false} />
             <Box sx={{ minWidth: 0, flex: 1 }}>
               <Typography variant="overline" color="text.secondary">
                 {t('next.after')}
@@ -403,7 +403,6 @@ function NextFromHere() {
                         key={item.title.ref}
                         item={item}
                         seen={seen}
-                        start={start}
                         onOpen={open}
                         onStep={stepFromItem}
                       />
@@ -517,14 +516,12 @@ function NextFromHere() {
 function ItemCard({
   item,
   seen,
-  start,
   onOpen,
   onStep,
 }: {
   item: NextItem
   /** Already seen: faded, as in the rows, and there only to show what stands at its place. */
   seen: boolean
-  start: TrailTitle
   onOpen: (title: TrailTitle) => void
   onStep: (item: NextItem) => void
 }) {
@@ -542,6 +539,7 @@ function ItemCard({
         onFollow={() => onStep(item)}
         followLabel={t('next.actions.from', { title: item.title.title })}
         width={92}
+        caption={false}
       />
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Typography variant="subtitle2" sx={{ lineHeight: 1.3 }}>
@@ -555,7 +553,7 @@ function ItemCard({
         <Box component="ul" sx={{ m: 0, mt: 0.75, pl: 2.25, display: 'grid', gap: 0.5 }}>
           {reasons.map((reason, index) => (
             <Typography key={index} component="li" variant="body2" color={index === 0 ? 'text.primary' : 'text.secondary'}>
-              {say(reasonText(reason, start.title, item.title.type))}
+              {say(reasonText(reason, item.title.type))}
             </Typography>
           ))}
         </Box>
