@@ -47,6 +47,9 @@ export interface ExplanationBatchSettings {
   maxTokens: number
 }
 
+/** The longest one batch may take, retries included: a slow service tier and a thinking model fit well inside it. */
+export const EXPLANATION_DEADLINE_MS = 30 * 60_000
+
 /**
  * Batch settings for a text-generation provider, tiered by context window.
  *

@@ -112,6 +112,8 @@ export interface Job {
    * library output switch). Absent on older API builds, which reads as runnable.
    */
   blockedReason?: 'legacyLibraryOutputOff' | 'legacyLibraryOutputOn' | null
+  /** The step a stopped run is still finishing, decided by the API; null once it has let go. */
+  finishing?: string | null
 }
 
 export interface JobCategory {

@@ -19,7 +19,7 @@ import { requireAdmin } from '../../../plugins/auth.js'
 import { getRegisteredSchedule, isSchedulerReady } from '../../../lib/scheduler.js'
 import { jobSchemas } from '../schemas.js'
 import { jobDefinitions } from '../definitions.js'
-import { activeJobs } from '../state.js'
+import { activeJobs, stillFinishing } from '../state.js'
 import { resolveRunLimit } from '../runLimit.js'
 
 export async function registerListHandlers(fastify: FastifyInstance) {
@@ -89,6 +89,9 @@ export async function registerListHandlers(fastify: FastifyInstance) {
               ? { ...def.runLimit, value: resolveRunLimit(def.runLimit, config.maxItemsPerRun) }
               : undefined,
             status: progress?.status === 'running' ? 'running' : 'idle',
+            // Stopped, but its work has not ended: the step it is on. Run is
+            // refused until then, so the card says so beforehand.
+            finishing: stillFinishing(def.name),
             blockedReason: legacyJobBlockedReason(def.name, legacyOutputEnabled),
             currentJobId: activeJobId,
             progress: progress

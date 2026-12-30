@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
 import type { Job, JobProgress, ScheduleType } from '../types'
+import { withProgress, withoutRun } from '../liveProgress'
 
 export interface UpdateJobConfigParams {
   scheduleType?: ScheduleType
@@ -18,6 +19,9 @@ export interface UseJobsDataReturn {
   jobs: Job[]
   loading: boolean
   error: string | null
+  /** Why the last Run or Stop was refused. Shown where the reader is, not at the top of a long page. */
+  actionError: string | null
+  clearActionError: () => void
   jobProgress: Map<string, JobProgress>
   expandedLogs: Set<string>
   cancelDialogJob: string | null
@@ -37,6 +41,7 @@ export function useJobsData(): UseJobsDataReturn {
   const [jobs, setJobs] = useState<Job[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [jobProgress, setJobProgress] = useState<Map<string, JobProgress>>(new Map())
   const [expandedLogs, setExpandedLogs] = useState<Set<string>>(new Set())
   const [cancelDialogJob, setCancelDialogJob] = useState<string | null>(null)
@@ -77,11 +82,7 @@ export function useJobsData(): UseJobsDataReturn {
       eventSource.onmessage = (event) => {
         try {
           const progress = JSON.parse(event.data) as JobProgress
-          setJobProgress((prev) => {
-            const next = new Map(prev)
-            next.set(jobName, progress)
-            return next
-          })
+          setJobProgress((prev) => withProgress(prev, progress, jobName))
 
           // Auto-scroll logs
           setTimeout(() => {
@@ -100,11 +101,7 @@ export function useJobsData(): UseJobsDataReturn {
             setTimeout(() => {
               fetchJobs()
               setTimeout(() => {
-                setJobProgress((prev) => {
-                  const next = new Map(prev)
-                  next.delete(jobName)
-                  return next
-                })
+                setJobProgress((prev) => withoutRun(prev, jobName, jobId))
               }, 5000)
             }, 1000)
           }
@@ -170,17 +167,17 @@ export function useJobsData(): UseJobsDataReturn {
         // exists to prevent. The server's own wording is the whole value here,
         // so it is shown rather than replaced.
         const body = (await response.json().catch(() => null)) as { error?: string } | null
-        setError(body?.error || `Failed to start ${jobName}`)
+        setActionError(body?.error || `Failed to start ${jobName}`)
         return
       }
 
-      setError(null)
+      setActionError(null)
       const data = await response.json()
       connectToJobStream(jobName, data.jobId)
       await fetchJobs()
     } catch (err) {
       console.error('Failed to run job:', err)
-      setError('Could not connect to server')
+      setActionError('Could not connect to server')
     }
   }
 
@@ -199,14 +196,14 @@ export function useJobsData(): UseJobsDataReturn {
         // real answer and the operator needs to see it rather than watch
         // nothing happen.
         const body = (await response.json().catch(() => null)) as { error?: string } | null
-        setError(body?.error || `Failed to cancel ${jobName}`)
+        setActionError(body?.error || `Failed to cancel ${jobName}`)
         return
       }
 
       await fetchJobs()
     } catch (err) {
       console.error('Failed to cancel job:', err)
-      setError('Could not connect to server')
+      setActionError('Could not connect to server')
     } finally {
       setCancellingJobs((prev) => {
         const next = new Set(prev)
@@ -268,6 +265,8 @@ export function useJobsData(): UseJobsDataReturn {
     jobs,
     loading,
     error,
+    actionError,
+    clearActionError: () => setActionError(null),
     jobProgress,
     expandedLogs,
     cancelDialogJob,

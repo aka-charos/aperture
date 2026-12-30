@@ -95,6 +95,25 @@ export interface StreamStallOptions {
 
 const DEFAULT_CHECK_MS = 1000
 
+/** A model call that was given up on: someone pressed Stop, or no answer came in time. */
+export class CallAbandonedError extends Error {
+  constructor(
+    readonly reason: StreamAbortReason,
+    message: string
+  ) {
+    super(message)
+    this.name = 'CallAbandonedError'
+  }
+}
+
+export interface StoppableCallOptions {
+  /** How long the whole call may take, retries included. */
+  deadlineMs: number
+  /** Polled while the call runs, so Stop ends the wait within a second. */
+  shouldCancel?: () => Promise<boolean> | boolean
+  checkMs?: number
+}
+
 const ABORT_MESSAGES: Record<StreamAbortReason, string> = {
   stalled: 'the model stream went silent',
   deadline: 'the call passed its absolute deadline',
@@ -165,5 +184,68 @@ export function startStreamStallGuard(options: StreamStallOptions): StreamStallG
       lastActivityAt = Date.now()
     },
     stop: () => clearInterval(timer),
+  }
+}
+
+/**
+ * Runs a model call that Stop can end. For calls that do NOT stream, where
+ * there is no activity to watch and so no stall to detect: the whole answer
+ * arrives inside `deadlineMs` or the call is given up on.
+ *
+ * A job polled for a cancel only between items, so a Stop pressed while a slow
+ * model was thinking did nothing: the run kept its slot, and Run was refused,
+ * until the answer came or the record was evicted five minutes later.
+ *
+ * Pass the signal on, so the request itself is dropped (a local model stops
+ * working, a hosted one stops billing where it can). The wait ends either way:
+ * the call is raced, not trusted to settle (see `aborted` above).
+ *
+ * @throws CallAbandonedError when stopped or out of time; whatever the call
+ *   threw otherwise.
+ */
+export async function callUnlessStopped<T>(
+  options: StoppableCallOptions,
+  call: (signal: AbortSignal) => Promise<T>
+): Promise<T> {
+  const abandoned = (reason: StreamAbortReason) =>
+    new CallAbandonedError(
+      reason,
+      reason === 'cancelled'
+        ? 'The job was stopped'
+        : `The model did not answer within ${Math.round(options.deadlineMs / 60_000)} minutes`
+    )
+  if ((await options.shouldCancel?.()) === true) throw abandoned('cancelled')
+
+  const guard = startStreamStallGuard({ stallMs: Infinity, ...options })
+  try {
+    const answer = call(guard.signal)
+    // Handled here too: once the race is lost nobody awaits it, and its
+    // rejection would take the process down.
+    answer.catch(() => {})
+    return await Promise.race([
+      answer,
+      guard.aborted.then((reason): never => {
+        throw abandoned(reason)
+      }),
+    ])
+  } catch (err) {
+    // The dropped request may lose the race with its own abort error.
+    const reason = guard.reason()
+    throw reason ? abandoned(reason) : err
+  } finally {
+    guard.stop()
+  }
+}
+
+/** Waits `ms`, or until Stop. For a pause between calls (a rate limit). */
+export async function pauseUnlessStopped(
+  ms: number,
+  shouldCancel?: () => Promise<boolean> | boolean,
+  checkMs: number = DEFAULT_CHECK_MS
+): Promise<void> {
+  const until = Date.now() + ms
+  for (let left = ms; left > 0; left = until - Date.now()) {
+    if ((await shouldCancel?.()) === true) return
+    await new Promise((resolve) => setTimeout(resolve, Math.min(checkMs, left)))
   }
 }

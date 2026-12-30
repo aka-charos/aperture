@@ -1,7 +1,7 @@
 import { describe, it, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { createJobProgress } from '@aperture/core'
-import { activeJobs, claimJob, releaseJob, decideClaim } from './state.js'
+import { cancelJob, createJobProgress, getJobProgress, isJobCancelled, setJobStep } from '@aperture/core'
+import { activeJobs, claimJob, releaseJob, decideClaim, refusalText, stillFinishing } from './state.js'
 
 /**
  * The double-run these pin is not hypothetical. On 2026-08-21 a cancelled
@@ -89,5 +89,36 @@ describe('claimJob / releaseJob', () => {
   it('is a no-op on an empty slot', () => {
     releaseJob(NAME, 'job-a')
     assert.equal(activeJobs.get(NAME), undefined)
+  })
+})
+
+describe('a stopped run', () => {
+  it('stays stopped after its record is gone', (t) => {
+    // The record is evicted five minutes after a Stop. A run still waiting for
+    // a slow model then read "not cancelled" and went on with the next item,
+    // beside the run that had taken its slot.
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    createJobProgress('stopped-run', 'test-job', 1)
+    assert.equal(isJobCancelled('stopped-run'), false)
+    assert.equal(cancelJob('stopped-run'), true)
+    t.mock.timers.tick(6 * 60 * 1000)
+    assert.equal(getJobProgress('stopped-run'), undefined, 'the record is gone')
+    assert.equal(isJobCancelled('stopped-run'), true, 'and the run still knows it was stopped')
+  })
+
+  it('says what it is still finishing, until it lets go of its slot', (t) => {
+    // A Stop evicts the record on a five-minute timer, which would hold the test process open.
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const NAME = 'finishing-job'
+    assert.deepEqual(claimJob(NAME, 'finishing-run'), { ok: true })
+    createJobProgress('finishing-run', NAME, 2)
+    assert.equal(stillFinishing(NAME), null, 'running normally')
+    assert.equal(refusalText(NAME, false), 'This job is already running.')
+    cancelJob('finishing-run')
+    setJobStep('finishing-run', 1, 'Centring embeddings')
+    assert.equal(stillFinishing(NAME), 'Centring embeddings')
+    assert.match(refusalText(NAME, true), /still finishing: Centring embeddings/)
+    releaseJob(NAME, 'finishing-run')
+    assert.equal(stillFinishing(NAME), null, 'its work has ended')
   })
 })

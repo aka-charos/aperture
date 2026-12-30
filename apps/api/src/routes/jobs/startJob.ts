@@ -10,7 +10,7 @@
 import { randomUUID } from 'crypto'
 import { createChildLogger } from '@aperture/core'
 import { jobDefinitions } from './definitions.js'
-import { claimJob } from './state.js'
+import { claimJob, refusalText } from './state.js'
 import { runJob } from './executor.js'
 
 const logger = createChildLogger('jobs-start')
@@ -39,10 +39,8 @@ export function startJob(name: string): StartJobResult {
       status: 409,
       // A cancelled job holds its slot until the work actually stops, so the
       // operator needs to be told the difference between "still going" and
-      // "you already stopped this, it is finishing the title it is on".
-      error: claim.cancelling
-        ? 'Job was cancelled and is still winding down'
-        : 'Job is already running',
+      // "you already stopped this, it is finishing this step".
+      error: refusalText(name, claim.cancelling),
       jobId: claim.jobId,
     }
   }

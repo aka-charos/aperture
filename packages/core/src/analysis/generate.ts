@@ -55,7 +55,12 @@ import { waitForCallSlot } from '../lib/callPacing.js'
 import { titleAnalysisUpsertSql } from './storeSql.js'
 import { phaseMs, withAnalysisTiming, type AnalysisTiming } from './timing.js'
 import { createChildLogger } from '../lib/logger.js'
-import { startStreamStallGuard, type StreamAbortReason } from '../lib/streamStall.js'
+import {
+  CallAbandonedError,
+  callUnlessStopped,
+  startStreamStallGuard,
+  type StreamAbortReason,
+} from '../lib/streamStall.js'
 import { recordWebSearchCall } from '../lib/webSearchUsage.js'
 import { groundingSearchCount } from '../lib/groundingSearches.js'
 import { isBlockedPage } from './blockedPage.js'
@@ -1754,15 +1759,23 @@ async function writeWithGrounding(
       })
       let response
       try {
-        response = await generateText({
-          model,
-          tools,
-          prompt,
-          maxRetries: MODEL_MAX_RETRIES,
-          ...(reasoning ? { providerOptions: reasoning } : {}),
-          ...sampling,
-          ...(maxOutputTokens > 0 ? { maxOutputTokens } : {}),
-        })
+        response = await callUnlessStopped(
+          { deadlineMs: WRITE_DEADLINE_MS, shouldCancel: options.shouldCancel },
+          (abortSignal) =>
+            generateText({
+              model,
+              tools,
+              prompt,
+              maxRetries: MODEL_MAX_RETRIES,
+              abortSignal,
+              ...(reasoning ? { providerOptions: reasoning } : {}),
+              ...sampling,
+              ...(maxOutputTokens > 0 ? { maxOutputTokens } : {}),
+            })
+        )
+      } catch (err) {
+        if (err instanceof CallAbandonedError && err.reason === 'cancelled') throw new AnalysisCancelledError()
+        throw err
       } finally {
         heartbeat.stop()
       }

@@ -10,8 +10,10 @@ A **Running Jobs** widget in the app bar shows what's active from anywhere; each
 
 ## How Execution Works
 
-- **One slot per job** — starting a job that's already running is rejected ("Job is already running"). A cancelled job keeps its slot until it has actually stopped, and the refusal says so. *Different* jobs run concurrently. To run jobs in order, each starting when the one before it ends, put them in a [chain](job-chains.md)
-- **Cancel is cooperative** — "Stop Job" asks for confirmation, then the job checks the cancel flag between units of work (important for paid-model jobs: a cancelled explanation job keeps what it already paid for)
+- **One slot per job** — starting a job that's already running is rejected, and a message at the bottom of the screen says why. A stopped job keeps its slot until its work has actually ended. *Different* jobs run concurrently. To run jobs in order, each starting when the one before it ends, put them in a [chain](job-chains.md)
+- **Stop ends a wait for an AI model at once** — "Stop Job" asks for confirmation. A job waiting for a model (analyses, the links read from them, Next from here's order, explanations, embeddings, translations) then drops the request, and most end within a second or two. What it had finished is kept; the rest stays due. A model that never answers is given up on by itself, after ten minutes for most of these jobs
+- **Two jobs finish something first after a Stop** — an embeddings job that has stored new vectors re-centres the library before it ends, which takes a few minutes for a large movie library: skipping it would leave every recommendation run without a usable set. A recommendations job stopped while it writes a viewer's explanations leaves that viewer the list they had; a viewer with no list yet (a first run, or a full reset) gets theirs finished first. The card says what is still being finished, and Run works again when it has
+- **Other jobs stop between steps** — they check for a Stop between units of work. The media-server syncs, the taste profile rebuild, Top Picks, poster repair and a few other jobs don't check at all: the card says cancelled, but the work runs to its end
 - **No auto-retry, no priority system** — a failed job waits for its next schedule or a manual run
 - **Per-job history** — the history dialog shows past runs with their logs; job cards also offer an inline "Show Logs (n)" toggle
 - Scheduled recommendation runs consult an **activity gate** (a user with no new activity may be skipped) — manual runs always execute

@@ -518,6 +518,18 @@ export interface RegenerateResult {
   failure: string | null
 }
 
+/** Whether the viewer has a list of this kind already: the page serves the newest completed run. */
+export async function hasCompletedRun(userId: string, mediaType: 'movie' | 'series'): Promise<boolean> {
+  const row = await queryOne<{ found: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM recommendation_runs
+        WHERE user_id = $1 AND media_type = $2 AND status = 'completed'
+     ) AS found`,
+    [userId, mediaType]
+  )
+  return row?.found === true
+}
+
 /** The stored outcome of one run: null when it completed, else its reason. */
 export async function readRunFailure(runId: string): Promise<string | null> {
   const run = await queryOne<{ status: string; error_message: string | null }>(

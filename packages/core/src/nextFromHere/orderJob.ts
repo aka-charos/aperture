@@ -15,6 +15,7 @@ import { createChildLogger } from '../lib/logger.js'
 import { getOpenRouterModelInfo, isOpenRouterCatalogReadable } from '../lib/openrouter-capabilities.js'
 import { generateShortText, getShortTextWriter, type ShortTextWriter } from '../lib/shortText.js'
 import { UnusableAnswerError } from '../lib/shortTextPolicy.js'
+import { CallAbandonedError, callUnlessStopped } from '../lib/streamStall.js'
 import { viewFor } from '../trails/index.js'
 import { formatTitleRef, type TitleRef } from '../trails/rules.js'
 import { CONSECUTIVE_FAILURE_LIMIT, FailureLedger, type OrderFailure, type OrderFault } from './orderFailures.js'
@@ -46,6 +47,8 @@ export const DEFAULT_MAX_NEXT_ORDERS_PER_RUN = 500
 const CONCURRENCY = 6
 /** Asked again once when an answer cannot be used. */
 const ATTEMPTS = 2
+/** The longest one question may take, retries included. */
+const ASK_DEADLINE_MS = 10 * 60_000
 
 export interface NextOrdersOptions {
   /** The enabled libraries, whoever they are open to. */
@@ -121,14 +124,17 @@ export async function orderNextFromHere(options: NextOrdersOptions): Promise<Nex
   const own = { named: 0, held: 0 }
   const askOnce = async (system: string, prompt: string, question: OrderQuestion): Promise<OrderEntry[]> => {
     const { candidates } = question
-    const text = await generateShortText({
-      purpose: 'next from here order',
-      system,
-      prompt,
-      temperature: 0,
-      maxRetries: 2,
-      writer,
-    })
+    const text = await callUnlessStopped({ deadlineMs: ASK_DEADLINE_MS, shouldCancel }, (abortSignal) =>
+      generateShortText({
+        purpose: 'next from here order',
+        system,
+        prompt,
+        temperature: 0,
+        maxRetries: 2,
+        writer,
+        abortSignal,
+      })
+    )
     const picks = readPicks(text, candidates.length)
     const offered = picks.filter((pick) => !isNamed(pick)).length
     if (!enoughPicks(offered, candidates.length)) {
@@ -144,7 +150,8 @@ export async function orderNextFromHere(options: NextOrdersOptions): Promise<Nex
       try {
         return await askOnce(system, prompt, question)
       } catch (err) {
-        if (attempt < ATTEMPTS && !shouldCancel()) continue
+        // A model that never answered is not asked the same thing again.
+        if (attempt < ATTEMPTS && !(err instanceof CallAbandonedError) && !shouldCancel()) continue
         throw new OrderError(
           `${question.subject.title}: ${messageOf(err)}`,
           err instanceof UnusableAnswerError ? 'answer' : 'provider'

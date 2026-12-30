@@ -7,6 +7,7 @@ import {
   addLog,
   completeJob,
   failJob,
+  isJobCancelled,
 } from '../../jobs/progress.js'
 import {
   getEmbeddingInvocation,
@@ -17,10 +18,13 @@ import {
 import { embeddingSetId } from '../../lib/embeddingIdentity.js'
 import { centreAfterGeneration } from '../centering.js'
 import { randomUUID } from 'crypto'
+import { callUnlessStopped, pauseUnlessStopped } from '../../lib/streamStall.js'
 import { parseVectorText } from '../../lib/vectorText.js'
 
 const logger = createChildLogger('embeddings')
 
+/** The longest one batch may take, retries included. Shared with the series job. */
+export const EMBEDDING_DEADLINE_MS = 10 * 60_000
 
 interface Movie {
   id: string
@@ -299,7 +303,10 @@ export function buildCanonicalText(movie: Movie): string {
 /**
  * Generate embeddings for a batch of movies
  */
-export async function embedMovies(movies: Movie[]): Promise<EmbeddingResult[]> {
+export async function embedMovies(
+  movies: Movie[],
+  abortSignal?: AbortSignal
+): Promise<EmbeddingResult[]> {
   if (movies.length === 0) {
     return []
   }
@@ -342,7 +349,7 @@ export async function embedMovies(movies: Movie[]): Promise<EmbeddingResult[]> {
 
     // Through the invocation, never embedMany directly: a task prefix is part
     // of the space, and applying it is not something a call site may skip.
-    const embeddings = await embedBatch(texts)
+    const embeddings = await embedBatch(texts, abortSignal)
 
     for (let j = 0; j < batch.length; j++) {
       results.push({
@@ -640,8 +647,9 @@ export async function generateMissingEmbeddings(
     // straight back — and staleness adds two more ways in. One attempt per row
     // per run removes the whole class.
     const attempted = new Set<string>()
+    const shouldCancel = () => isJobCancelled(jobId)
 
-    for (;;) {
+    while (!shouldCancel()) {
       const fetched = await getMoviesNeedingEmbeddings(batchSize)
       const batch = fetched.filter((m) => !attempted.has(m.id))
       if (batch.length === 0) break
@@ -682,7 +690,10 @@ export async function generateMissingEmbeddings(
 
         try {
           // Generate embeddings
-          const embeddings = await embedMovies(changed.map((c) => c.movie))
+          const embeddings = await callUnlessStopped(
+            { deadlineMs: EMBEDDING_DEADLINE_MS, shouldCancel },
+            (signal) => embedMovies(changed.map((c) => c.movie), signal)
+          )
 
           // Store them
           await storeEmbeddings(embeddings)
@@ -702,6 +713,8 @@ export async function generateMissingEmbeddings(
           )
           addLog(jobId, 'debug', `  Estimated tokens: ~${estimatedTokens}`, { estimatedTokens })
         } catch (err) {
+          // Stopped mid-batch: these titles were not refused, they stay due.
+          if (shouldCancel()) break
           const error = err instanceof Error ? err.message : 'Unknown error'
           addLog(jobId, 'error', `❌ Batch failed: ${error}`)
           totalFailed += changed.length
@@ -709,7 +722,7 @@ export async function generateMissingEmbeddings(
           // Continue with next batch
           if (error.includes('rate_limit') || error.includes('429')) {
             addLog(jobId, 'warn', '⏳ Rate limited - waiting 60 seconds...')
-            await new Promise((resolve) => setTimeout(resolve, 60000))
+            await pauseUnlessStopped(60000, shouldCancel)
           } else if (error.includes('insufficient_quota') || error.includes('402')) {
             addLog(jobId, 'error', '💳 API quota exceeded - stopping job')
             break
@@ -729,7 +742,10 @@ export async function generateMissingEmbeddings(
       unchanged: totalUnchanged,
       jobId,
     }
+    // After a Stop too: vectors stored without their centred copy make every
+    // recommendation run refuse the set.
     await centreAfterGeneration(jobId, 'movie', totalGenerated, 3)
+    if (shouldCancel()) return finalResult
     completeJob(jobId, finalResult)
 
     addLog(

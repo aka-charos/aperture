@@ -40,6 +40,15 @@ export interface LogEntry {
 
 // In-memory store for active jobs
 const activeJobs = new Map<string, JobProgress>()
+
+/**
+ * Every run someone stopped, kept after its record is evicted. The record goes
+ * five minutes after the Stop, and a run still waiting on something then asked
+ * `isJobCancelled`, found no record, read "not cancelled" and carried on,
+ * beside the run that had since taken its slot. One id per Stop, for the life
+ * of the process.
+ */
+const cancelledJobs = new Set<string>()
 const jobEmitter = new EventEmitter()
 
 /**
@@ -362,6 +371,7 @@ export function cancelJob(jobId: string): boolean {
 
   progress.status = 'cancelled'
   progress.completedAt = new Date()
+  cancelledJobs.add(jobId)
 
   const duration = progress.completedAt.getTime() - progress.startedAt.getTime()
   addLog(jobId, 'warn', `🛑 Job cancelled after ${(duration / 1000).toFixed(1)}s`)
@@ -386,8 +396,7 @@ export function cancelJob(jobId: string): boolean {
  * Jobs can call this periodically to gracefully exit
  */
 export function isJobCancelled(jobId: string): boolean {
-  const progress = activeJobs.get(jobId)
-  return progress?.status === 'cancelled'
+  return cancelledJobs.has(jobId)
 }
 
 /**

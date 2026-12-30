@@ -20,8 +20,9 @@
 import { generateObject, generateText } from 'ai'
 import { query } from '../lib/db.js'
 import { createChildLogger } from '../lib/logger.js'
+import { callUnlessStopped } from '../lib/streamStall.js'
 import { getMentionsWriter, type MentionsWriter } from './mentionsWriter.js'
-import type { MentionsRole } from './mentionsWriterRules.js'
+import { mentionsRoleLabel, type MentionsRole } from './mentionsWriterRules.js'
 import { parseModelJson } from '../lib/modelJson.js'
 import { describeAiError } from '../lib/aiErrors.js'
 import { searchTmdbTitles, tmdbTitleMakers } from '../tmdb/titleSearch.js'
@@ -60,6 +61,12 @@ export const DEFAULT_MAX_MENTION_TITLES_PER_RUN = 200
 const CONSECUTIVE_FAILURE_LIMIT = 5
 /** Calls in flight at once. */
 const CONCURRENCY = 4
+/**
+ * The longest one analysis may take, both ways of asking and every retry
+ * included. A slow free model took over four minutes a call; past this it is
+ * not going to answer, and without a limit it held the job for good.
+ */
+const READ_DEADLINE_MS = 10 * 60_000
 /** Stored rows the refresh pass revisits per run, the longest unchecked first. */
 const REFRESH_ROWS_PER_RUN = 200
 /** Rows in a row whose every retry failed again: TMDb is not answering, so the refresh stops for this run. */
@@ -109,7 +116,8 @@ async function pendingAnalyses(limit: number): Promise<PendingRow[]> {
 async function extract(
   writer: MentionsWriter,
   subject: ExtractionSubject,
-  text: string
+  text: string,
+  abortSignal: AbortSignal
 ): Promise<ExtractedMention[]> {
   const prompt = extractionPrompt(subject, text)
   const common = {
@@ -119,14 +127,14 @@ async function extract(
     maxRetries: 2,
   }
   try {
-    const { object } = await generateObject({ ...common, schema: ExtractionAnswerSchema, prompt })
+    const { object } = await generateObject({ ...common, abortSignal, schema: ExtractionAnswerSchema, prompt })
     return readExtraction(object)
   } catch (structuredError) {
     // A model that cannot answer to a schema still answers JSON as text. A
     // provider that refused the call (a key, quota, an outage) would refuse
-    // the second one too, and bill it where it answers.
-    if (!textFallbackAfter(describeAiError(structuredError))) throw structuredError
-    const { text: answer, finishReason } = await generateText({ ...common, prompt })
+    // the second one too, and bill it where it answers. Nor after a Stop.
+    if (abortSignal.aborted || !textFallbackAfter(describeAiError(structuredError))) throw structuredError
+    const { text: answer, finishReason } = await generateText({ ...common, abortSignal, prompt })
     if (finishReason === 'length') throw new Error('The answer was cut off at the output limit')
     const cleaned = answer.replace(/^\s*```(?:json)?\s*/i, '').replace(/```\s*$/, '')
     try {
@@ -519,16 +527,16 @@ export async function linkAnalysisMentions(
       const row = pending[next++]
       const label = `${row.title}${row.year ? ` (${row.year})` : ''}`
       try {
-        const mentions = await extract(
-          writer,
-          {
-            mediaType: row.media_type,
-            title: row.title,
-            originalTitle: row.original_title,
-            year: row.year,
-            makers: row.makers ?? [],
-          },
-          row.text
+        const subject: ExtractionSubject = {
+          mediaType: row.media_type,
+          title: row.title,
+          originalTitle: row.original_title,
+          year: row.year,
+          makers: row.makers ?? [],
+        }
+        const mentions = await callUnlessStopped(
+          { deadlineMs: READ_DEADLINE_MS, shouldCancel },
+          (signal) => extract(writer, subject, row.text, signal)
         )
         const resolved = await resolveAnalysisMentions(row, mentions)
         await storeRead(row, resolved, model)
@@ -545,6 +553,11 @@ export async function linkAnalysisMentions(
           `${label}: ${mentions.length} mentions; ${library} library titles, ${external} on TMDb, ${people} people`
         )
       } catch (err) {
+        // Stop ended the call. That says nothing about the analysis: it stays due.
+        if (shouldCancel()) {
+          result.cancelled = true
+          return
+        }
         result.failed += 1
         consecutiveFailures += 1
         const described = describeAiError(err)
@@ -561,7 +574,7 @@ export async function linkAnalysisMentions(
           result.stopped = true
           log(
             'error',
-            `${CONSECUTIVE_FAILURE_LIMIT} reads failed in a row; stopping (check the Text Generation role in Settings > AI)`
+            `${CONSECUTIVE_FAILURE_LIMIT} reads failed in a row; stopping (check ${mentionsRoleLabel(writer.role)} in Admin > AI)`
           )
         }
       } finally {

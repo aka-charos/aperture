@@ -1115,8 +1115,8 @@ export interface EmbeddingInvocation {
   prepareText(text: string): string
   /** Embed one value in this space, prefix applied. */
   embedOne(text: string): Promise<number[]>
-  /** Embed a batch in this space, prefix applied to every value. */
-  embedBatch(texts: string[]): Promise<number[][]>
+  /** Embed a batch in this space, prefix applied to every value. The signal ends it early. */
+  embedBatch(texts: string[], abortSignal?: AbortSignal): Promise<number[][]>
 }
 
 /**
@@ -1315,11 +1315,12 @@ export async function getEmbeddingInvocation(): Promise<EmbeddingInvocation> {
       })
       return embedding
     },
-    async embedBatch(texts: string[]): Promise<number[][]> {
+    async embedBatch(texts: string[], abortSignal?: AbortSignal): Promise<number[][]> {
       const { embeddings } = await embedMany({
         model,
         values: texts.map(prepareText),
         providerOptions,
+        ...(abortSignal ? { abortSignal } : {}),
       })
       return embeddings
     },

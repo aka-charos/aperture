@@ -67,6 +67,27 @@ export function claimJob(name: string, jobId: string): ClaimResult {
 }
 
 /**
+ * What a stopped run is still busy with, or null once its work has ended (its
+ * slot is free) or while it runs normally. Stopping an embeddings job ends the
+ * embedding at once, but it re-centres what it stored before it lets go, which
+ * takes minutes on a large library.
+ */
+export function stillFinishing(name: string): string | null {
+  const holder = activeJobs.get(name)
+  const progress = holder ? getJobProgress(holder) : undefined
+  return progress?.status === 'cancelled' ? progress.currentStep : null
+}
+
+/** Why Run was refused, in words the page shows as they are. */
+export function refusalText(name: string, cancelling: boolean): string {
+  if (!cancelling) return 'This job is already running.'
+  const step = stillFinishing(name)
+  return step
+    ? `This job was stopped and is still finishing: ${step}. It can take a few minutes; try again then.`
+    : 'This job was stopped and is still finishing. Try again in a few minutes.'
+}
+
+/**
  * Release the slot, but only if it is still ours.
  *
  * A cancelled job that kept running exits AFTER its replacement has claimed the

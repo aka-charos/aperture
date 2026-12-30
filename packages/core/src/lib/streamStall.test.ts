@@ -10,7 +10,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { startStreamStallGuard } from './streamStall.js'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+
+import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
+import { generateText } from 'ai'
+
+import {
+  CallAbandonedError,
+  callUnlessStopped,
+  pauseUnlessStopped,
+  startStreamStallGuard,
+} from './streamStall.js'
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -166,4 +177,110 @@ test('the abort carries a reason a log can read', async () => {
   } finally {
     guard.stop()
   }
+})
+
+// ---------------------------------------------------------------- calls that do not stream
+
+/** An AI server that takes a question and never answers it. */
+async function silentServer() {
+  let asked = 0
+  let hungUp = 0
+  const server = createServer((req, res) => {
+    asked += 1
+    res.on('close', () => {
+      hungUp += 1
+    })
+    req.resume()
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address() as AddressInfo
+  const model = createOpenAICompatible({ name: 'silent', baseURL: `http://127.0.0.1:${port}/v1` })('m')
+  return {
+    model,
+    asked: () => asked,
+    hungUp: () => hungUp,
+    close: () => {
+      server.closeAllConnections()
+      server.close()
+    },
+  }
+}
+
+test('Stop ends a model call that is being waited for, and drops the request', { timeout: 5000 }, async () => {
+  // The fault this pins: "Read Links from Analyses" was stopped while a slow
+  // free model was thinking, kept its slot, and Run was refused for minutes.
+  const server = await silentServer()
+  let stopped = false
+  setTimeout(() => {
+    stopped = true
+  }, 60)
+  try {
+    const startedAt = Date.now()
+    await assert.rejects(
+      callUnlessStopped({ deadlineMs: 60_000, shouldCancel: () => stopped, checkMs: 10 }, (abortSignal) =>
+        generateText({ model: server.model, prompt: 'hello', maxRetries: 2, abortSignal })
+      ),
+      (err: unknown) => err instanceof CallAbandonedError && err.reason === 'cancelled'
+    )
+    assert.ok(Date.now() - startedAt < 1500, 'the wait ended with the Stop')
+    await sleep(100)
+    assert.equal(server.asked(), 1, 'a stopped call is not retried')
+    assert.equal(server.hungUp(), 1, 'the server saw the request dropped')
+  } finally {
+    server.close()
+  }
+})
+
+test('a model that never answers is given up on at the deadline', { timeout: 5000 }, async () => {
+  const server = await silentServer()
+  try {
+    await assert.rejects(
+      callUnlessStopped({ deadlineMs: 80, checkMs: 10 }, (abortSignal) =>
+        generateText({ model: server.model, prompt: 'hello', maxRetries: 2, abortSignal })
+      ),
+      (err: unknown) =>
+        err instanceof CallAbandonedError && err.reason === 'deadline' && /did not answer/.test(err.message)
+    )
+  } finally {
+    server.close()
+  }
+})
+
+test('the wait ends even when the call ignores its signal', { timeout: 5000 }, async () => {
+  await assert.rejects(
+    callUnlessStopped({ deadlineMs: 40, checkMs: 5 }, () => new Promise<string>(() => {})),
+    CallAbandonedError
+  )
+})
+
+test('an answer and a failure pass through untouched', async () => {
+  assert.equal(await callUnlessStopped({ deadlineMs: 1000 }, async () => 'answer'), 'answer')
+  const failure = new Error('quota')
+  await assert.rejects(
+    callUnlessStopped({ deadlineMs: 1000, shouldCancel: () => false }, async () => {
+      throw failure
+    }),
+    (err: unknown) => err === failure
+  )
+})
+
+test('a call is not started once Stop has been pressed', async () => {
+  let started = false
+  await assert.rejects(
+    callUnlessStopped({ deadlineMs: 1000, shouldCancel: () => true }, async () => {
+      started = true
+    }),
+    (err: unknown) => err instanceof CallAbandonedError && err.reason === 'cancelled'
+  )
+  assert.equal(started, false)
+})
+
+test('a pause between calls ends with a Stop', async () => {
+  let stopped = false
+  setTimeout(() => {
+    stopped = true
+  }, 30)
+  const startedAt = Date.now()
+  await pauseUnlessStopped(60_000, () => stopped, 5)
+  assert.ok(Date.now() - startedAt < 1000)
 })

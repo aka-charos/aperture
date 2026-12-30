@@ -14,6 +14,7 @@ import {
   getReasoningProviderOptions,
 } from '../../lib/ai-provider.js'
 import { generateText } from 'ai'
+import { CallAbandonedError, callUnlessStopped } from '../../lib/streamStall.js'
 import {
   buildAiLanguageInstruction,
   DEFAULT_LOCALE,
@@ -45,6 +46,7 @@ import {
 import { formatEvidenceTags, type InterestEvidence } from '../shared/interestEvidence.js'
 import { evidenceSupportsCause } from '../evidenceStrength.js'
 import {
+  EXPLANATION_DEADLINE_MS,
   describeExplanationBatch,
   explanationBatchSettings,
   parseExplanationResponse,
@@ -469,7 +471,8 @@ export async function generateSeriesExplanations(
     prepared,
     options,
     batchSize,
-    writeBatch: (batch) => generateBatchSeriesExplanations(batch, system, userContext, maxTokens),
+    writeBatch: (batch) =>
+      generateBatchSeriesExplanations(batch, system, userContext, maxTokens, shouldCancel),
     shouldCancel,
   })
   return results.map((r) => ({ seriesId: r.id, explanation: r.explanation, fingerprint: r.fingerprint }))
@@ -596,7 +599,8 @@ async function generateBatchSeriesExplanations(
   batch: PreparedSeries[],
   system: string,
   userContext: string,
-  maxOutputTokens: number = 3000
+  maxOutputTokens: number = 3000,
+  shouldCancel?: () => boolean
 ): Promise<WrittenExplanation[]> {
   const seriesList = batch.map((p) => p.item)
   const seriesListStr = numberBlocks(batch)
@@ -607,11 +611,15 @@ async function generateBatchSeriesExplanations(
     // explanations, which is what `explanationBatchSettings` buys headroom for.
     // Absent unless an operator chose one, so the request is unchanged by default.
     const reasoning = await getReasoningProviderOptions('textGeneration')
-    const { text, finishReason } = await generateText({
-      model,
-      ...(reasoning ? { providerOptions: reasoning } : {}),
-      system,
-      prompt: `=== USER'S TV TASTE PROFILE ===
+    const { text, finishReason } = await callUnlessStopped(
+      { deadlineMs: EXPLANATION_DEADLINE_MS, shouldCancel },
+      (abortSignal) =>
+        generateText({
+          model,
+          abortSignal,
+          ...(reasoning ? { providerOptions: reasoning } : {}),
+          system,
+          prompt: `=== USER'S TV TASTE PROFILE ===
 ${userContext}
 
 === RECOMMENDED SERIES WITH SIMILARITY EVIDENCE ===
@@ -620,9 +628,10 @@ For each series below, I've included which of the user's watched series it's mos
 ${seriesListStr}
 
 Generate personalized explanations, referencing the specific similar series shown where a recommendation's heading gives them as the reason.`,
-      temperature: 0.7,
-      maxOutputTokens,
-    })
+          temperature: 0.7,
+          maxOutputTokens,
+        })
+    )
 
     const { byIndex, mode, rejected } = parseExplanationResponse(text)
 
@@ -654,6 +663,9 @@ Generate personalized explanations, referencing the specific similar series show
     // template, so a partial response costs only the items it left out.
     return readBatchAnswers(batch, byIndex, generateFallbackSeriesExplanation)
   } catch (error) {
+    // Stopped mid-call: nothing is returned for these picks. A refresh leaves
+    // them the text they had, and a new run is not completed (shared/stoppedRun.ts).
+    if (error instanceof CallAbandonedError && error.reason === 'cancelled') return []
     // Extract meaningful error information - AI SDK errors don't serialize well
     const errorInfo = {
       message: error instanceof Error ? error.message : String(error),

@@ -64,12 +64,14 @@ import { loadInterestMatchIndex } from '../interestMatches.js'
 import { findNearestSharedTitles, storedSharedFields } from '../twinNearShared.js'
 import { noveltyForExplanation, ownStandingAt } from '../shared/explanationPrompt.js'
 import {
+  hasCompletedRun,
   readRunFailure,
   twinMatchExtras,
   type RegenerateResult,
   type StoredTwinPick,
 } from '../storage.js'
 import { getSeriesEmbeddings } from './embeddings.js'
+import { STOPPED_RUN_REASON, explanationStop } from '../shared/stoppedRun.js'
 import {
   embeddingColumnFor,
   isCenteringReady,
@@ -852,7 +854,13 @@ export async function generateSeriesRecommendationsForUser(
   user: SeriesUser,
   configOverrides: Partial<SeriesPipelineConfig> = {},
   options: GenerateSeriesRecommendationsOptions = {}
-): Promise<{ runId: string | null; recommendations: SeriesCandidate[]; skipped?: boolean }> {
+): Promise<{
+  runId: string | null
+  recommendations: SeriesCandidate[]
+  skipped?: boolean
+  /** Stop cut it short: the viewer keeps the list they had. */
+  stopped?: boolean
+}> {
   // Load user-specific config (applies user overrides if enabled, falls back to admin defaults)
   const config = await loadConfigForUser(user.id, 'series')
   const cfg = { ...config, ...configOverrides }
@@ -1604,6 +1612,7 @@ export async function generateSeriesRecommendationsForUser(
     // Without this the run pays for a text-generation call whose only output is
     // a column nothing renders. Turning the setting back on takes effect from
     // the next run: past runs stay unexplained rather than being backfilled.
+    let cutShort = false
     if (!(await getEffectiveAiExplanationSetting(user.id))) {
       logger.info({ runId }, '⏭️ AI explanations disabled for this user, skipping generation')
     } else {
@@ -1649,13 +1658,19 @@ export async function generateSeriesRecommendationsForUser(
         // Generate explanations using embedding-based evidence
         // Same seam as the movie side: batched paid calls, so Stop lands here,
         // and unchanged picks reuse their last explanation as they do there.
+        // What a Stop here may leave behind: shared/stoppedRun.ts.
+        const stop = explanationStop(
+          options.shouldCancel ? await hasCompletedRun(user.id, 'series') : false,
+          options.shouldCancel
+        )
         const explanations = await generateSeriesExplanations(
           runId,
           user.id,
           seriesForExplanation,
-          options.shouldCancel,
+          stop.shouldCancel,
           { reuse: true }
         )
+        cutShort = stop.cutShort(explanations.length, finalSelected.length)
         await storeSeriesExplanations(runId, user.id, explanations)
         logger.info({ runId, count: explanations.length }, '✅ AI explanations stored')
       } catch (explanationError) {
@@ -1668,6 +1683,19 @@ export async function generateSeriesRecommendationsForUser(
     }
 
     const duration = Date.now() - startTime
+    if (cutShort) {
+      await finalizeSeriesRun(
+        runId,
+        scoredCandidates.length,
+        finalSelected.length,
+        duration,
+        'failed',
+        STOPPED_RUN_REASON,
+        blendWeights
+      )
+      logger.info({ userId: user.id, runId }, '⏹️ Stopped before the explanations were written; the earlier list stays')
+      return { runId, recommendations: [], stopped: true }
+    }
     // 'completed' is reserved for a run that actually produced picks, because
     // /api/recommendations serves the newest completed run and nothing else.
     // The early returns above finalize as 'failed' with a reason instead, so a
@@ -1783,6 +1811,8 @@ export async function generateSeriesRecommendationsForAllUsers(
         if (recResult.skipped) {
           skipped++
           addLog(actualJobId, 'info', `⏭️ ${user.username}: no new activity, keeping existing picks`)
+        } else if (recResult.stopped) {
+          addLog(actualJobId, 'info', `⏹️ ${user.username}: stopped before the explanations were written, keeping existing picks`)
         } else {
           success++
           totalRecommendations += recResult.recommendations.length

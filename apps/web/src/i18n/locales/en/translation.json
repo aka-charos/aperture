@@ -805,6 +805,7 @@
         "cancelBody": "Are you sure you want to stop {{name}}? The job will be cancelled and any progress will be lost.",
         "keepRunning": "Keep Running",
         "stopJob": "Stop Job",
+        "stoppedFinishing": "Stopped, still finishing: {{step}}",
         "notConfigured": "Not configured",
         "manualOnlyShort": "Manual only",
         "disabledShort": "Disabled",

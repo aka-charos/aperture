@@ -216,6 +216,12 @@ export function JobCard({
             <Typography variant="body2" color="text.secondary" mb={1}>
               {job.description}
             </Typography>
+            {/* Run stays pressable: this is only as fresh as the last poll. */}
+            {job.finishing && !isRunning && (
+              <Typography variant="caption" color="warning.main" component="p" mb={1}>
+                {t('admin.jobsPage.ui.stoppedFinishing', { step: job.finishing })}
+              </Typography>
+            )}
             {runBlockedMessage && !isRunning && (
               <Typography variant="caption" color="warning.main" component="p" mb={1}>
                 {runBlockedMessage}

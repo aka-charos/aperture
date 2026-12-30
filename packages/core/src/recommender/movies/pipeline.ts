@@ -21,6 +21,7 @@ import {
   isJobCancelled,
 } from '../../jobs/progress.js'
 import { randomUUID } from 'crypto'
+import { STOPPED_RUN_REASON, explanationStop } from '../shared/stoppedRun.js'
 
 // Import from modular files
 import { loadConfigForUser } from '../config.js'
@@ -42,6 +43,7 @@ import {
   createRecommendationRun,
   clearAllRecommendations,
   getMovieOverviews,
+  hasCompletedRun,
   readRunFailure,
   type RegenerateResult,
   type StoredTwinPick,
@@ -182,7 +184,13 @@ export async function generateRecommendationsForUser(
   user: User,
   configOverrides: Partial<PipelineConfig> = {},
   options: GenerateRecommendationsOptions = {}
-): Promise<{ runId: string | null; recommendations: Candidate[]; skipped?: boolean }> {
+): Promise<{
+  runId: string | null
+  recommendations: Candidate[]
+  skipped?: boolean
+  /** Stop cut it short: the viewer keeps the list they had. */
+  stopped?: boolean
+}> {
   // Load user-specific config (applies user overrides if enabled, falls back to admin defaults)
   const dbConfig = await loadConfigForUser(user.id, 'movie')
   const cfg = { ...dbConfig, ...configOverrides }
@@ -1038,6 +1046,7 @@ export async function generateRecommendationsForUser(
     // Without this the run pays for a text-generation call whose only output is
     // a column nothing renders. Turning the setting back on takes effect from
     // the next run: past runs stay unexplained rather than being backfilled.
+    let cutShort = false
     if (!(await getEffectiveAiExplanationSetting(user.id))) {
       logger.info({ runId }, '⏭️ AI explanations disabled for this user, skipping generation')
     } else {
@@ -1084,13 +1093,19 @@ export async function generateRecommendationsForUser(
         // inputs are unchanged since its last explanation reuses that text
         // (shared/explanationReuse.ts): a regenerate mostly lands on the picks
         // it had before, and rewording them was most of its cost.
+        // What a Stop here may leave behind: shared/stoppedRun.ts.
+        const stop = explanationStop(
+          options.shouldCancel ? await hasCompletedRun(user.id, 'movie') : false,
+          options.shouldCancel
+        )
         const explanations = await generateExplanations(
           runId,
           user.id,
           moviesForExplanation,
-          options.shouldCancel,
+          stop.shouldCancel,
           { reuse: true, playedFilms }
         )
+        cutShort = stop.cutShort(explanations.length, finalSelected.length)
         await storeExplanations(runId, user.id, explanations)
         logger.info({ runId, count: explanations.length }, '✅ AI explanations stored')
       } catch (explanationError) {
@@ -1103,6 +1118,19 @@ export async function generateRecommendationsForUser(
     }
 
     const duration = Date.now() - startTime
+    if (cutShort) {
+      await finalizeRun(
+        runId,
+        scoredCandidates.length,
+        finalSelected.length,
+        duration,
+        'failed',
+        STOPPED_RUN_REASON,
+        blendWeights
+      )
+      logger.info({ userId: user.id, runId }, '⏹️ Stopped before the explanations were written; the earlier list stays')
+      return { runId, recommendations: [], stopped: true }
+    }
     // 'completed' is reserved for a run that actually produced picks, because
     // /api/recommendations serves the newest completed run and nothing else.
     // The early returns above therefore finalize as 'failed' with a reason: a
@@ -1239,6 +1267,8 @@ export async function generateRecommendationsForAllUsers(
         if (recResult.skipped) {
           skipped++
           addLog(actualJobId, 'info', `⏭️ ${user.username}: no new activity, keeping existing picks`)
+        } else if (recResult.stopped) {
+          addLog(actualJobId, 'info', `⏹️ ${user.username}: stopped before the explanations were written, keeping existing picks`)
         } else {
           success++
           totalRecommendations += recResult.recommendations.length

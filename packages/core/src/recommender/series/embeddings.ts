@@ -7,6 +7,7 @@ import {
   addLog,
   completeJob,
   failJob,
+  isJobCancelled,
 } from '../../jobs/progress.js'
 import {
   getEmbeddingInvocation,
@@ -20,7 +21,8 @@ import { randomUUID } from 'crypto'
 import { getEpisodeEmbeddingsEnabled } from '../../settings/systemSettings.js'
 // One version for both media types: a builder change invalidates whichever
 // texts it touched, and two counters would drift.
-import { CANONICAL_TEXT_VERSION, PLOT_CHARS } from '../movies/embeddings.js'
+import { CANONICAL_TEXT_VERSION, EMBEDDING_DEADLINE_MS, PLOT_CHARS } from '../movies/embeddings.js'
+import { callUnlessStopped, pauseUnlessStopped } from '../../lib/streamStall.js'
 import { parseVectorText } from '../../lib/vectorText.js'
 
 const logger = createChildLogger('embeddings-series')
@@ -283,7 +285,10 @@ export function buildEpisodeCanonicalText(episode: EpisodeForEmbedding): string 
 /**
  * Generate embeddings for a batch of series
  */
-export async function embedSeries(series: SeriesForEmbedding[]): Promise<SeriesEmbeddingResult[]> {
+export async function embedSeries(
+  series: SeriesForEmbedding[],
+  abortSignal?: AbortSignal
+): Promise<SeriesEmbeddingResult[]> {
   if (series.length === 0) {
     return []
   }
@@ -321,7 +326,7 @@ export async function embedSeries(series: SeriesForEmbedding[]): Promise<SeriesE
     const texts = batch.map((t) => t.text)
 
     // Through the invocation — see the movie mirror.
-    const embeddings = await embedBatch(texts)
+    const embeddings = await embedBatch(texts, abortSignal)
 
     for (let j = 0; j < batch.length; j++) {
       results.push({
@@ -345,7 +350,8 @@ export async function embedSeries(series: SeriesForEmbedding[]): Promise<SeriesE
  * Generate embeddings for a batch of episodes
  */
 export async function embedEpisodes(
-  episodes: EpisodeForEmbedding[]
+  episodes: EpisodeForEmbedding[],
+  abortSignal?: AbortSignal
 ): Promise<EpisodeEmbeddingResult[]> {
   if (episodes.length === 0) {
     return []
@@ -384,7 +390,7 @@ export async function embedEpisodes(
     const texts = batch.map((t) => t.text)
 
     // Through the invocation — see the movie mirror.
-    const embeddings = await embedBatch(texts)
+    const embeddings = await embedBatch(texts, abortSignal)
 
     for (let j = 0; j < batch.length; j++) {
       results.push({
@@ -703,13 +709,14 @@ export async function generateMissingSeriesEmbeddings(
     let seriesUnchanged = 0
     let totalFailed = 0
     const batchSize = 25
+    const shouldCancel = () => isJobCancelled(jobId)
 
     if (totalSeriesNeeded > 0) {
       // One attempt per row per run — see the movie job. The loop reads until
       // the selection empties, so a row that survives being handled hangs it.
       const attempted = new Set<string>()
 
-      for (;;) {
+      while (!shouldCancel()) {
         const fetched = await getSeriesNeedingEmbeddings(batchSize)
         const batch = fetched.filter((s) => !attempted.has(s.id))
         if (batch.length === 0) break
@@ -738,7 +745,10 @@ export async function generateMissingSeriesEmbeddings(
           addLog(jobId, 'info', `🧠 Processing batch of ${changed.length} series...`)
 
           try {
-            const embeddings = await embedSeries(changed)
+            const embeddings = await callUnlessStopped(
+              { deadlineMs: EMBEDDING_DEADLINE_MS, shouldCancel },
+              (signal) => embedSeries(changed, signal)
+            )
             await storeSeriesEmbeddings(embeddings)
 
             seriesGenerated += embeddings.length
@@ -749,13 +759,15 @@ export async function generateMissingSeriesEmbeddings(
               `✅ Batch complete: ${embeddings.length} series embeddings generated`
             )
           } catch (err) {
+            // Stopped mid-batch: these shows were not refused, they stay due.
+            if (shouldCancel()) break
             const error = err instanceof Error ? err.message : 'Unknown error'
             addLog(jobId, 'error', `❌ Series batch failed: ${error}`)
             totalFailed += changed.length
 
             if (error.includes('rate_limit') || error.includes('429')) {
               addLog(jobId, 'warn', '⏳ Rate limited - waiting 60 seconds...')
-              await new Promise((resolve) => setTimeout(resolve, 60000))
+              await pauseUnlessStopped(60000, shouldCancel)
             } else if (error.includes('insufficient_quota') || error.includes('402')) {
               addLog(jobId, 'error', '💳 API quota exceeded - stopping job')
               break
@@ -771,7 +783,7 @@ export async function generateMissingSeriesEmbeddings(
     // Step 4: Generate episode embeddings (if enabled)
     let episodesGenerated = 0
 
-    if (shouldEmbedEpisodes) {
+    if (shouldEmbedEpisodes && !shouldCancel()) {
       setJobStep(jobId, 3, 'Counting episodes without embeddings')
       const episodeTableName = await getActiveEmbeddingTableName('episode_embeddings')
 
@@ -799,7 +811,10 @@ export async function generateMissingSeriesEmbeddings(
             }
 
             try {
-              const embeddings = await embedEpisodes(batch)
+              const embeddings = await callUnlessStopped(
+                { deadlineMs: EMBEDDING_DEADLINE_MS, shouldCancel },
+                (signal) => embedEpisodes(batch, signal)
+              )
               await storeEpisodeEmbeddings(embeddings)
 
               episodesGenerated += embeddings.length
@@ -818,25 +833,28 @@ export async function generateMissingSeriesEmbeddings(
                 )
               }
             } catch (err) {
+              if (shouldCancel()) break
               const error = err instanceof Error ? err.message : 'Unknown error'
               addLog(jobId, 'error', `❌ Episode batch failed: ${error}`)
               totalFailed += batch.length
 
               if (error.includes('rate_limit') || error.includes('429')) {
                 addLog(jobId, 'warn', '⏳ Rate limited - waiting 60 seconds...')
-                await new Promise((resolve) => setTimeout(resolve, 60000))
+                await pauseUnlessStopped(60000, shouldCancel)
               } else if (error.includes('insufficient_quota') || error.includes('402')) {
                 addLog(jobId, 'error', '💳 API quota exceeded - stopping job')
                 break
               }
             }
           }
-        } while (batch.length > 0)
+        } while (batch.length > 0 && !shouldCancel())
       }
     }
 
     const finalResult = { seriesGenerated, episodesGenerated, failed: totalFailed, jobId }
+    // After a Stop too — see the movie job.
     await centreAfterGeneration(jobId, 'series', seriesGenerated, centringStep)
+    if (shouldCancel()) return finalResult
     completeJob(jobId, finalResult)
 
     addLog(

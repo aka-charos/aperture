@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { Box, Typography, Chip, Alert, Stack, Tabs, Tab, Button, AlertTitle } from '@mui/material'
+import { Box, Typography, Chip, Alert, Stack, Tabs, Tab, Button, AlertTitle, Snackbar } from '@mui/material'
 import MovieIcon from '@mui/icons-material/Movie'
 import TvIcon from '@mui/icons-material/Tv'
 import TrendingUpIcon from '@mui/icons-material/TrendingUp'
@@ -154,6 +154,8 @@ export function JobsPage() {
     jobs,
     loading,
     error,
+    actionError,
+    clearActionError,
     jobProgress,
     expandedLogs,
     cancelDialogJob,
@@ -280,6 +282,20 @@ export function JobsPage() {
           {error}
         </Alert>
       )}
+
+      {/* A refused Run answers where it was pressed: the card may be twenty below the top. */}
+      <Snackbar
+        open={actionError != null}
+        autoHideDuration={10000}
+        onClose={(_, reason) => reason !== 'clickaway' && clearActionError()}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        {actionError ? (
+          <Alert severity="warning" onClose={clearActionError} sx={{ width: '100%' }}>
+            {actionError}
+          </Alert>
+        ) : undefined}
+      </Snackbar>
 
       {/* Interrupted Enrichment Run Alert */}
       {enrichmentStatus?.hasIncompleteRun && enrichmentStatus.run && (

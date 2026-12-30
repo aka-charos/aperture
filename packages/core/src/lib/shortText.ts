@@ -125,6 +125,8 @@ export async function generateShortText(params: {
   /** Pass one when making several calls in a row; resolved per call otherwise. */
   writer?: ShortTextWriter
   clean?: (text: string) => string
+  /** Ends the call early (a job's Stop, `callUnlessStopped`). */
+  abortSignal?: AbortSignal
 }): Promise<string> {
   const writer = params.writer ?? (await getShortTextWriter())
   const context = {
@@ -144,10 +146,13 @@ export async function generateShortText(params: {
       // Omitted rather than passed as undefined: on some providers those are different requests.
       ...(params.temperature != null ? { temperature: params.temperature } : {}),
       ...(params.maxRetries != null ? { maxRetries: params.maxRetries } : {}),
+      ...(params.abortSignal ? { abortSignal: params.abortSignal } : {}),
       maxOutputTokens: SHORT_TEXT_MAX_OUTPUT_TOKENS,
       ...(writer.providerOptions ? { providerOptions: writer.providerOptions } : {}),
     })
   } catch (error) {
+    // The caller ended it; there is no provider failure to log or explain.
+    if (params.abortSignal?.aborted) throw error
     logger.error({ ...describeAiError(error), ...context }, 'Short text generation failed')
     throw new Error(await describeAiFailure(writer.provider, error))
   }
