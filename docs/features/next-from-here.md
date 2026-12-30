@@ -46,11 +46,11 @@ What counts as liking a title: rating it 7 or higher, or finishing it without ra
 
 ## What critics connect
 
-Films and shows that the [film analyses](title-analysis.md) tie to this one, each with the sentence that says how: an influence ("Roman Polanski's *Repulsion* informs the film's hallucinatory, body-horror sensibility"), a tradition the two share, or a method one takes from the other. **Close in feel** compares what titles are about, and often puts these far down its list or misses them, so they have a list of their own.
+Films and shows that the [film analyses](title-analysis.md) tie to this one, each with the sentence that says how: an influence ("Roman Polanski's *Repulsion* informs the film's hallucinatory, body-horror sensibility"), a tradition the two share, a method one takes from the other, or a comparison critics made ("One critic read the whole thing as *Red Dawn* played Australian"). **Close in feel** compares what titles are about, and often puts these far down its list or misses them, so they have a list of their own.
 
 It works both ways. Titles this one's analysis names come first. Then come titles whose own analysis names this one, closest first; their sentence speaks of *them*, so the card says **From the analysis of …**. The sentence is in your language when that analysis has been translated.
 
-What you haven't seen comes first, then what you have, faded; **Hide what I've seen** leaves those out. Up to twelve are shown. A title by the same director or creator, or from the same franchise, isn't repeated here, because it has its own row below. Titles an analysis mentions only when it talks about how this one was made or received are left out too.
+What you haven't seen comes first, then what you have, faded; **Hide what I've seen** leaves those out. Up to twelve are shown. A title by the same director or creator, or from the same franchise, isn't repeated here, because it has its own row below. Titles an analysis mentions only when it talks about how this one was made are left out too.
 
 The list appears only when an analysis names something in your library. The analyses are written and read a few at a time, so it fills in as they are.
 

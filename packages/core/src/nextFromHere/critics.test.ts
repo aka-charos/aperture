@@ -8,7 +8,7 @@ const text = (over: Partial<CriticText> = {}): CriticText => ({
   analysis: [
     'The crew came straight from Peeping Tom, and the shoot ran long over the winter.',
     "Powell's Peeping Tom supplies the premise of watched voyeurism. Roman Polanski's *Repulsion* informs its hallucinatory sensibility.",
-    'One reviewer preferred Psycho to it, and said so at some length in print.',
+    'One reviewer read it as Psycho told from behind the camera, and said so at some length in print.',
   ].join('\n\n'),
   paragraphMap: [
     { paragraph: 1, questions: ['circumstances'] },
@@ -21,16 +21,23 @@ const text = (over: Partial<CriticText> = {}): CriticText => ({
   ...over,
 })
 
-test('the sentence comes from what the title is and descends from, not from its making or reception', () => {
+test('the sentence comes from what the title is, descends from or was compared to, never from its making', () => {
   assert.equal(criticSentence(text(), 'Peeping Tom', []), "Powell's Peeping Tom supplies the premise of watched voyeurism.")
-  assert.equal(criticSentence(text(), 'Psycho', []), null)
+  // What critics compared it to is a tie too: Occupation: Rainfall is "Red Dawn
+  // played Australian" only there.
+  assert.equal(
+    criticSentence(text(), 'Psycho', []),
+    'One reviewer read it as Psycho told from behind the camera, and said so at some length in print.'
+  )
+  const onlyMaking = text({ paragraphMap: [{ paragraph: 1, questions: ['circumstances'] }] })
+  assert.equal(criticSentence(onlyMaking, 'Peeping Tom', []), null)
   // Emphasis marks are not part of the sentence.
   assert.equal(criticSentence(text(), 'Repulsion', []), "Roman Polanski's Repulsion informs its hallucinatory sensibility.")
 })
 
-test('an analysis with no paragraph map, or a passage answering reception too, ties nothing', () => {
+test('an analysis with no paragraph map, or a passage about the making too, ties nothing', () => {
   assert.equal(criticSentence(text({ paragraphMap: null }), 'Repulsion', []), null)
-  const mixed = [{ paragraph: 2, questions: ['tradition' as const, 'reception' as const] }]
+  const mixed = [{ paragraph: 2, questions: ['tradition' as const, 'circumstances' as const] }]
   assert.equal(criticSentence(text({ paragraphMap: mixed }), 'Repulsion', []), null)
 })
 

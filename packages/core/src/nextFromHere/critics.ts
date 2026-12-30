@@ -10,10 +10,11 @@
  *
  * An analysis names other works for many reasons, and only some are a reason
  * to watch one after the other. Kept: a work named in a passage about what the
- * title is doing or the tradition it belongs to. Left out:
+ * title is doing, the tradition it belongs to, or what critics made of it,
+ * which is where a comparison or a later film's debt is written down. Left out:
  *
- *  - a work named only where the making or the reception is told (a crew's
- *    earlier job, a festival rival, a reviewer's aside);
+ *  - a work named only where the making is told (a crew's earlier job, a
+ *    release date moved);
  *  - a sentence naming someone who worked on both ("Jaye Davidson, known for
  *    The Crying Game"): that is a credit, not a kinship. A later sentence may
  *    still make the tie;
@@ -43,7 +44,8 @@ import { splitSentences } from '../lib/sentences.js'
 /** Titles shown at most. */
 export const CRITIC_ITEMS = 12
 
-const KINSHIP: ReadonlySet<AnalysisQuestionId> = new Set(['tradition', 'work'])
+/** What a passage must be about to tie two titles. `dispute` is what older analyses call part of `reception`. */
+const KINSHIP: ReadonlySet<AnalysisQuestionId> = new Set(['tradition', 'work', 'reception', 'dispute'])
 
 export interface CriticText {
   analysis: string
