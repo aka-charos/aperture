@@ -33,7 +33,7 @@ Jobs aren't chained, but these orderings are real constraints:
 | `refresh-recommendation-explanations` | Toggled explanations back on, or changed the text model — no re-scoring |
 | `rebuild-taste-profiles` | After embedding-model changes or large library imports |
 | `generate-title-analysis` | Batch-generate essays for the library (manual by default, schedulable) |
-| `link-analysis-mentions` | After a batch of analyses: read them for the films, series and people they name, so those link (manual by default, schedulable) |
+| `link-analysis-mentions` | After a batch of analyses: read them for the films, series and people they name, so those link and [What critics connect](next-from-here.md#what-critics-connect) fills up (manual by default, schedulable) |
 | `order-next-from-here` | After the first setup: have the Text Generation model order the titles nearest to each title for [Next from here](next-from-here.md#ordering-by-a-language-model); then on a schedule, for titles added since (manual by default) |
 | `refresh-analysis-people` | Runs daily by itself: looks up on TMDb the people the analyses link, so their hover cards open at once. Run it by hand after a big batch of analyses if you want the cards ready the same day |
 | `translate-title-synopses` / `translate-title-analyses` / `translate-person-biographies` | Translate plots, analyses and the biographies of the people analyses link into the interface languages (manual by default, schedulable) |

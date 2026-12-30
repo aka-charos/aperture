@@ -178,6 +178,8 @@ export const JOB_DISPLAY_NAME_KEYS: Record<string, string> = {
   'sync-series-libraries': 'admin.jobsPage.jobNames.syncSeriesLibraries',
   'full-reset-movie-recommendations': 'admin.jobsPage.jobNames.fullResetMovieRecommendations',
   'full-reset-series-recommendations': 'admin.jobsPage.jobNames.fullResetSeriesRecommendations',
+  // "Link Analysis Mentions" told nobody it fills Next from here's critics list.
+  'link-analysis-mentions': 'admin.jobsPage.jobNames.linkAnalysisMentions',
   // Auto title-casing turns "lldap" into "Lldap" — the acronym needs its own key.
   'sync-lldap-emails': 'admin.jobsPage.jobNames.syncLldapEmails',
 }

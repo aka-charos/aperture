@@ -72,7 +72,7 @@ Every candidate picked carries its number and its title, so a miscounted line is
 
 ## What critics connect
 
-The page's **What critics connect** list comes from the stored [title analyses](../features/title-analysis.md), with nothing to switch on. It needs two things: analyses, and the `link-analysis-mentions` job, which reads each analysis once for the films and series it names (see [Jobs](global-jobs.md)). Run that job after each batch of analyses, or put the two in a [job chain](job-chains.md); a title shows up here as soon as an analysis naming it has been read. Opening the page never calls a model.
+The page's **What critics connect** list comes from the stored [title analyses](../features/title-analysis.md), with nothing to switch on. It needs two things: analyses, and the **Read Links from Analyses** job (`link-analysis-mentions`, under **Operations → Jobs → Global → Title Analysis**), which reads each analysis once for the films and series it names (see [Jobs](global-jobs.md)). Run that job after each batch of analyses, or put the two in a [job chain](job-chains.md); a title shows up here as soon as an analysis naming it has been read. Opening the page never calls a model.
 
 ## What Changed from "Related"
 

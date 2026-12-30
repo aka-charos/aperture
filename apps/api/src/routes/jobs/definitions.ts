@@ -132,7 +132,7 @@ export const jobDefinitions: JobDefinition[] = [
   {
     name: 'link-analysis-mentions',
     description:
-      'Reads each stored film analysis once and lists the films, series and people it names, so the analysis can link them: to the title or person page when the library holds them, to TMDb\'s page for a film or series it does not. A link is made only when the title and its director or creator agree. One short call per analysis to the Analysis links model (the Text Generation model while that role is unset), with reasoning at the lowest level the model offers unless the role sets one; an analysis is read again only after it is rewritten. Also re-checks earlier links against titles added to the library since.',
+      'Reads each stored analysis once for the films, series and people it names. That fills What critics connect on Next from here, and turns those names into links in the analysis itself: to the title or person page when the library holds them, to TMDb\'s page for a film or series it does not. An analysis no run has read yet adds nothing to either. A link is made only when the title and its director or creator agree. One short call per analysis to the Analysis links model (the Text Generation model while that role is unset), with reasoning at the lowest level the model offers unless the role sets one; an analysis is read again only after it is rewritten, or when an update changes how they are read. Each run also asks TMDb again about names it could not look up last time.',
     cron: null,
     runLimit: {
       default: DEFAULT_MAX_MENTION_TITLES_PER_RUN,

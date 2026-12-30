@@ -777,7 +777,7 @@
         },
         "globalAnalysis": {
           "title": "Title Analysis",
-          "description": "Write grounded critical analysis for titles that have none, a few hundred per run"
+          "description": "Write a critical analysis for titles that have none, then read the films, series and people each one names, for its links and for What critics connect on Next from here"
         },
         "globalIntegrations": {
           "title": "Integrations",
@@ -797,7 +797,8 @@
         "syncSeriesLibraries": "Build {{appName}} Series Libraries",
         "fullResetMovieRecommendations": "Full Reset Movie Recommendations",
         "fullResetSeriesRecommendations": "Full Reset Series Recommendations",
-        "syncLldapEmails": "Sync LLDAP Emails"
+        "syncLldapEmails": "Sync LLDAP Emails",
+        "linkAnalysisMentions": "Read Links from Analyses"
       },
       "ui": {
         "cancelTitle": "Stop Job?",
@@ -909,6 +910,10 @@
         "configRunLimitHint_nextOrders": "The most titles one run will ask about, scheduled or manual. Each is one short model call. Leave blank for the default ({{default}}).",
         "runLimitCaption_nextOrders_one": "Up to {{count}} title per run",
         "runLimitCaption_nextOrders_other": "Up to {{count}} titles per run",
+        "configRunLimit_analyses": "Analyses per run",
+        "configRunLimitHint_analyses": "The most analyses one run will read, scheduled or manual. Each is one short model call. Leave blank for the default ({{default}}).",
+        "runLimitCaption_analyses_one": "Up to {{count}} analysis per run",
+        "runLimitCaption_analyses_other": "Up to {{count}} analyses per run",
         "configRunLimitHint": "The most items one run will work through, scheduled or manual. Leave blank for the default ({{default}}).",
         "configRunLimitHint_titles": "The most titles one run will attempt, scheduled or manual. Each takes about one to three minutes, and a run still going when the next one is due makes that one skip. Leave blank for the default ({{default}}).",
         "configRunLimitInvalid": "Enter a whole number from {{min}} to {{max}}.",
