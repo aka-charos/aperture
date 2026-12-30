@@ -289,8 +289,8 @@ export function createDiscoveryResolveTool(ctx: ToolContext, queryText: string) 
           try {
             const webIds = new Set(webItems.map((i) => i.id))
             const sim = await findSimilarItems(ctx, seedTitle.trim(), {
-              // The stated type settles a seed that matches both a film and a show,
-              // which otherwise resolves to neither.
+              // The stated type settles a seed that matches both a film and a show;
+              // without one it is the closer name, then the better known.
               type: type === 'both' ? undefined : type,
               limit: SUPPLEMENT_POOL,
               excludeWatched: unwatchedOnly,

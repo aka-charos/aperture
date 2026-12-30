@@ -23,7 +23,7 @@ import { analysisTranslationJoinSql } from '../translation/pending.js'
 import type { TrailView } from '../trails/graph.js'
 import { formatTitleRef, roleBit } from '../trails/rules.js'
 import { criticSentence, pickCritics, type CriticLink } from './critics.js'
-import { similaritiesTo } from './search.js'
+import { similaritiesTo } from './closeness.js'
 
 const logger = createChildLogger('next-from-here')
 

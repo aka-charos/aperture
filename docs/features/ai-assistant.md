@@ -24,6 +24,8 @@
 
 A title you name is found as you write it: "Housemaid" or a small typo like "Housemaids" still finds *The Housemaid*, and titles matching the name come before titles that only mention it in their synopsis. When it only found something spelled similarly, Encore says which title it found, or asks.
 
+Ask for **something like a title** and you get the closest films to a film, or shows to a show, led by the same titles [Next from here](next-from-here.md) puts first. When a name is both a film and a show (*Fargo*), Encore takes the better known one; say "the series" if you mean the other.
+
 Concept queries are answered with **semantic search** over your library's embeddings, not just title matching. Answers arrive as **poster cards**, each with a reason attached, in a grid that fits the width of the chat. Click a card, its title, or **More ›** at the end of a cut synopsis to open the title (playback starts there); each card also has a favorite toggle, and an episode card has **Play**, which opens that episode directly. When Encore answers about one title, its larger card lets you rate it and, for a series, add it to Watching. In a narrow chat, that card folds the rest of the synopsis and the credits behind **Show more**.
 
 ### Answer questions about *you*

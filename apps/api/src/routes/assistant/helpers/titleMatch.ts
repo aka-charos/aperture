@@ -93,3 +93,23 @@ export function titleMatchRankSql(param: string, alias = ''): string {
             ELSE 3
           END`
 }
+
+/** How well a title answers to a name someone typed. */
+export interface NameHit {
+  /** `titleMatchRankSql`: 0 to 2 is the whole name, 3 only holds it. */
+  rank: number
+  /** 0 when the title begins with the name. */
+  inside: number
+  votes: number | null
+}
+
+/**
+ * Of a film and a show that both answer to a name, the one meant: the closer
+ * name first ("Heat" is not "In the Heat of the Night"), then the better known
+ * ("Fargo" is both).
+ */
+export function betterNamed(film: NameHit | null, show: NameHit | null): 'movie' | 'series' | null {
+  if (!film || !show) return film ? 'movie' : show ? 'series' : null
+  const difference = film.rank - show.rank || film.inside - show.inside || (show.votes ?? 0) - (film.votes ?? 0)
+  return difference <= 0 ? 'movie' : 'series'
+}

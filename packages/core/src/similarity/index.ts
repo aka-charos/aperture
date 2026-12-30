@@ -10,6 +10,7 @@ import { computeConnectionReasons, type ConnectionReason } from './reasons.js'
 import { selectWithCrossMediaSlots } from './crossMedia.js'
 import { topBilledActorsSql } from '../media/castLimits.js'
 import { getTopMovies, getTopSeries } from '../topPicks/popularity.js'
+import { listOrderFor } from '../nextFromHere/storedPicks.js'
 
 const logger = createChildLogger('similarity')
 
@@ -122,12 +123,79 @@ async function mapLimited<T, R>(items: readonly T[], concurrency: number, fn: (i
 /** Concurrent neighbour lookups while building one graph. */
 const LOOKUP_CONCURRENCY = 4
 
-/** Neighbours of one title, by its media type. */
+/** Neighbours of one title by similarity alone, by its media type. */
 function similarFor(
   item: { id: string; type: 'movie' | 'series' },
   options: SimilarityOptions
 ): Promise<SimilarityResult> {
   return item.type === 'movie' ? getSimilarMovies(item.id, options) : getSimilarSeries(item.id, options)
+}
+
+/**
+ * How many of the nearest titles a list looks through when the start has a
+ * stored order: as many as an HNSW scan returns by default, so it costs no
+ * deeper search. The picks beyond them are read by id.
+ */
+export const ORDERED_SEARCH_LIMIT = 40
+
+interface RelatedTitles extends SimilarityResult {
+  /** Ids of the connections a language model chose for this title. */
+  picked: ReadonlySet<string>
+}
+
+async function relatedTo(
+  item: { id: string; type: 'movie' | 'series' },
+  options: SimilarityOptions
+): Promise<RelatedTitles> {
+  const { limit = 12, includeCrossMedia = false } = options
+  const scope = await resolveScope(options)
+  const order = scope ? await listOrderFor(scope, item) : null
+  const picks = order?.picked.filter((pick) => includeCrossMedia || pick.type === item.type) ?? []
+  if (!scope || !order || picks.length === 0) {
+    return { ...(await similarFor(item, { ...options, scope })), picked: new Set() }
+  }
+
+  const { center, connections: near } = await similarFor(item, {
+    ...options,
+    scope,
+    limit: Math.max(limit, ORDERED_SEARCH_LIMIT),
+  })
+  const reached = new Set(near.map((conn) => conn.item.id))
+  const deeper = picks.filter((pick) => !reached.has(pick.id))
+  const items = await loadItems(deeper, scope)
+  const connections = await order.arrange(
+    [
+      ...near,
+      ...deeper.flatMap((pick) => {
+        const found = items.get(pick.id)
+        return found ? [buildConnection(center, found, pick.similarity)] : []
+      }),
+    ].sort((a, b) => b.similarity - a.similarity),
+    (conn) => conn.item
+  )
+  return {
+    center,
+    connections: includeCrossMedia
+      ? selectWithCrossMediaSlots(connections, (conn) => conn.item.type !== item.type, limit)
+      : connections.slice(0, limit),
+    picked: new Set(picks.map((pick) => pick.id)),
+  }
+}
+
+/**
+ * The titles to show beside one title: those a language model put closest to
+ * it, in its order, then the nearest by similarity (nextFromHere/modelOrder.ts;
+ * F-235). A title with no stored order lists by similarity.
+ *
+ * getSimilarMovies and getSimilarSeries stay plain similarity: the model is
+ * asked about what they return, so an order inside them would feed on itself.
+ */
+export async function getRelatedTitles(
+  item: { id: string; type: 'movie' | 'series' },
+  options: SimilarityOptions = {}
+): Promise<SimilarityResult> {
+  const { center, connections } = await relatedTo(item, options)
+  return { center, connections }
 }
 
 /** Every title of either type `userId` has played, for hide-watched filters. */
@@ -772,11 +840,12 @@ export async function getSimilarWithDepth(
     return false
   }
 
-  // Get the center item's similarity data
-  const centerResult =
-    itemType === 'movie'
-      ? await getSimilarMovies(itemId, { limit, scope })
-      : await getSimilarSeries(itemId, { limit, scope })
+  // Get the center item's similarity data. Watched titles are dropped below, so
+  // hiding them asks for more: a model's picks are often the well-known ones.
+  const centerResult = await relatedTo(
+    { id: itemId, type: itemType },
+    { limit: prefs.hideWatched ? limit * 4 : limit, scope }
+  )
 
   // Add center node
   addNode(centerResult.center, true)
@@ -788,6 +857,7 @@ export async function getSimilarWithDepth(
 
   // Add first level connections (no exclusion yet - show actual similar items)
   for (const conn of centerResult.connections) {
+    if (currentLevelIds.length >= limit) break
     const added = addNode(conn.item)
     if (added) {
       trackCollection(conn.item.collection_name)
@@ -821,10 +891,7 @@ export async function getSimilarWithDepth(
 
       try {
         // Request more items so we can filter
-        const result =
-          type === 'movie'
-            ? await getSimilarMovies(id, { limit: levelLimit * 3, scope })
-            : await getSimilarSeries(id, { limit: levelLimit * 3, scope })
+        const result = await relatedTo({ id, type }, { limit: levelLimit * 3, scope })
 
         let addedForThisNode = 0
         for (const conn of result.connections) {
@@ -848,8 +915,9 @@ export async function getSimilarWithDepth(
           }
 
           // CONNECTION VALIDATION: Title patterns, genre gate, collection chains
-          // Find the full source item for validation
-          const sourceItem = itemsById.get(id)
+          // Find the full source item for validation. These catch what similarity
+          // gets wrong; a title a model chose for this one was judged already.
+          const sourceItem = result.picked.has(conn.item.id) ? undefined : itemsById.get(id)
           if (sourceItem) {
             const validation = await validateConnection(sourceItem, conn.item, { useAI: true })
             if (!validation.isValid) {
@@ -1025,7 +1093,7 @@ export async function getGraphForSource(
   // Hiding watched titles asks for more, since the filter runs after the query.
   const fetchLimit = connectionsPerNode * (hideWatched ? 4 : 2)
   const neighbourLists = await mapLimited(centerItems, LOOKUP_CONCURRENCY, (centerItem) =>
-    similarFor(centerItem, { limit: fetchLimit, includeCrossMedia, scope })
+    relatedTo(centerItem, { limit: fetchLimit, includeCrossMedia, scope })
   )
 
   // Get connections for each center node
@@ -1033,7 +1101,7 @@ export async function getGraphForSource(
     const result = neighbourLists[index]
 
     // Rank: connections to other center nodes first (they tie the graph
-    // together), then by similarity. Edges already drawn are dropped before
+    // together), then as they came, closest first. Edges already drawn are dropped before
     // ranking rather than skipped during selection, or a duplicate would eat a
     // slot and the node would come back with fewer connections than it has.
     const ranked = result.connections
@@ -1042,9 +1110,7 @@ export async function getGraphForSource(
       .sort((a, b) => {
         const aIsCenter = nodes.get(a.item.id)?.isCenter ?? false
         const bIsCenter = nodes.get(b.item.id)?.isCenter ?? false
-        if (aIsCenter && !bIsCenter) return -1
-        if (!aIsCenter && bIsCenter) return 1
-        return b.similarity - a.similarity
+        return Number(bIsCenter) - Number(aIsCenter)
       })
 
     // Only three connections are drawn per node, so cross-media needs its
@@ -1389,7 +1455,7 @@ export async function buildGraphFromSemanticSearch(
   /** A neighbour list, or none when the lookup fails; one bad seed costs only itself. */
   const neighboursOf = async (item: { id: string; type: 'movie' | 'series' }, limit: number) => {
     try {
-      const result = await similarFor(item, { limit, scope })
+      const result = await relatedTo(item, { limit, scope })
       return result.connections.filter((conn) => !watchedIds.has(conn.item.id))
     } catch (error) {
       logger.debug({ id: item.id, error }, 'Failed to get similar items')
@@ -1684,6 +1750,19 @@ async function rowsInOrder<T>(
     params
   )
   return result.rows
+}
+
+/** Library rows of either type by id, as far as the viewer may open them. */
+async function loadItems(
+  titles: ReadonlyArray<{ id: string; type: 'movie' | 'series' }>,
+  scope: LibraryScope
+): Promise<Map<string, SimilarityItem>> {
+  const ids = (type: 'movie' | 'series') => titles.filter((title) => title.type === type).map((title) => title.id)
+  const [movies, series] = await Promise.all([
+    rowsInOrder<MovieRow>('movies', ids('movie'), titles.length, scope),
+    rowsInOrder<SeriesRow>('series', ids('series'), titles.length, scope),
+  ])
+  return new Map([...movies.map(movieRowToItem), ...series.map(seriesRowToItem)].map((item) => [item.id, item]))
 }
 
 /**

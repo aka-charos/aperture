@@ -1,7 +1,8 @@
 /**
  * Which connections a similarity graph emphasises.
  *
- * A graph's lines are chosen by embedding similarity; their types (director,
+ * A graph's lines join the titles closest to each other (by embedding, or in a
+ * language model's order where a title has one); their types (director,
  * genre…) are labels for what the two titles happen to share. So the legend
  * HIGHLIGHTS a type rather than removing it: every poster and line stays where
  * the layout put it, the chosen types are drawn strongly and the rest is

@@ -2,7 +2,8 @@
  * The two stored settings of Next from here, each one `system_settings` row:
  * the size of a title page's suggestion list (summarySize.ts holds the rule;
  * absent means the default), and whether the orders a language model made are
- * used (orderStore.ts; absent means yes, and off leaves them stored).
+ * used, here and in every list that reads them (storedPicks.ts; absent means
+ * yes, and off leaves them stored).
  *
  * Both are read on every title page, so a value is kept in memory for
  * `CACHE_MS`; a save here replaces it at once, and a change made any other way

@@ -1203,6 +1203,8 @@ export {
 export {
   getSimilarMovies,
   getSimilarSeries,
+  getRelatedTitles,
+  ORDERED_SEARCH_LIMIT,
   getSimilarWithDepth,
   getGraphForSource,
   semanticSearch,
@@ -2309,6 +2311,7 @@ export {
   getNextSummarySizeLimits,
   setNextSummarySize,
   getUseModelOrder,
+  listOrderFor,
   setUseModelOrder,
   modelOrderCoverage,
   clearModelOrders,

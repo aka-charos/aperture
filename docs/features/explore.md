@@ -28,6 +28,7 @@ While the graph builds, the page narrates what it's doing — searching your lib
 
 - **Nodes** are posters; the center/primary items render larger. Node size does *not* encode similarity
 - **Edges** connect related items; hover an edge for the **similarity percentage**
+- **Which titles are joined**: the closest ones to each poster. Where your admin has had a language model order a title's nearest titles, its choices come first, as they do on [Next from here](next-from-here.md), so a line may show a lower percentage than you'd expect
 - **Hover a node** for title, year, type, and **"Connected via:"** reason chips
 - **Click a poster** to open its details over the graph; close them and the graph is as you left it
 - **Shift+click a poster**, or click its corner button, to make it the new center (breadcrumbs track your path; from a browse list the first crumb takes you back to the list). On a touch screen, tap for details and long-press to re-center

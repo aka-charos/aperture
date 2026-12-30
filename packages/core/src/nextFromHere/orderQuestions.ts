@@ -10,9 +10,10 @@ import { query } from '../lib/db.js'
 import type { LibraryScope } from '../lib/libraryScope.js'
 import { resolve } from '../trails/index.js'
 import { formatTitleRef, type TitleRef } from '../trails/rules.js'
+import { similaritiesTo } from './closeness.js'
 import { MIN_CANDIDATES, type OrderQuestion, type OrderSubject } from './orderPrompt.js'
 import { creditLift } from './rules.js'
-import { searchNeighbours, similaritiesTo } from './search.js'
+import { searchNeighbours } from './search.js'
 import { scoreCandidates, tasteContext, type Candidate } from './taste.js'
 
 /** Candidates of the title's own media type, and of the other. Past the 80th of its own, a model found almost nothing right. */

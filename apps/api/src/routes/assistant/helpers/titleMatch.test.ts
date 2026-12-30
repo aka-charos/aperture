@@ -8,6 +8,7 @@
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  betterNamed,
   normalizeTitle,
   titlesOverlap,
   anyTitleMatchesSql,
@@ -107,5 +108,25 @@ describe('SQL fragment builders', () => {
     // caller-authored $n placeholder ever reaches the string.
     assert.ok(!anyTitleMatchesSql('$1').includes("'%"))
     assert.equal((titleMatchRankSql('$2').match(/\$2/g) ?? []).length, 3)
+  })
+})
+
+describe('betterNamed', () => {
+  const hit = (rank: number, votes: number | null, inside = 0) => ({ rank, inside, votes })
+
+  test('a name that fits a film and a show is settled, never dropped', () => {
+    assert.equal(betterNamed(hit(0, 700), hit(3, 9000)), 'movie', 'the whole name before one that only holds it')
+    assert.equal(betterNamed(hit(3, 700), hit(0, 10)), 'series')
+    assert.equal(betterNamed(hit(3, 1, 0), hit(3, 9000, 1)), 'movie', 'begins with the name')
+    assert.equal(betterNamed(hit(0, 60), hit(0, 550)), 'series', 'the same name: the better known')
+    assert.equal(betterNamed(hit(0, 750), hit(0, 430)), 'movie')
+    assert.equal(betterNamed(hit(0, null), hit(0, null)), 'movie')
+    assert.equal(betterNamed(hit(0, null), hit(0, 5)), 'series')
+  })
+
+  test('with one of the two there is nothing to settle', () => {
+    assert.equal(betterNamed(hit(3, null), null), 'movie')
+    assert.equal(betterNamed(null, hit(3, null)), 'series')
+    assert.equal(betterNamed(null, null), null)
   })
 })

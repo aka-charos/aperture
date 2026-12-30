@@ -7,7 +7,7 @@ The admin side of [Next from here](../features/next-from-here.md): how many sugg
 Admin console → **Recommendations** → **Next from here** (`/admin/recommendations/next-from-here`):
 
 - **"Suggestions on a title page"**: 12 by default, from 1 to 50.
-- **"List titles in the model's order"**: on by default, with how many titles have been ordered, by which model, and a **Remove** button for each model's lists.
+- **"List titles in the model's order"**: on by default, here, in the assistant and in the Media Graph, with how many titles have been ordered, by which model, and a **Remove** button for each model's lists.
 
 ## What the Number Controls
 
@@ -25,7 +25,7 @@ At least one suggestion is always shown. No value turns the column off.
 
 ## Ordering by a Language Model
 
-Similarity compares descriptions, so it can put a title high for a number, a place or a word: *9* near *Session 9*, *The Conjuring 2* near *Paddington 2*. A language model knows the titles themselves. Given the nearest ones, it picks up to 30 that really feel alike, and adds up to 15 titles of its own that the comparison missed; only those your library holds are kept. That one list, best first, leads on the title's page, on the Next from here page and in **Take me somewhere**. On a real library this beat the similarity order for films and for shows.
+Similarity compares descriptions, so it can put a title high for a number, a place or a word: *9* near *Session 9*, *The Conjuring 2* near *Paddington 2*. A language model knows the titles themselves. Given the nearest ones, it picks up to 30 that really feel alike, and adds up to 15 titles of its own that the comparison missed; only those your library holds are kept. That one list, best first, leads on the title's page, on the Next from here page and in **Take me somewhere**. It also leads when someone asks the [assistant](../features/ai-assistant.md) for something like a title, and around each poster of the [Media Graph](../features/explore.md). The recommendations themselves don't use it. On a real library this beat the similarity order for films and for shows.
 
 **What to expect:**
 
@@ -33,7 +33,7 @@ Similarity compares descriptions, so it can put a title high for a number, a pla
 - An order is made once per title, stored, and shared by everyone. What each person has already seen, and the libraries they can open, are left out when the page is drawn.
 - The model's own titles lean towards well-known American ones, so it is told not to favour them, and the nearest titles in your library stay the larger part of the list. For a title it knows little about, such as an old local comedy, it adds next to nothing and the nearest titles carry the list.
 - The model gets titles, years, genres, keywords and synopses. It never gets anyone's viewing.
-- A title added later keeps the place similarity gives it on those pages, until it has been asked about too.
+- A title added later keeps the place similarity gives it in those lists, until it has been asked about too.
 - Switching **List titles in the model's order** off keeps the stored orders, so you can switch back at any time.
 - **Remove** deletes the lists one model made. Those titles go back to the similarity order and are asked about again. Use it when a model turns out to choose badly.
 

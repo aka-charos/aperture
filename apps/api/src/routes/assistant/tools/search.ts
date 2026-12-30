@@ -9,12 +9,14 @@ import {
   binderFor,
   displayRatingSql,
   libraryScopeSql,
+  listOrderFor,
+  ORDERED_SEARCH_LIMIT,
   scopedAnnQuery,
 } from '@aperture/core'
 import { query, queryOne } from '../../../lib/db.js'
 import { buildPlayLink } from '../helpers/mediaServer.js'
 import { annotateWatchedItems } from '../helpers/unwatched.js'
-import { anyTitleMatchesSql, titleMatchRankSql } from '../helpers/titleMatch.js'
+import { anyTitleMatchesSql, betterNamed, titleMatchRankSql, type NameHit } from '../helpers/titleMatch.js'
 import {
   closeTitleSql,
   containsPattern,
@@ -121,9 +123,88 @@ export interface SimilarItemsResult {
   noEmbedding: boolean
 }
 
+interface SeedRow extends NameHit {
+  id: string
+  title: string
+}
+
+type SimilarRow = (MovieResult | SeriesResult) & { provider_item_id?: string; similarity: number }
+
+/** What "similar to" reads per media type. Constants only: they are written into the SQL. */
+const SIMILAR_SOURCES = {
+  movie: { embeddings: 'embeddings', idColumn: 'movie_id', from: 'movies m', alias: 'm', network: '' },
+  series: { embeddings: 'series_embeddings', idColumn: 'series_id', from: 'series s', alias: 's', network: 's.network,' },
+} as const
+
+/**
+ * The titles of the seed's own type to list beside it, closest first: those a
+ * language model chose for it, then the nearest by embedding (core
+ * `listOrderFor`, the order Next from here lists in). The picks are read by id
+ * under the same conditions, since most lie deeper than this search goes.
+ * Null when the seed has no embedding in the active set.
+ */
+async function titlesBeside(
+  ctx: ToolContext,
+  seed: { type: 'movie' | 'series'; id: string },
+  opts: { excludeWatched: boolean; limit: number; limits: ResolvedLimits }
+): Promise<SimilarRow[] | null> {
+  const { alias, idColumn, from, network, embeddings } = SIMILAR_SOURCES[seed.type]
+  const table = await getActiveEmbeddingTableName(embeddings)
+  const modelId = ctx.embedding.setId
+  const own = await queryOne<{ embedding: string }>(
+    `SELECT embedding::text FROM ${table} WHERE ${idColumn} = $1 AND model = $2`,
+    [seed.id, modelId]
+  )
+  if (!own) return null
+
+  /** The listable titles, and the parameters they bind; `only` narrows them to these ids. */
+  const listable = (only?: string[]) => {
+    const params: unknown[] = [seed.id, modelId, own.embedding]
+    const bind = binderFor(params)
+    const conditions = [`e.${idColumn} != $1`, 'e.model = $2']
+    if (only) conditions.push(`e.${idColumn} = ANY(${bind(only)}::uuid[])`)
+    if (opts.excludeWatched) {
+      bind(ctx.userId)
+      conditions.push(watchStatusCondition('unwatched', seed.type === 'movie', `${alias}.id`, params.length))
+    }
+    conditions.push(libraryScopeSql(ctx.scope, alias, bind))
+    const sql = `SELECT ${alias}.id, ${alias}.title, ${alias}.year, ${alias}.genres, ${network} ${alias}.overview,
+              ${displayRatingSql(alias)} AS community_rating, ${alias}.poster_url, ${alias}.provider_item_id, ${alias}.directors,
+              1 - (e.embedding <=> $3::halfvec) AS similarity
+       FROM ${table} e JOIN ${from} ON ${alias}.id = e.${idColumn}
+       WHERE ${conditions.join(' AND ')} ${titleLimitsSql(opts.limits, seed.type, alias, bind)}`
+    return { sql, params, bind }
+  }
+
+  const order = await listOrderFor(ctx.scope, seed)
+  const picks = order?.picked.filter((pick) => pick.type === seed.type).map((pick) => pick.id) ?? []
+  const nearest = listable()
+  const depth = picks.length > 0 ? Math.max(opts.limit, ORDERED_SEARCH_LIMIT) : opts.limit
+  // The watched exclusion, the limits and the scope all filter after the index
+  // scan, so this goes through scopedAnnQuery, which keeps walking the index
+  // until the list is full. It stops at hnsw.max_scan_tuples, so a very narrow
+  // scope can still come back short.
+  const [near, picked] = await Promise.all([
+    scopedAnnQuery<SimilarRow>(
+      `${nearest.sql} ORDER BY e.embedding <=> $3::halfvec LIMIT ${nearest.bind(depth)}`,
+      nearest.params
+    ),
+    picks.length > 0 ? pickedRows(listable(picks)) : [],
+  ])
+  if (!order || picks.length === 0) return near.rows
+  const rows = new Map([...near.rows, ...picked].map((row) => [row.id, row]))
+  const closestFirst = [...rows.values()].sort((a, b) => b.similarity - a.similarity)
+  const listed = await order.arrange(closestFirst, (row) => ({ type: seed.type, id: row.id }))
+  return listed.slice(0, opts.limit)
+}
+
+async function pickedRows({ sql, params }: { sql: string; params: unknown[] }): Promise<SimilarRow[]> {
+  return (await query<SimilarRow>(sql, params)).rows
+}
+
 /**
  * Core of findSimilarContent: resolve a title to a library movie/series and
- * return its nearest neighbours by embedding. Extracted so the discovery tool
+ * return the titles closest to it. Extracted so the discovery tool
  * can reuse it for the secondary "Also worth checking" carousel. Throws on DB
  * errors — callers decide how to surface them.
  */
@@ -144,155 +225,44 @@ export async function findSimilarItems(
   const limits = opts?.limits ?? NO_LIMITS
 
   /**
-   * The watched exclusion and the viewer's library scope are post-filters on the
-   * ANN scan (see the ef_search invariant), so the scan has to keep walking past
-   * the default 40 rows. Without it, "Also worth checking" quietly returns fewer
-   * than `limit` items for anyone with a well-watched library. scopedAnnQuery
-   * does that with an iterative scan on pgvector 0.8+; ef_search 500 made the
-   * planner seq-scan every embedding set instead. The iterative scan still stops
-   * at hnsw.max_scan_tuples (20,000 by default), so a very narrow scope can come
-   * back short.
+   * The best-named title of one type. Only a title this viewer may open: naming
+   * one they may not, even as "similar to X", tells them it is on the server.
    */
-
-  const items: ContentItem[] = []
-  let foundTitle = ''
-  let foundType: 'movie' | 'series' | '' = ''
-
-  const searchMovies = !type || type === 'movies'
-  const searchSeries = !type || type === 'series'
-  const modelId = ctx.embedding.setId
-
-  interface MovieWithMeta {
-    id: string
-    title: string
-    overview: string | null
-    year: number | null
-    tagline: string | null
-    directors: string[] | null
-    actors: Array<{ name: string }> | null
-    studios: string[] | null
-    tags: string[] | null
-  }
-  let movie: MovieWithMeta | null = null
-  if (searchMovies) {
-    const movieEmbeddingTable = await getActiveEmbeddingTableName('embeddings')
-    // The seed is only a title this viewer may open: naming one they may not,
-    // even as "similar to X", tells them it is on the server.
-    const seedMovieParams: unknown[] = [`%${title}%`, modelId, title, `${title}%`]
-    movie = await queryOne<MovieWithMeta>(
-      `SELECT m.id, m.title, m.overview, m.year, m.tagline, m.directors, m.actors, m.studios, m.tags
-       FROM movies m
-       LEFT JOIN ${movieEmbeddingTable} e ON e.movie_id = m.id AND e.model = $2
-       WHERE ${anyTitleMatchesSql('$1', 'm')} AND ${libraryScopeSql(ctx.scope, 'm', binderFor(seedMovieParams))}
-       ORDER BY
-         ${titleMatchRankSql('$3', 'm')},
-         CASE WHEN unaccent(LOWER(m.title)) LIKE unaccent(LOWER($4)) THEN 0 ELSE 1 END,
-         e.id IS NOT NULL DESC
+  const bestNamed = async (kind: 'movie' | 'series'): Promise<SeedRow | null> => {
+    const { alias, idColumn, from, embeddings } = SIMILAR_SOURCES[kind]
+    const params: unknown[] = [`%${title}%`, ctx.embedding.setId, title, `${title}%`]
+    return queryOne<SeedRow>(
+      `SELECT * FROM (
+         SELECT ${alias}.id, ${alias}.title, ${alias}.imdb_vote_count AS votes,
+                ${titleMatchRankSql('$3', alias)} AS rank,
+                CASE WHEN unaccent(LOWER(${alias}.title)) LIKE unaccent(LOWER($4)) THEN 0 ELSE 1 END AS inside,
+                e.id IS NOT NULL AS embedded
+         FROM ${from}
+         LEFT JOIN ${await getActiveEmbeddingTableName(embeddings)} e ON e.${idColumn} = ${alias}.id AND e.model = $2
+         WHERE ${anyTitleMatchesSql('$1', alias)} AND ${libraryScopeSql(ctx.scope, alias, binderFor(params))}
+       ) named
+       ORDER BY rank, inside, embedded DESC, votes DESC NULLS LAST, id
        LIMIT 1`,
-      seedMovieParams
-    )
-  }
-
-  let series: { id: string; title: string; overview: string | null; year: number | null } | null = null
-  if (searchSeries) {
-    const seriesEmbeddingTable = await getActiveEmbeddingTableName('series_embeddings')
-    const seedSeriesParams: unknown[] = [`%${title}%`, modelId, title, `${title}%`]
-    series = await queryOne<{ id: string; title: string; overview: string | null; year: number | null }>(
-      `SELECT s.id, s.title, s.overview, s.year FROM series s
-       LEFT JOIN ${seriesEmbeddingTable} se ON se.series_id = s.id AND se.model = $2
-       WHERE ${anyTitleMatchesSql('$1', 's')} AND ${libraryScopeSql(ctx.scope, 's', binderFor(seedSeriesParams))}
-       ORDER BY
-         ${titleMatchRankSql('$3', 's')},
-         CASE WHEN unaccent(LOWER(s.title)) LIKE unaccent(LOWER($4)) THEN 0 ELSE 1 END,
-         se.id IS NOT NULL DESC
-       LIMIT 1`,
-      seedSeriesParams
-    )
-  }
-
-  if (!movie && !series) {
-    return { items, foundTitle: '', foundType: '', noEmbedding: false }
-  }
-
-  const useMovie = movie && (!series || type === 'movies')
-  const useSeries = series && (!movie || type === 'series')
-
-  if (useMovie && movie) {
-    foundTitle = movie.title
-    foundType = 'movie'
-
-    const movieEmbeddingTable = await getActiveEmbeddingTableName('embeddings')
-    const embeddingResult = await queryOne<{ embedding: string }>(
-      `SELECT embedding::text FROM ${movieEmbeddingTable} WHERE movie_id = $1 AND model = $2`,
-      [movie.id, modelId]
-    )
-    if (!embeddingResult) {
-      return { items, foundTitle, foundType, noEmbedding: true }
-    }
-    const embeddingStr = embeddingResult.embedding
-
-    const watchedFilter = excludeWatched
-      ? `AND ${watchStatusCondition('unwatched', true, 'm.id', 4)}`
-      : ''
-    const params: unknown[] = excludeWatched
-      ? [movie.id, modelId, embeddingStr, ctx.userId, limit]
-      : [movie.id, modelId, embeddingStr, limit]
-    const limitSql = titleLimitsSql(limits, 'movie', 'm', binderFor(params))
-
-    const similar = await scopedAnnQuery<MovieResult & { provider_item_id?: string }>(
-      `SELECT m.id, m.title, m.year, m.genres, m.overview, ${displayRatingSql('m')} AS community_rating, m.poster_url, m.provider_item_id, m.directors
-       FROM ${movieEmbeddingTable} e JOIN movies m ON m.id = e.movie_id
-       WHERE e.movie_id != $1 AND e.model = $2 ${watchedFilter} ${limitSql}
-         AND ${libraryScopeSql(ctx.scope, 'm', binderFor(params))}
-       ORDER BY e.embedding <=> $3::halfvec
-       LIMIT ${excludeWatched ? '$5' : '$4'}`,
       params
     )
-    for (const m of similar.rows) {
-      const playLink = buildPlayLink(ctx.mediaServer, m.provider_item_id, 'movie')
-      items.push(formatContentItem(m, 'movie', playLink))
-    }
-  } else if (useSeries && series) {
-    foundTitle = series.title
-    foundType = 'series'
-
-    const seriesEmbeddingTable = await getActiveEmbeddingTableName('series_embeddings')
-    const embeddingResult = await queryOne<{ embedding: string }>(
-      `SELECT embedding::text FROM ${seriesEmbeddingTable} WHERE series_id = $1 AND model = $2`,
-      [series.id, modelId]
-    )
-    if (!embeddingResult) {
-      return { items, foundTitle, foundType, noEmbedding: true }
-    }
-    const embeddingStr = embeddingResult.embedding
-
-    const watchedFilter = excludeWatched
-      ? `AND ${watchStatusCondition('unwatched', false, 's.id', 4)}`
-      : ''
-    const params: unknown[] = excludeWatched
-      ? [series.id, modelId, embeddingStr, ctx.userId, limit]
-      : [series.id, modelId, embeddingStr, limit]
-    const limitSql = titleLimitsSql(limits, 'series', 's', binderFor(params))
-
-    const similar = await scopedAnnQuery<SeriesResult & { provider_item_id?: string }>(
-      `SELECT s.id, s.title, s.year, s.genres, s.network, s.overview, ${displayRatingSql('s')} AS community_rating, s.poster_url, s.provider_item_id, s.directors
-       FROM ${seriesEmbeddingTable} se
-       JOIN series s ON s.id = se.series_id
-       WHERE se.series_id != $1
-         AND se.model = $2
-         ${watchedFilter} ${limitSql}
-         AND ${libraryScopeSql(ctx.scope, 's', binderFor(params))}
-       ORDER BY se.embedding <=> $3::halfvec
-       LIMIT ${excludeWatched ? '$5' : '$4'}`,
-      params
-    )
-    for (const s of similar.rows) {
-      const playLink = buildPlayLink(ctx.mediaServer, s.provider_item_id, 'series')
-      items.push(formatContentItem(s, 'series', playLink))
-    }
   }
+  const [movie, series] = await Promise.all([
+    type === 'series' ? null : bestNamed('movie'),
+    type === 'movies' ? null : bestNamed('series'),
+  ])
+  const foundAs = betterNamed(movie, series)
+  const seed = foundAs === 'movie' ? movie : series
+  if (!foundAs || !seed) return { items: [], foundTitle: '', foundType: '', noEmbedding: false }
 
-  return { items, foundTitle, foundType, noEmbedding: false }
+  const listed = await titlesBeside(ctx, { type: foundAs, id: seed.id }, { excludeWatched, limit, limits })
+  return {
+    items: (listed ?? []).map((row) =>
+      formatContentItem(row, foundAs, buildPlayLink(ctx.mediaServer, row.provider_item_id, foundAs))
+    ),
+    foundTitle: seed.title,
+    foundType: foundAs,
+    noEmbedding: listed === null,
+  }
 }
 
 export function createSearchTools(ctx: ToolContext) {
@@ -909,7 +879,7 @@ export function createSearchTools(ctx: ToolContext) {
 
     findSimilarContent: tool({
       description:
-        'Find movies or TV series similar to a given title using AI embeddings. Returns ONLY the same type (movies for movies, series for series). Can optionally exclude content the user has already watched.',
+        'Find movies or TV series similar to a given title, closest first. Returns ONLY the same type (movies for movies, series for series). Can optionally exclude content the user has already watched.',
       inputSchema: nullSafe(z.object({
         title: z.string().describe('The title to find similar content for'),
         type: z

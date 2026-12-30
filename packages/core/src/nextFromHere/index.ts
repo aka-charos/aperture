@@ -14,7 +14,6 @@
 
 import { query } from '../lib/db.js'
 import type { LibraryScope } from '../lib/libraryScope.js'
-import { createChildLogger } from '../lib/logger.js'
 import { WATCH_HISTORY_EXCLUDABLE_SQL, WATCH_HISTORY_PLAYED_SQL } from '../recommender/watchedExclusion.js'
 import { entityView, resolve, titleView, viewFor, type TrailEntity, type TrailTitle } from '../trails/index.js'
 import { anyCopyOf, type TrailView } from '../trails/graph.js'
@@ -25,7 +24,6 @@ import { loadCritics } from './criticsLoad.js'
 import { mapLinks } from './map.js'
 import { withPickedNeighbours } from './modelOrder.js'
 import { candidatesWithin, type NeighbourSearch } from './neighbours.js'
-import { loadModelOrder, neverComparedWith, type StoredOrder } from './orderStore.js'
 import { moreRows, peopleRows, type PeopleRow } from './people.js'
 import {
   CLOSE_ITEMS,
@@ -36,7 +34,8 @@ import {
   WALK_STEPS,
   titleWeight,
 } from './rules.js'
-import { neighboursOf, similaritiesTo } from './search.js'
+import { neighboursOf } from './search.js'
+import { neverComparedAmong, storedPicksOf } from './storedPicks.js'
 import {
   pickClose,
   scoreCandidates,
@@ -50,10 +49,11 @@ import {
   type ViewerTitle,
 } from './taste.js'
 import { walkSteps } from './walk.js'
-import { getNextSummarySize, getUseModelOrder } from './settings.js'
+import { getNextSummarySize } from './settings.js'
 
 export { getNextSummarySizeLimits, getUseModelOrder, setNextSummarySize, setUseModelOrder } from './settings.js'
 export { clearModelOrders, modelOrderCoverage, type ModelOrderCoverage } from './orderStore.js'
+export { listOrderFor } from './storedPicks.js'
 export {
   DEFAULT_MAX_NEXT_ORDERS_PER_RUN,
   orderNextFromHere,
@@ -78,8 +78,6 @@ export {
 
 /** The most titles a request may ask to leave out (a trail's earlier steps). */
 export const NEXT_MAX_AVOID = 12
-
-const logger = createChildLogger('next-from-here')
 
 // ---------------------------------------------------------------------------
 // What the API sends
@@ -292,57 +290,6 @@ function pickStarts(
   return out
 }
 
-interface ModelOrderOf {
-  /** What a language model put closest to the start, closest first, each with its similarity. */
-  picked: Neighbour[]
-  order: StoredOrder
-}
-
-/**
- * The start's stored order; null when it has none, the operator switched the
- * stored orders off, or it could not be read (the page then lists by
- * similarity, as it does for a title never asked about). Picks outside the
- * viewer's scope are left out, unless they may open another copy.
- */
-async function modelOrderOf(view: TrailView, start: number): Promise<ModelOrderOf | null> {
-  const ref = view.index.titles[start]
-  try {
-    if (!(await getUseModelOrder())) return null
-    const order = await loadModelOrder(ref)
-    if (!order) return null
-    const titles: number[] = []
-    for (const pick of order.picks) {
-      const named = view.index.byRef.get(pick)
-      if (named === undefined) continue
-      const copies = view.index.copies.get(view.index.workOf[named]) ?? []
-      const title = [named, ...copies].find((copy) => view.allowed[copy])
-      if (title !== undefined && title !== start && !titles.includes(title)) titles.push(title)
-    }
-    return { picked: await similaritiesTo(view, start, titles), order }
-  } catch (err) {
-    logger.warn({ err, ref: formatTitleRef(ref) }, 'Next from here: the stored order could not be read')
-    return null
-  }
-}
-
-/** The neighbours no model compared with the start (orderStore.ts); none when that could not be read. */
-async function neverComparedAmong(
-  view: TrailView,
-  order: StoredOrder,
-  neighbours: readonly Neighbour[]
-): Promise<Set<number>> {
-  const out = new Set<number>()
-  try {
-    for (const ref of await neverComparedWith(order, neighbours.map(({ title }) => view.index.titles[title]))) {
-      const title = view.index.byRef.get(ref)
-      if (title !== undefined) out.add(title)
-    }
-  } catch (err) {
-    logger.warn({ err, ref: formatTitleRef(order.ref) }, 'Next from here: could not tell which neighbours are new')
-  }
-  return out
-}
-
 function reasonView(view: TrailView, reason: Reason): NextReason {
   switch (reason.kind) {
     case 'feel':
@@ -519,13 +466,14 @@ async function candidatesFor(
 ): Promise<Candidates> {
   const { view, record, seen, avoided, context } = prepared
   const visited = anyCopyOf(view.index, from.visited ?? [])
-  const [first, stored] = await Promise.all([from.early ?? neighboursOf(view, scope, start), modelOrderOf(view, start)])
+  const [first, stored] = await Promise.all([from.early ?? neighboursOf(view, scope, start), storedPicksOf(view, start)])
   const picks = stored?.picked.map(({ title }) => title) ?? []
   let neverCompared = new Set<number>()
   // A pick may lie deeper than the page searches, so it is added at each depth.
   const withPicks = async (search: NeighbourSearch): Promise<NeighbourSearch> => {
     if (!stored) return search
-    neverCompared = await neverComparedAmong(view, stored.order, search.neighbours)
+    const fresh = await neverComparedAmong(stored.order, search.neighbours.map(({ title }) => view.index.titles[title]))
+    neverCompared = new Set([...fresh].flatMap((ref) => view.index.byRef.get(ref) ?? []))
     return { ...search, neighbours: withPickedNeighbours(search.neighbours, stored.picked) }
   }
   const onTrail = (title: number) => avoided(title) || visited(title)

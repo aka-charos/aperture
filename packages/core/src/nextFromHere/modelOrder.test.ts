@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { buildTrailIndex, createView, type TitleSource } from '../trails/graph.js'
 import { formatTitleRef } from '../trails/rules.js'
-import { JOIN_WITHIN, PICKS_ASKED, closestFirst, withArrivals, withPickedNeighbours } from './modelOrder.js'
+import { JOIN_WITHIN, PICKS_ASKED, closestFirst, inPickedOrder, withArrivals, withPickedNeighbours } from './modelOrder.js'
 import { CONSECUTIVE_FAILURE_LIMIT, FailureLedger, type OrderFault } from './orderFailures.js'
 import {
   batchKey,
@@ -133,6 +134,39 @@ test('a new title far down the similarity order stays far down', () => {
   assert.deepEqual(closestFirst(near, [2], new Set([9])), [2, 4, 7, 9])
   assert.deepEqual(closestFirst(near, [2, 9], new Set([7])), [2, 7, 9, 4])
   assert.deepEqual(closestFirst(near, [], new Set([9])), [4, 7, 2, 9], 'without picks nothing moves')
+})
+
+test('a list by title puts the same titles in the same places as the page does by position', () => {
+  const { view, at } = library(films(60))
+  const neighbours: Neighbour[] = Array.from({ length: 50 }, (_, i) => ({ title: at(i + 1), similarity: 0.9 - i * 0.005 }))
+  const picks = [30, 4, 45, 2, 17, 9].map(at)
+  const neverCompared = [at(1), at(12)]
+  const page = scoreCandidates({
+    view,
+    start: at(0),
+    neighbours,
+    picks,
+    neverCompared: new Set(neverCompared),
+    record: none,
+    exclude: () => false,
+  }).map((c) => c.title)
+  const ref = (title: number) => formatTitleRef(view.index.titles[title])
+  const list = inPickedOrder(neighbours.map(({ title }) => ref(title)), picks.map(ref), new Set(neverCompared.map(ref)))
+  assert.deepEqual(list, page.map(ref))
+  assert.deepEqual(inPickedOrder(['a', 'b', 'c'], ['x', 'c']), ['c', 'a', 'b'], 'a pick the list may not show is left out')
+  assert.deepEqual(inPickedOrder(['a', 'b', 'c'], []), ['a', 'b', 'c'])
+})
+
+test('the candidates a model is asked about never come from a list it ordered', () => {
+  const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  assert.doesNotMatch(source('./search.ts'), /getRelatedTitles|listOrderFor|storedPicks/)
+  const similarity = source('../similarity/index.ts')
+  for (const name of ['getSimilarMovies', 'getSimilarSeries']) {
+    const start = similarity.indexOf(`export async function ${name}(`)
+    const body = similarity.slice(start, similarity.indexOf('\n}\n', start))
+    assert.ok(start > 0 && body.length > 500, `${name} is read whole`)
+    assert.doesNotMatch(body, /relatedTo\(|getRelatedTitles|listOrderFor/, name)
+  }
 })
 
 test('a pick deeper than the page searched joins the neighbours where its similarity puts it', () => {

@@ -43,7 +43,7 @@ The ratings job runs deliberately ahead of the recommendation run, so a regenera
 
 | Job | Default schedule | What it does |
 |-----|------------------|--------------|
-| `order-next-from-here` | manual (schedulable) | Ask the Text Generation model to order the titles nearest to each film and show, so [Next from here](next-from-here.md#ordering-by-a-language-model) lists what really feels alike; one short call per title, the most watched first, then only titles added since. **Titles per run**: default 500 |
+| `order-next-from-here` | manual (schedulable) | Ask the Text Generation model to order the titles nearest to each film and show, so [Next from here](next-from-here.md#ordering-by-a-language-model), the assistant's "something like" answers and the Media Graph list what really feels alike; one short call per title, the most watched first, then only titles added since. **Titles per run**: default 500 |
 
 ## Title Analysis & Translation
 

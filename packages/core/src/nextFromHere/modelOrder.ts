@@ -1,6 +1,7 @@
 /**
- * How a stored model order changes what Next from here lists (F-228). Pure,
- * pinned by modelOrder.test.ts.
+ * How a stored model order changes what Next from here lists, and every other
+ * list that starts from one title (storedPicks.ts). F-228. Pure, pinned by
+ * modelOrder.test.ts.
  *
  * A language model was shown the titles nearest to a start by embedding and
  * named the ones closest to it, best first (orderPrompt.ts asks, orderStore.ts
@@ -74,7 +75,7 @@ export function withPickedNeighbours(found: readonly Neighbour[], picks: readonl
  * `after`, a re-ordering of `before`, with the titles that keep their place
  * put back where they stood. The rest fill the places left, in `after`'s order.
  */
-function keepingPlaces(before: readonly number[], after: readonly number[], keeps: (title: number) => boolean): number[] {
+function keepingPlaces<T>(before: readonly T[], after: readonly T[], keeps: (title: T) => boolean): T[] {
   const rest = after.filter((title) => !keeps(title))
   let next = 0
   return before.map((title) => (keeps(title) ? title : rest[next++]))
@@ -103,8 +104,35 @@ export function closestFirst(
 }
 
 /**
- * The candidates with the picks first, and a title never compared with the
- * start still at the place it had. `candidates` in the order they already had,
+ * Titles in the order to list them: the picks first, by the model's place with
+ * a nudge from the similarity one, then the rest by similarity, with a title
+ * never compared with the start still at the place it had. `byCloseness` holds
+ * every title once, closest first; a pick that is not in it is left out.
+ */
+export function inPickedOrder<T>(
+  byCloseness: readonly T[],
+  picks: readonly T[],
+  neverCompared: ReadonlySet<T> = new Set()
+): T[] {
+  const placeOf = new Map(picks.map((title, place) => [title, place]))
+  const blended = byCloseness
+    .flatMap((title, standing) => {
+      const place = placeOf.get(title)
+      if (place === undefined) return []
+      return [{ title, place, weight: 1 / (PLACE_SMOOTHING + place) + EMBEDDING_NUDGE / (PLACE_SMOOTHING + standing) }]
+    })
+    .sort((a, b) => b.weight - a.weight || a.place - b.place)
+    .map(({ title }) => title)
+  const picked = new Set(blended)
+  return keepingPlaces(
+    byCloseness,
+    [...blended, ...byCloseness.filter((title) => !picked.has(title))],
+    (title) => neverCompared.has(title) && !picked.has(title)
+  )
+}
+
+/**
+ * The candidates in that order. `candidates` in the order they already had,
  * neighbours before the rest. Only a neighbour is lifted: a pick with no
  * embedding left is a title that shares someone, and stays where that puts it.
  */
@@ -114,23 +142,8 @@ export function picksFirst(
   neverCompared: ReadonlySet<number> = new Set()
 ): Candidate[] {
   if (picks.length === 0) return [...candidates]
-  const placeOf = new Map(picks.map((title, place) => [title, place]))
   const near = candidates.filter((candidate) => candidate.quadrant !== 'linkedDifferent')
-  const blended = near
-    .flatMap(({ title }, standing) => {
-      const place = placeOf.get(title)
-      if (place === undefined) return []
-      return [{ title, weight: 1 / (PLACE_SMOOTHING + place) + EMBEDDING_NUDGE / (PLACE_SMOOTHING + standing) }]
-    })
-    .sort((a, b) => b.weight - a.weight || a.title - b.title)
-    .map(({ title }) => title)
-  const picked = new Set(blended)
-  const byCloseness = near.map(({ title }) => title)
-  const order = keepingPlaces(
-    byCloseness,
-    [...blended, ...byCloseness.filter((title) => !picked.has(title))],
-    (title) => neverCompared.has(title) && !picked.has(title)
-  )
+  const order = inPickedOrder(near.map(({ title }) => title), picks, neverCompared)
   const byTitle = new Map(near.map((candidate) => [candidate.title, candidate]))
   return [
     // Only the order means anything; 1 or more keeps them above the rest (taste.ts `Candidate.score`).
