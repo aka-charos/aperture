@@ -68,6 +68,16 @@ export const QUALITY_RATING_VERSION = 1
 export const AUTHOR_RULE_VERSION = 1
 
 /**
+ * The version of the liked-titles term's rule (recommender/shared/likedLists.ts,
+ * F-236), films only. Like the author rule it borrows Next from here's
+ * `titleWeight` and `LIKED_WEIGHT`. Bump it when a change to either, or to the
+ * rule, would change picks; likedLists.test.ts pins the borrowed values. New
+ * stored orders do not count: they reach a viewer with their next run.
+ * 1 = up to 200 liked films, both lists, full from 150 liked films.
+ */
+export const LIKED_RULE_VERSION = 1
+
+/**
  * The version of the reserved-slot rules: which titles pass the acclaimed gate
  * (shared/acclaimedSlots.ts), which twins earn a slot (shared/twinSlots.ts),
  * and how a twin pick is explained
@@ -88,7 +98,13 @@ export const RESERVED_SLOT_RULE_VERSION = 2
  * which the timestamps still cover); a version marker has no timestamp, so
  * skipping it would mean the change it marks never reaches anyone.
  */
-export const ABSENT_MEANS_ZERO = new Set(['interest_matching', 'quality_rating', 'author_rule', 'slot_rule'])
+export const ABSENT_MEANS_ZERO = new Set([
+  'interest_matching',
+  'quality_rating',
+  'author_rule',
+  'liked_rule',
+  'slot_rule',
+])
 
 /**
  * Each input count, per media type. Scoped exactly as the matching timestamp
@@ -133,6 +149,8 @@ function inputCountQueries(mediaType: GateMediaType, user: string): Array<[strin
   counts.push(['quality_rating', `SELECT ${QUALITY_RATING_VERSION}`])
   // And which author rule scoring applied; also everyone's.
   counts.push(['author_rule', `SELECT ${AUTHOR_RULE_VERSION}`])
+  // The liked-titles term scores films alone, so shows do not regenerate for it.
+  if (isMovie) counts.push(['liked_rule', `SELECT ${LIKED_RULE_VERSION}`])
   // And which reserved-slot rules the run used; also everyone's.
   counts.push(['slot_rule', `SELECT ${RESERVED_SLOT_RULE_VERSION}`])
   if (!isMovie) {

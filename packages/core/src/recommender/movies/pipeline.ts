@@ -70,6 +70,8 @@ import {
 import { getItemFranchises } from '../../taste-profile/franchise.js'
 import { loadAuthorIndex, loadCandidatePeople } from '../authorRecord.js'
 import { applyAuthorLifts } from '../shared/authorAffinity.js'
+import { applyLikedLifts } from '../shared/likedLists.js'
+import { loadLikedSupport } from '../likedListsLoad.js'
 import { DEFAULT_MIN_FRANCHISE_ITEMS, DEFAULT_MIN_FRANCHISE_SIZE } from '../../taste-profile/types.js'
 import {
   applyPreferenceAdjustment,
@@ -604,7 +606,8 @@ export async function generateRecommendationsForUser(
     // raising the weight is worth doing.
     // The author term's two reads ride along: who made each candidate, and the
     // viewer's record of who made what (shared/authorAffinity.ts, F-202).
-    const [candidateFranchises, franchiseAffinities, genreWeights, eraAffinities, candidatePeople, authorIndex] =
+    // So does what the viewer's liked films point at (shared/likedLists.ts, F-236).
+    const [candidateFranchises, franchiseAffinities, genreWeights, eraAffinities, candidatePeople, authorIndex, liked] =
       await Promise.all([
         getItemFranchises(
           scoredCandidates.map((candidate) => candidate.id),
@@ -617,6 +620,7 @@ export async function generateRecommendationsForUser(
           ? loadCandidatePeople(scoredCandidates.map((candidate) => candidate.id), 'movie')
           : Promise.resolve(new Map<string, string[]>()),
         cfg.authorWeight > 0 ? loadAuthorIndex(user.id, 'movie') : Promise.resolve(new Map()),
+        cfg.likedWeight > 0 ? loadLikedSupport(user.id) : null,
       ])
     const genreWeightMap = buildGenreWeightMap(genreWeights)
     const preferenceWeights: PreferenceDimensionWeights = {
@@ -691,6 +695,16 @@ export async function generateRecommendationsForUser(
       if (match) candidate.authorMatch = match
     }
 
+    // Films high on the lists of films the viewer liked. After the author term,
+    // as it was measured, and stored beside it.
+    const likedMatches = liked
+      ? applyLikedLifts(scoredCandidates, liked.support, cfg.likedWeight, liked.likedFilms)
+      : new Map()
+    for (const candidate of scoredCandidates) {
+      const match = likedMatches.get(candidate.id)
+      if (match) candidate.likedMatch = match
+    }
+
     // Re-sort after applying preference adjustments
     scoredCandidates.sort((a, b) => b.finalScore - a.finalScore)
 
@@ -708,6 +722,9 @@ export async function generateRecommendationsForUser(
         authorWeight: cfg.authorWeight,
         authorPeople: authorIndex.size,
         authorLifted: authorMatches.size,
+        likedWeight: cfg.likedWeight,
+        likedFilms: liked?.likedFilms ?? 0,
+        likedLifted: likedMatches.size,
       },
       `Applied ${franchiseSignalCount} franchise, ${genreSignalCount} genre, ${interestSignalCount} interest, ${eraSignalCount} era preference adjustments`
     )
@@ -1085,6 +1102,8 @@ export async function generateRecommendationsForUser(
           fromAcclaimed: acclaimedPicks.has(s.movieId),
           // A director the viewer keeps finishing, stated as a fact (F-202).
           authorMatch: s.authorMatch ?? null,
+          // The liked films it stands close to, when that is part of why (F-236).
+          likedMatch: s.likedMatch ?? null,
         }))
 
         // Generate explanations using embedding-based evidence

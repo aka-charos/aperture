@@ -305,6 +305,15 @@ export interface RecommendationInsights {
     }>
   }
   /**
+   * The liked-titles term (F-236), films only: watched films this one stands
+   * among the closest to, with the lift that added after the author step.
+   */
+  likedMatch?: {
+    lift: number
+    count: number
+    titles: Array<{ id: string; title: string; year: number | null }>
+  }
+  /**
    * Who the taste twin is — present ONLY when they are one of the reader's
    * visible connections, decided server-side. Absent for everyone else, and
    * absent is the anonymous line: the response carries no id to resolve.

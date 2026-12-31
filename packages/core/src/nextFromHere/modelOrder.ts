@@ -25,7 +25,7 @@ import type { Candidate, Neighbour } from './taste.js'
 export const PICKS_ASKED = 30
 
 /** The constant of a reciprocal rank: the first few places differ, the later ones hardly do. */
-const PLACE_SMOOTHING = 10
+export const PLACE_SMOOTHING = 10
 /** What the existing order's place counts for, beside the model's 1. */
 const EMBEDDING_NUDGE = 0.25
 

@@ -7,6 +7,7 @@ test('without an author lift the line is blend + preferences = match, as before'
     basePct: 82,
     preferenceDeltaPct: 8,
     authorDeltaPct: 0,
+    likedDeltaPct: 0,
     matchPct: 90,
   })
 })
@@ -28,6 +29,20 @@ test('rounding never makes the printed steps disagree with the match', () => {
     const s = matchSteps({ final, base, authorLift: lift })
     assert.equal(s.basePct! + s.preferenceDeltaPct + s.authorDeltaPct, s.matchPct)
   }
+})
+
+test('both lifts are steps of their own, and the line still adds up', () => {
+  const steps = matchSteps({ final: 0.844, base: 0.7, authorLift: 0.04, likedLift: 0.06 })
+  assert.deepEqual([steps.preferenceDeltaPct, steps.authorDeltaPct, steps.likedDeltaPct, steps.matchPct], [4, 4, 6, 84])
+  for (const [final, base, authorLift, likedLift] of [
+    [0.8249, 0.7651, 0.0249, 0.0151],
+    [0.6351, 0.6349, 0, 0.009],
+    [1, 0.93, 0.02, 0.041],
+  ]) {
+    const s = matchSteps({ final, base, authorLift, likedLift })
+    assert.equal(s.basePct! + s.preferenceDeltaPct + s.authorDeltaPct + s.likedDeltaPct, s.matchPct)
+  }
+  assert.equal(matchSteps({ final: 0.8, base: 0.75, likedLift: Number.NaN }).likedDeltaPct, 0)
 })
 
 test('a run without the blend stored has no line to add up', () => {

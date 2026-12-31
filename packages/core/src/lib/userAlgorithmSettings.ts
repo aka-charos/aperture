@@ -10,6 +10,7 @@ import { query, queryOne } from './db.js'
 import { defaultMediaTypeConfig, getRecommendationConfig } from './recommendationConfig.js'
 import type { PipelineConfig } from '../recommender/types.js'
 import { DEFAULT_AUTHOR_WEIGHT } from '../recommender/shared/authorAffinity.js'
+import { DEFAULT_LIKED_WEIGHT } from '../recommender/shared/likedLists.js'
 
 const logger = createChildLogger('user-algorithm-settings')
 
@@ -195,6 +196,7 @@ export async function getEffectiveAlgorithmConfig(
           : dbConfig.series.preferenceStrength,
       eraWeight: mediaType === 'movie' ? dbConfig.movie.eraWeight : dbConfig.series.eraWeight,
       authorWeight: mediaType === 'movie' ? dbConfig.movie.authorWeight : dbConfig.series.authorWeight,
+      likedWeight: mediaType === 'movie' ? dbConfig.movie.likedWeight : 0, // Films only (F-236)
     }
   } catch {
     logger.warn('Failed to load admin config, using fallback defaults')
@@ -210,6 +212,7 @@ export async function getEffectiveAlgorithmConfig(
       preferenceStrength: 0.5,
       eraWeight: 0,
       authorWeight: DEFAULT_AUTHOR_WEIGHT,
+      likedWeight: mediaType === 'movie' ? DEFAULT_LIKED_WEIGHT : 0,
       ...DEFAULT_WEIGHTS,
       ...defaultBlendWeights(mediaType),
     }
@@ -258,6 +261,7 @@ export async function getEffectiveAlgorithmConfig(
     preferenceStrength: adminConfig.preferenceStrength,
     eraWeight: adminConfig.eraWeight, // Admin-only, like the slot ceilings
     authorWeight: adminConfig.authorWeight, // Admin-only too
+    likedWeight: adminConfig.likedWeight,
     ...normalizedWeights,
     // Diversity is not a blend weight: selection takes it as the viewer saved
     // it (MMR's own [0,1] dial, shared/mmr.ts), never its share of the four.

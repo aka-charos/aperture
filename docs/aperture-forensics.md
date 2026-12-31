@@ -3493,3 +3493,46 @@ Titles are held whole while a paragraph is cut into sentences: "Mamma Mia! Here 
 2. *A title the library lacks was answered as another.* Settling a film against a show also settled two titles that merely contain the letters: "Her" gave Hereditary's neighbours, where the old code, finding both, had said it was not there. Asking for whole words gave Her Smell. A single word now has to be the title's own name.
 3. *An edition label beat fame.* Ranking the display title above the original made "Euphoria" the 1,500-vote film (the show is stored as "Euphoria (US)") and "Watchmen" the show (the film is "Watchmen (Ultimate Cut)"). Between two films it was the older rule's fault too: Bad Boys 1983, Scream 2022, RoboCop 2014 and King Kong 1976 over the "(Remastered)" or "(Extended Cut)" one. 25 names are affected, and votes choose the one meant in all 25.
 4. *The depth-1 similarity routes were left on plain similarity.*
+
+## F-236
+
+**Would the stored model orders make the personal recommendations better? For films, a little; measured, then built for films only (2026-12-30; the rule as built is measured at the end).** `holdout8.mjs`, read-only: each viewer's 20 most recent engaged titles hidden, then the 20 before those, up to five windows, each scored from what came before it (108 windows); and a second key of 20 titles spread over the whole history, titles within three days of a hidden one leaving training (100 windows). Baseline: the live blend with the director lift. The lift: every liked title (played, not rated under 6, with its taste-vector weight) points at the titles on its list, by place; the sum, scaled so the tenth strongest is 1, times the lift is added to the score. Intervals: bootstrap over viewers, 95%; better / worse is the share of viewers.
+
+| recall@100 (hidden films in the first 25) | recent | spread |
+|---|---|---|
+| as shipped | 0.173 (1.01) | 0.174 (1.12) |
+| model orders, 0.08 | +0.022 [0.008, 0.037], 63% / 30% (1.10) | +0.010 [-0.010, 0.033], 50% / 45% (1.23) |
+| 30 nearest by embedding, 0.08 | +0.010 [-0.001, 0.021], 70% / 26% (1.14) | +0.023 [0.002, 0.047], 65% / 30% (1.19) |
+| both added, 0.08 | +0.016 [0.002, 0.031], 67% / 30% (1.16) | +0.021 [0.002, 0.043], 70% / 25% (1.32) |
+| a stranger's liked titles, 0.08 | -0.005 [-0.013, 0.004] | -0.012 [-0.020, -0.004] |
+
+- **The gain is mostly from starting at single titles**, which the taste vector averages away. The model's lists are the better guide to what comes next, the nearest titles to a whole history; together they are the only variant whose interval clears zero under both keys at 0.08. The lift that does best is broad (0.06 to 0.12).
+- **Not explained by** sequels (4% of the hidden films; without them +0.018 for the model, recent), popularity (a votes lift: 0), titles many lists name (a lift for those: -0.016), a lower quality weight (x0.75: 0 and +0.009, neither clear), or the grading (the skeptical weights give the same figures). The American share of the first 25 hardly moves (68% to 71%).
+- **Who gains**: those with 150 to 600 films seen, 83% better / 17% worse and all better; under 150 it is a coin toss (50% / 42% and 45% / 45%), over 600 too few to say.
+- **Cost**: 9 to 10 of 25 picks change at 0.08, mean quality score 0.728 to 0.696, lists more personal (each title on 1.5 other viewers' lists against 2.1).
+- **Read by eye**, ten lists: nearly every arrival has liked titles behind it that a person would accept (Le Samourai from Rififi and Ghost Dog, Revanche from Stereo, Never Look Away from Caravaggio's Shadow). Against it: more next parts of a series, some weak films near liked ones, and strong titles pushed out.
+- **Shows**: 15 windows, too few viewers, nothing clear in either direction, though orders cover only 129 of 991 shows. Film orders pointing at shows read as the best of them (+0.044 at 0.12), interval [-0.030, 0.106].
+
+**Not covered.** The diversity selection, which runs after this (the preference nudge runs before it, and was added for the measurement below); the second key's viewers are mostly the first's; one instance; several variants were tried on the same viewers, so the size of the gain is flattered. Reverse links (a candidate's own list naming a liked title) were left out on purpose: which titles have an order follows what the household watched, hidden titles included. [F-202](#f-202)'s director lift was accepted on less.
+
+**Built** (`recommender/shared/likedLists.ts`, `likedListsLoad.ts`, migration `0241`), gentler and narrower than what was tried first. Liked is Next from here's rule (rated 7 or more, or finished unrated). The 200 heaviest liked films point, through both lists; the lift is 0.06 at full strength, nothing up to 50 liked films and full from 150; under 15% of it there is none. Measured from the built module (`BUILT=`), with the genre and franchise nudge in the shipped score (`NUDGE=1`; its stored weights had learned from the hidden films, which helps the shipped side):
+
+| recall@100 | recent (108 windows) | spread (100 windows) |
+|---|---|---|
+| as shipped | 0.174 | 0.178 |
+| built, 0.04 | +0.004 [-0.000, 0.009] | +0.007 [0.001, 0.013] |
+| **built, 0.06** | **+0.008 [0.002, 0.017]**, 44% better / 7% worse | **+0.008 [0.002, 0.014]**, 45% / 5% |
+| built, 0.08 | +0.009 [0.002, 0.017] | +0.008 [0.002, 0.015] |
+| built, 0.1 | +0.010 [0.002, 0.020] | +0.012 [0.004, 0.020] |
+| 0.06, model lists only | +0.008 [0.002, 0.016] | +0.005 [-0.000, 0.011] |
+| 0.06, nearest films only | +0.007 [0.000, 0.014] | +0.005 [-0.002, 0.011] |
+
+- Without the nudge the same rule reads +0.008 [0.002, 0.015] and +0.008 [0.002, 0.014], so the nudge neither hides nor makes the gain. Without sequels +0.007 and +0.008. More liked films than 200 add nothing (+0.007, +0.008), and each costs about a tenth of a second the first time its nearest films are read.
+- **By history**: under 150 films seen about 0, 150 to 600 +0.014 / +0.013, over 600 +0.017 / +0.013. Without the ramp the first group was as often worse as better.
+- **How much a list changes is not one number.** 3 to 4 of 25 picks on average, but nothing below 60 films seen, 1 to 2 up to 150, and 4 to 9 above (13 at most). The newest live lists re-scored with the built loader agree: 6 to 12 of the top 25 for everyone the lift reaches. The scores at the top are dense, so a few points move a title far.
+- Mean quality score of the picks 0.725 to 0.719; lists a little more personal (each title on 1.90 other lists against 1.99).
+- **Cost of a run**: 1 to 5 seconds per viewer, less for the next one who liked the same films (kept for a day). No model call. A run stores a lift for about 500 films in the tests, up to 1,500 for a long history live.
+- **Why it is not higher**, though 0.1 reads best: the gain above 0.06 is inside the interval, and every step replaces more picks a viewer already had reasons for.
+- **The explanation** may give one or two of the liked films as the reason, from half strength up, and says only that the viewer watched them: the lists know what is close, not why. A pick whose evidence is context only used to be told that no single film was the reason; with this line it is told to use these. The checker is given the same films, or it reads the reason as invented.
+- **Not tried**: a full run with the term on (it needs the migration), and the texts a model writes from the new line.
+- **Shows**: re-run `holdout8.mjs series` once most shows have a stored order, then decide.

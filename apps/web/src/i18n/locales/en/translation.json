@@ -1874,6 +1874,8 @@
       "authorTieSeries": "Created by {{name}}, like {{titles}}, which you watched.",
       "authorTieMore_one": "{{count}} more",
       "authorTieMore_other": "{{count}} more",
+      "likedLift": "and standing close to films you liked adds",
+      "likedTie": "Among the closest films to {{titles}}, which you watched.",
       "givesMatch": "for a match of",
       "varietyHeading": "Variety In Your List",
       "varietyExplainer": "How much this pick differs from the others chosen with it. This shapes the order of your list, not the match above.",
@@ -4609,6 +4611,13 @@
         "increase": "Proven directors and creators climb further, and the taste match decides less of the order. The higher it goes, the more a proven director's weaker titles outrank the viewer's better matches.",
         "decrease": "Authorship reaches the ranking only through the taste vector, where it is a faint pull. At 0 the term is off and every score is exactly what it was before.",
         "example": "At the default +6%, a film scoring 0.74 by a director the viewer has finished three films by lands at 0.80. Measured on held-out watches, +6% doubled such titles in the top 25 without making predictions worse."
+      },
+      "likedWeight": {
+        "title": "Close to Films They Liked",
+        "description": "Adds a lift to the match of a film that is among the closest to films the viewer liked: rated 7 or more, or finished without a rating. Closeness comes from two lists per liked film, the order a language model gave it for Next from here (where it has one) and its nearest films by similarity. Nothing asks a model during a run. The lift grows with the viewer's history: none up to 50 liked films, full from 150. Films only.",
+        "increase": "Films tied to particular favourites climb further, lists differ more from person to person, and well-rated films that fit the viewer only in general lose places.",
+        "decrease": "The order rests on the viewer's taste as one average, so a film that fits a single favourite closely ranks lower. At 0 the term is off and every score is exactly what it was before.",
+        "example": "Someone who liked Rififi and Ghost Dog sees Le Samouraï climb, because it stands on both films' lists. Measured on held-out watches, +6% ranked more of what people went on to watch among the first hundred, and few viewers got a worse list."
       }
     },
     "maxCandidatesAll": "All {{total}}",
@@ -4625,7 +4634,10 @@
     "eraWeightHint": "Compares each decade against what your library actually holds, so a taste for the 1990s is not mistaken for a shelf full of them.",
     "authorWeight": "Director or creator you keep watching",
     "authorWeightOff": "Off",
-    "authorWeightDefault": "Default"
+    "authorWeightDefault": "Default",
+    "likedWeight": "Close to films they liked",
+    "likedWeightOff": "Off",
+    "likedWeightDefault": "Default"
   },
   "settingsWatching": {
     "title": "Shows You Watch",

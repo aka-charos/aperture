@@ -45,6 +45,7 @@ export async function loadConfig(): Promise<PipelineConfig> {
       preferenceStrength: dbConfig.movie.preferenceStrength,
       eraWeight: dbConfig.movie.eraWeight,
       authorWeight: dbConfig.movie.authorWeight,
+      likedWeight: dbConfig.movie.likedWeight,
     }
   } catch (err) {
     logger.warn({ err }, 'Failed to load movie recommendation config from DB, using fallback')
@@ -82,6 +83,7 @@ export async function loadSeriesConfig(): Promise<PipelineConfig> {
       // which is the kind of half-connected state this file exists to avoid.
       eraWeight: 0,
       authorWeight: dbConfig.series.authorWeight,
+      likedWeight: 0, // Films only (F-236)
     }
   } catch (err) {
     logger.warn({ err }, 'Failed to load series recommendation config from DB, using fallback')

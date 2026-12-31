@@ -21,6 +21,7 @@ import { recommendationSchemas } from '../schemas.js'
 import { resolveTwinDonor, resolveTwinShared, twinCameClose, twinLedByOwnTaste } from '../../../lib/twinShared.js'
 import { publicScoreBreakdown } from '../../../lib/scoreBreakdown.js'
 import { resolveAuthorMatch } from '../../../lib/authorMatch.js'
+import { resolveLikedMatch } from '../../../lib/likedMatch.js'
 import { withInterestEvidenceOnRead } from '../../../lib/interestEvidenceOnRead.js'
 import { RATING_SCALE_EXAMPLES, qualityBasisField } from '../../../lib/qualityRating.js'
 import type { MovieRecommendationCandidate, RecommendationRun } from '../types.js'
@@ -375,7 +376,7 @@ export async function registerMovieHandlers(fastify: FastifyInstance) {
       // picks these are, like everything else here.
       //
       // The two lookups and the genre query below are independent.
-      const [twinShared, twinDonor, tasteInsights, authorMatch] = await Promise.all([
+      const [twinShared, twinDonor, tasteInsights, authorMatch, likedMatch] = await Promise.all([
         resolveTwinShared(candidate.score_breakdown, 'movies'),
         resolveTwinDonor(candidate.score_breakdown, userId),
         query<{
@@ -395,6 +396,7 @@ export async function registerMovieHandlers(fastify: FastifyInstance) {
           [userId]
         ),
         resolveAuthorMatch(candidate.score_breakdown, 'movie'),
+        resolveLikedMatch(candidate.score_breakdown),
       ])
 
       // keywords too: an older interest pick has its evidence checked on read.
@@ -479,6 +481,8 @@ export async function registerMovieHandlers(fastify: FastifyInstance) {
         // A director/creator the viewer keeps finishing, and the lift it gave
         // (lib/authorMatch.ts). Absent without a tie.
         ...authorMatch,
+        // The liked films it stands close to, and that lift (lib/likedMatch.ts).
+        ...likedMatch,
         // Absent, never null, unless the twin is a visible connection.
         ...(twinDonor ? { twinDonor } : {}),
         // Decided server-side: whether this twin pick nearly made the list on

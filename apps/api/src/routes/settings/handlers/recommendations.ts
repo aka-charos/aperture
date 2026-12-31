@@ -26,6 +26,8 @@ import {
   loadRecommendationRecipients,
   MAX_AUTHOR_WEIGHT,
   DEFAULT_AUTHOR_WEIGHT,
+  MAX_LIKED_WEIGHT,
+  DEFAULT_LIKED_WEIGHT,
 } from '@aperture/core'
 import { requireAdmin } from '../../../plugins/auth.js'
 import {
@@ -137,6 +139,14 @@ function validateConfigUpdates(updates: Partial<MediaTypeConfig>): string | null
     }
   }
 
+  // The same for the liked-titles term (shared/likedLists.ts). Films only: the
+  // page saves the whole object, so shows send it too, and core ignores it there.
+  if (updates.likedWeight !== undefined) {
+    if (!Number.isFinite(updates.likedWeight) || updates.likedWeight < 0 || updates.likedWeight > MAX_LIKED_WEIGHT) {
+      return `likedWeight must be between 0 and ${MAX_LIKED_WEIGHT}`
+    }
+  }
+
   // 0 would admit an unvoted rating, which is the one thing this gate
   // exists to exclude.
   if (updates.acclaimedMinVotes !== undefined) {
@@ -230,12 +240,13 @@ export function registerRecommendationHandlers(fastify: FastifyInstance) {
       ])
       // The slider's ceiling. Sent live rather than stored, so it follows a
       // sync without the settings page needing to be told one happened.
-      // The author slider's range is core's, decided here so the bundle holds
-      // no copy of it (CLAUDE.md: the web never hardcodes a core threshold).
+      // The two lift sliders' ranges are core's, decided here so the bundle holds
+      // no copy of them (CLAUDE.md: the web never hardcodes a core threshold).
       return reply.send({
         config,
         libraryCounts,
         authorWeightRange: { max: MAX_AUTHOR_WEIGHT, default: DEFAULT_AUTHOR_WEIGHT },
+        likedWeightRange: { max: MAX_LIKED_WEIGHT, default: DEFAULT_LIKED_WEIGHT },
       })
     } catch (err) {
       fastify.log.error({ err }, 'Failed to get recommendation config')

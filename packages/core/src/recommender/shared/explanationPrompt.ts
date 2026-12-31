@@ -531,13 +531,16 @@ export function contextOnlyReasonLine(
   slot: SlotMarkers,
   nouns: ExplanationNouns,
   evidenceIsClose: boolean,
-  options: { reception: string; authorRole: 'director' | 'creator' | null }
+  options: { reception: string; authorRole: 'director' | 'creator' | null; closeToWatched?: boolean }
 ): string {
   if (evidenceIsClose || isReservedSlotPick(slot)) return ''
   const quality = options.reception !== 'mixed' ? `, and it is ${options.reception}` : ''
   const author = options.authorRole
     ? ` The "Same ${options.authorRole} as" line above is a real tie: give it as a reason.`
     : ''
+  if (options.closeToWatched) {
+    return `\n   🧭 ${CONTEXT_ONLY_REASON_LABEL}: it ranked high as a close match to their viewing as a whole${quality}, and for standing close to the ${nouns.plural} its "${LIKED_LINE_LABEL}" line names: give those as the reason.${author} Then spend the explanation on what this ${nouns.singular} itself offers. Never present any other title listed below as the reason`
+  }
   return `\n   🧭 ${CONTEXT_ONLY_REASON_LABEL}: it ranked high as a close match to their viewing as a whole${quality}; no single ${nouns.singular} in their history is the reason.${author} Say that plainly, then spend the explanation on what this ${nouns.singular} itself offers. Never present a title listed below as the reason`
 }
 
@@ -632,6 +635,42 @@ export function formatAuthorLine(
   return `   ${label} ${nouns.plural} they keep coming back to: ${parts.join('; ')}
    (A fact from their history: you may give this ${role} and those ${nouns.plural} as a reason, and name them. Do not say they loved or rewatched them.)`
 }
+
+/** How many liked films the line names before "and N more". */
+const LIKED_TITLES_SHOWN = 3
+
+/** The liked films a pick stands close to, as the writer and the checker both read them. Empty when none can be named. */
+export function likedTieTexts(
+  match: { titleIds: string[]; count: number } | null | undefined,
+  titles: ReadonlyMap<string, string>
+): string[] {
+  const named = (match?.titleIds ?? []).flatMap((id) => titles.get(id) ?? [])
+  if (!match || named.length === 0) return []
+  const shown = named.slice(0, LIKED_TITLES_SHOWN).map((title) => `"${title}"`)
+  const more = Math.max(match.count, named.length) - shown.length
+  return more > 0 ? [...shown, `${more} more`] : shown
+}
+
+/**
+ * The liked-titles line of a pick block (shared/likedLists.ts, F-236): the
+ * watched films it stands among the closest to, which lifted it. Sent only when
+ * that is part of why it is here (`likedIsReason`), so every other block, and
+ * its reuse fingerprint, stays byte-identical. The films are PLAYED ones, so
+ * "they watched" is true; "liked" may rest on finishing it unrated, so the
+ * line does not say it.
+ */
+export function formatLikedLine(
+  match: { titleIds: string[]; count: number } | null | undefined,
+  titles: ReadonlyMap<string, string>,
+  nouns: ExplanationNouns
+): string | null {
+  const parts = likedTieTexts(match, titles)
+  if (parts.length === 0) return null
+  return `   ${LIKED_LINE_LABEL} ${parts.join(', ')}, which they watched
+   (A fact, and part of why it is here: you may give one or two of those ${nouns.plural} as the reason and name them. Say what they share with this one only where the data given here shows it; otherwise say just that it sits close to them. Do not say they loved or rewatched them.)`
+}
+
+const LIKED_LINE_LABEL = 'Among the closest to'
 
 /**
  * The three reserved-slot rules, in one place for both generators.

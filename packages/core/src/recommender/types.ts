@@ -1,5 +1,6 @@
 import type { LibraryScope } from '../lib/libraryScope.js'
 import type { StoredAuthorMatch } from './shared/authorAffinity.js'
+import type { StoredLikedMatch } from './shared/likedLists.js'
 
 export interface User {
   id: string
@@ -68,6 +69,11 @@ export interface Candidate {
    * Absent when no director of the film is one the viewer keeps finishing.
    */
   authorMatch?: StoredAuthorMatch
+  /**
+   * The liked films whose lists it stands high on, and the lift that gave it
+   * (shared/likedLists.ts). Absent without one.
+   */
+  likedMatch?: StoredLikedMatch
 }
 
 export interface PipelineConfig {
@@ -106,6 +112,11 @@ export interface PipelineConfig {
    * (shared/authorAffinity.ts). 0 disables it.
    */
   authorWeight: number
+  /**
+   * Lift for a film high on the lists of films the viewer liked
+   * (shared/likedLists.ts). 0 disables it, and shows always have 0 (F-236).
+   */
+  likedWeight: number
 }
 
 /** The four blend weights, which differ per media type (movie novelty is 0, F-205). */
@@ -135,5 +146,7 @@ export const FALLBACK_CONFIG: Omit<PipelineConfig, BlendWeightKey> = {
   // Same reasoning, literal for the same reason: authorAffinity.ts's
   // DEFAULT_AUTHOR_WEIGHT governs, this applies only when the config read threw.
   authorWeight: 0.06,
+  // Off when the config could not be read: it would reach shows as well.
+  likedWeight: 0,
 }
 

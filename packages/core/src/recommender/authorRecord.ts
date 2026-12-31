@@ -105,11 +105,29 @@ export async function loadCandidatePeople(
   return new Map(result.rows.map((row) => [row.id, row.people]))
 }
 
-/** One title an author tie names, as the library holds it now. */
-export interface AuthorTitleRow {
+/** One title a stored tie names, as the library holds it now. */
+export interface TitleRow {
   id: string
   title: string
   year: number | null
+}
+
+/** Titles by id, absent when the library no longer holds them. */
+export async function loadTitleRows(
+  ids: ReadonlySet<string>,
+  mediaType: 'movie' | 'series'
+): Promise<Map<string, TitleRow>> {
+  if (ids.size === 0) return new Map()
+  const result = await query<TitleRow>(
+    `SELECT id, title, year FROM ${mediaType === 'movie' ? 'movies' : 'series'} WHERE id = ANY($1::uuid[])`,
+    [[...ids]]
+  )
+  return new Map(result.rows.map((row) => [row.id, row]))
+}
+
+/** `Title (Year)`, the form the explanation writer and its checker read. */
+export function titleRowName(row: TitleRow): string {
+  return row.year ? `${row.title} (${row.year})` : row.title
 }
 
 /**
@@ -121,15 +139,10 @@ export interface AuthorTitleRow {
 export async function loadAuthorTitleRows(
   matches: Array<StoredAuthorMatch | null | undefined>,
   mediaType: 'movie' | 'series'
-): Promise<Map<string, AuthorTitleRow>> {
+): Promise<Map<string, TitleRow>> {
   const ids = new Set<string>()
   for (const match of matches) for (const person of match?.people ?? []) for (const id of person.titleIds) ids.add(id)
-  if (ids.size === 0) return new Map()
-  const result = await query<AuthorTitleRow>(
-    `SELECT id, title, year FROM ${mediaType === 'movie' ? 'movies' : 'series'} WHERE id = ANY($1::uuid[])`,
-    [[...ids]]
-  )
-  return new Map(result.rows.map((row) => [row.id, row]))
+  return loadTitleRows(ids, mediaType)
 }
 
 /** loadAuthorTitleRows as `Title (Year)`, the form the writer and checker read. */
@@ -138,7 +151,7 @@ export async function resolveAuthorTitles(
   mediaType: 'movie' | 'series'
 ): Promise<Map<string, string>> {
   const rows = await loadAuthorTitleRows(matches, mediaType)
-  return new Map([...rows].map(([id, row]) => [id, row.year ? `${row.title} (${row.year})` : row.title]))
+  return new Map([...rows].map(([id, row]) => [id, titleRowName(row)]))
 }
 
 /**

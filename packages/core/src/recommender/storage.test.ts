@@ -241,6 +241,13 @@ describe('the author term on stored rows', () => {
     assert.deepEqual(JSON.parse(rows[0].scoreBreakdown!), { authorMatch: tie })
     assert.equal(rows[1].scoreBreakdown, null)
   })
+
+  test('the liked films behind a lift ride beside it', () => {
+    const likedMatch = { lift: 0.04, affinity: 0.7, titleIds: ['r1', 'g1'], count: 9 }
+    const authorMatch = { lift: 0.02, people: [] }
+    const [row] = buildCandidateRows([candidate('a', { authorMatch, likedMatch })], [])
+    assert.deepEqual(JSON.parse(row.scoreBreakdown!), { authorMatch, likedMatch })
+  })
 })
 
 describe('twinMatchExtras', () => {

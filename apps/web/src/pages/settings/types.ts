@@ -9,10 +9,10 @@ export interface LibraryConfig {
 }
 
 /**
- * The author slider's range, decided by the API from core's constants
- * (MAX_AUTHOR_WEIGHT, DEFAULT_AUTHOR_WEIGHT) and sent with the config.
+ * The range of a lift slider (director, liked films), decided by the API from
+ * core's constants and sent with the config.
  */
-export interface AuthorWeightRange {
+export interface LiftRange {
   max: number
   default: number
 }
@@ -49,6 +49,8 @@ export interface MediaTypeConfig {
    * keeps finishing, full at three liked titles. 0 disables it.
    */
   authorWeight: number
+  /** Lift for a film among the closest to films the viewer liked. 0 disables it; films only. */
+  likedWeight: number
   recentWatchLimit: number
   similarityWeight: number
   noveltyWeight: number

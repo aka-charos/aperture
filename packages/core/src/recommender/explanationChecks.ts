@@ -66,9 +66,11 @@ import {
   watchedSeriesEntry,
 } from './series/explanations.js'
 import { NEWEST_RUNS_SQL, loadJudgedTitleFacts } from './judgeEvidence.js'
-import { authorTieTexts, describeStanding, type OwnStanding } from './shared/explanationPrompt.js'
+import { authorTieTexts, describeStanding, likedTieTexts, type OwnStanding } from './shared/explanationPrompt.js'
 import { readAuthorMatch, type StoredAuthorMatch } from './shared/authorAffinity.js'
+import { likedIsReason, readLikedMatch, type StoredLikedMatch } from './shared/likedLists.js'
 import { resolveAuthorTitles } from './authorRecord.js'
+import { resolveLikedTitles } from './likedListsLoad.js'
 import type { InterestEvidence } from './shared/interestEvidence.js'
 
 const logger = createChildLogger('explanation-checks')
@@ -100,6 +102,8 @@ interface CandidateExplanation {
   watchedIds: string[]
   /** The author-term tie the writer was given, from score_breakdown. */
   authorMatch: StoredAuthorMatch | null
+  /** The liked films the writer was given with it, from score_breakdown (films only). */
+  likedMatch: StoredLikedMatch | null
   /**
    * Whether the writer was allowed to give the viewer's own history as the
    * reason (shared/explanationPrompt.ts historyExplainsPick): a ranked pick,
@@ -196,6 +200,7 @@ async function loadCandidateExplanations(): Promise<CandidateExplanation[]> {
       ratingScore: Number.isFinite(rating) ? rating : null,
       watchedIds: rows.map((r) => r.watched_id).filter(Boolean),
       authorMatch: readAuthorMatch(p.score_breakdown),
+      likedMatch: readLikedMatch(p.score_breakdown),
       historyExplains,
     })
   }
@@ -211,6 +216,8 @@ interface CheckContext {
   viewers: Map<string, ViewerContext>
   /** Titles named by author ties, keyed media:id, resolved as the writer resolves them. Only loaded for checking. */
   authorTitles: Map<string, string>
+  /** Films named by liked-titles matches, by id, resolved as the writer resolves them. */
+  likedTitles: Map<string, string>
 }
 
 const withYear = (title: string, year: number | null) => (year != null ? `${title} (${year})` : title)
@@ -290,6 +297,7 @@ async function loadContext(items: CandidateExplanation[], full = false): Promise
   const status = new Map<string, string>()
   let viewers = new Map<string, ViewerContext>()
   const authorTitles = new Map<string, string>()
+  let likedTitles = new Map<string, string>()
   if (full) {
     // Independent reads, run together. Author titles only for ranked picks:
     // a reserved-slot pick's writer was never given the tie (writerSawAuthorTie).
@@ -300,7 +308,7 @@ async function loadContext(items: CandidateExplanation[], full = false): Promise
           .map((item) => item.authorMatch),
         mediaType
       )
-    const [movieTitles, seriesTitles, statusRows, viewerContexts] = await Promise.all([
+    const [movieTitles, seriesTitles, statusRows, viewerContexts, likedNames] = await Promise.all([
       tieTitles('movie'),
       tieTitles('series'),
       pickIds.series.size > 0
@@ -310,13 +318,15 @@ async function loadContext(items: CandidateExplanation[], full = false): Promise
           ).then((result) => result.rows)
         : Promise.resolve([]),
       loadViewerContexts(items),
+      resolveLikedTitles(items.filter(writerSawLikedFilms).map((item) => item.likedMatch)),
     ])
+    likedTitles = likedNames
     for (const [id, title] of movieTitles) authorTitles.set(`movie:${id}`, title)
     for (const [id, title] of seriesTitles) authorTitles.set(`series:${id}`, title)
     for (const row of statusRows) if (row.status) status.set(`series:${row.id}`, row.status)
     viewers = viewerContexts
   }
-  return { facts, analysis, status, viewers, authorTitles }
+  return { facts, analysis, status, viewers, authorTitles, likedTitles }
 }
 
 /**
@@ -326,6 +336,11 @@ async function loadContext(items: CandidateExplanation[], full = false): Promise
  */
 function writerSawAuthorTie(item: CandidateExplanation): boolean {
   return item.historyExplains && item.authorMatch != null
+}
+
+/** The same for the liked films it stands close to. */
+function writerSawLikedFilms(item: CandidateExplanation): boolean {
+  return item.historyExplains && likedIsReason(item.likedMatch)
 }
 
 function toInput(item: CandidateExplanation, context: CheckContext): ExplanationCheckInput | null {
@@ -364,6 +379,7 @@ function toInput(item: CandidateExplanation, context: CheckContext): Explanation
         )
       )
     ),
+    closeToWatched: writerSawLikedFilms(item) ? likedTieTexts(item.likedMatch, context.likedTitles) : [],
   }
 }
 
@@ -635,6 +651,7 @@ export async function getExplanationQueue(
         ratingScore: null,
         watchedIds: [],
         authorMatch: null,
+        likedMatch: null,
         historyExplains: true,
       })
     ),

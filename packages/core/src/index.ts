@@ -1693,9 +1693,17 @@ export {
   type StoredAuthorMatch,
 } from './recommender/shared/authorAffinity.js'
 export {
+  // The liked-titles term: films high on the lists of films the viewer liked (F-236)
+  DEFAULT_LIKED_WEIGHT,
+  MAX_LIKED_WEIGHT,
+  readLikedMatch,
+  type StoredLikedMatch,
+} from './recommender/shared/likedLists.js'
+export { loadLikedTitleRows } from './recommender/likedListsLoad.js'
+export {
   // The titles an author tie names, resolved on read (insights route)
   loadAuthorTitleRows,
-  type AuthorTitleRow,
+  type TitleRow,
 } from './recommender/authorRecord.js'
 
 export {

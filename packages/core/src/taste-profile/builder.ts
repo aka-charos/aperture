@@ -10,6 +10,7 @@
  * - Recency (more recent = higher weight)
  */
 
+import { isLikedFilm, type LikedFilm } from '../recommender/shared/likedLists.js'
 import { query } from '../lib/db.js'
 import { createChildLogger } from '../lib/logger.js'
 import { WATCH_HISTORY_PLAYED_SQL, WATCH_HISTORY_TASTE_SQL } from '../recommender/watchedExclusion.js'
@@ -172,6 +173,17 @@ export function completionMultiplier(completionRate: number | undefined): number
   if (completionRate >= 0.25) return 1.0 // neutral: could be a library gap
   if (completionRate >= 0.1) return 0.4 // sampled and drifted away
   return 0.25 // bounced off it
+}
+
+/**
+ * The films the viewer played and liked, each with the weight the taste vector
+ * gives it (recommender/shared/likedLists.ts, F-236). Bookmarks are left out:
+ * whatever uses these says the viewer watched them.
+ */
+export async function loadLikedFilms(userId: string): Promise<LikedFilm[]> {
+  return (await getMovieWatchHistory(userId))
+    .filter((film) => film.played !== false && isLikedFilm(film.rating))
+    .map((film) => ({ id: film.id, weight: calculateEngagementWeight(film, 'movie') }))
 }
 
 /**

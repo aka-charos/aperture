@@ -9,6 +9,7 @@ import {
   INTEREST_MATCHING_VERSION,
   QUALITY_RATING_VERSION,
   AUTHOR_RULE_VERSION,
+  LIKED_RULE_VERSION,
   RESERVED_SLOT_RULE_VERSION,
   inputCountsSql,
   isMissingRunCountsColumn,
@@ -340,6 +341,19 @@ test('the author rule version rides in every run and reads as 0 on older runs', 
   assert.ok(ABSENT_MEANS_ZERO.has('author_rule'))
   assert.ok(inputCountsSql('movie', '$1').includes(`'author_rule', (SELECT ${AUTHOR_RULE_VERSION})`))
   assert.ok(inputCountsSql('series', '$1').includes(`'author_rule', (SELECT ${AUTHOR_RULE_VERSION})`))
+})
+
+test('the liked-titles rule version regenerates film lists once, and leaves shows alone', () => {
+  const before = { watch_history: 240 }
+  assert.deepEqual(compareCounts(before, { ...before, liked_rule: LIKED_RULE_VERSION }), {
+    kind: 'changed',
+    key: 'liked_rule',
+    stored: 0,
+    current: LIKED_RULE_VERSION,
+  })
+  assert.ok(ABSENT_MEANS_ZERO.has('liked_rule'))
+  assert.ok(inputCountsSql('movie', '$1').includes(`'liked_rule', (SELECT ${LIKED_RULE_VERSION})`))
+  assert.ok(!inputCountsSql('series', '$1').includes('liked_rule'))
 })
 
 test('the reserved-slot rule version rides in every run and reads as 0 on older runs', () => {

@@ -20,7 +20,7 @@ import TvIcon from '@mui/icons-material/Tv'
 import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import SaveIcon from '@mui/icons-material/Save'
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline'
-import type { RecommendationConfig, MediaTypeConfig, AuthorWeightRange } from '../types'
+import type { RecommendationConfig, MediaTypeConfig, LiftRange } from '../types'
 import { ADMIN_LOCALE } from '@/lib/adminFormat'
 
 type HelpSettingKey =
@@ -42,6 +42,7 @@ type HelpSettingKey =
   | 'preferenceStrength'
   | 'eraWeight'
   | 'authorWeight'
+  | 'likedWeight'
 
 function HelpIcon({ settingKey }: { settingKey: HelpSettingKey }) {
   const { t } = useTranslation()
@@ -92,6 +93,51 @@ function HelpIcon({ settingKey }: { settingKey: HelpSettingKey }) {
   )
 }
 
+/** A lift added to the match, in points: off at 0, its default marked. */
+function LiftSlider({
+  id,
+  settingKey,
+  value,
+  range,
+  onChange,
+}: {
+  id: string
+  settingKey: 'authorWeight' | 'likedWeight'
+  value: number
+  range: LiftRange
+  onChange: (value: number) => void
+}) {
+  const { t } = useTranslation()
+  const points = Math.round(value * 100)
+  const off = t(`settingsRecAlgo.${settingKey}Off`)
+  return (
+    <FormControl fullWidth sx={{ mb: 3 }} size="small" id={id}>
+      <Box display="flex" alignItems="center" justifyContent="space-between">
+        <Box display="flex" alignItems="center">
+          <Typography variant="body2">{t(`settingsRecAlgo.${settingKey}`)}</Typography>
+          <HelpIcon settingKey={settingKey} />
+        </Box>
+        <Typography variant="body2" color="primary" fontWeight={600}>
+          {points === 0 ? off : `+${points}%`}
+        </Typography>
+      </Box>
+      <Slider
+        value={points}
+        onChange={(_, v) => onChange((v as number) / 100)}
+        min={0}
+        max={Math.round(range.max * 100)}
+        step={1}
+        size="small"
+        marks={[
+          { value: 0, label: off },
+          { value: Math.round(range.default * 100), label: t(`settingsRecAlgo.${settingKey}Default`) },
+          { value: Math.round(range.max * 100) },
+        ]}
+      />
+    </FormControl>
+  )
+}
+
 interface MediaTypeCardProps {
   title: string
   /**
@@ -115,7 +161,9 @@ interface MediaTypeCardProps {
    * The author slider's range, decided by the API from core's constants. Null
    * until it arrives, which hides the slider rather than guessing its range.
    */
-  authorWeightRange: AuthorWeightRange | null
+  authorWeightRange: LiftRange | null
+  /** The liked-films slider's range; null for shows, which have no such term. */
+  likedWeightRange: LiftRange | null
   /**
    * Whether this media type has a decade-preference dimension at all.
    *
@@ -142,6 +190,7 @@ function MediaTypeCard({
   config,
   libraryCount,
   authorWeightRange,
+  likedWeightRange,
   supportsEra,
   isDirty,
   isSaving,
@@ -584,32 +633,24 @@ function MediaTypeCard({
             points on the match for a director the viewer has finished three
             films by. Both media types read it (creators for shows). */}
         {authorWeightRange && (
-        <FormControl fullWidth sx={{ mb: 3 }} size="small" id={`${idPrefix}-author-weight`}>
-          <Box display="flex" alignItems="center" justifyContent="space-between">
-            <Box display="flex" alignItems="center">
-              <Typography variant="body2">{t('settingsRecAlgo.authorWeight')}</Typography>
-              <HelpIcon settingKey="authorWeight" />
-            </Box>
-            <Typography variant="body2" color="primary" fontWeight={600}>
-              {config.authorWeight === 0
-                ? t('settingsRecAlgo.authorWeightOff')
-                : `+${Math.round(config.authorWeight * 100)}%`}
-            </Typography>
-          </Box>
-          <Slider
-            value={Math.round(config.authorWeight * 100)}
-            onChange={(_, v) => onUpdateField('authorWeight', (v as number) / 100)}
-            min={0}
-            max={Math.round(authorWeightRange.max * 100)}
-            step={1}
-            size="small"
-            marks={[
-              { value: 0, label: t('settingsRecAlgo.authorWeightOff') },
-              { value: Math.round(authorWeightRange.default * 100), label: t('settingsRecAlgo.authorWeightDefault') },
-              { value: Math.round(authorWeightRange.max * 100) },
-            ]}
+          <LiftSlider
+            id={`${idPrefix}-author-weight`}
+            settingKey="authorWeight"
+            value={config.authorWeight}
+            range={authorWeightRange}
+            onChange={(value) => onUpdateField('authorWeight', value)}
           />
-        </FormControl>
+        )}
+        {/* The liked-titles term (F-236), a lift like the one above. Films only:
+            the section sends no range for shows. */}
+        {likedWeightRange && (
+          <LiftSlider
+            id={`${idPrefix}-liked-weight`}
+            settingKey="likedWeight"
+            value={config.likedWeight}
+            range={likedWeightRange}
+            onChange={(value) => onUpdateField('likedWeight', value)}
+          />
         )}
         {/* The gate. Only shown once the feature is on: two thresholds for a
             disabled feature is noise. */}
@@ -729,7 +770,8 @@ function MediaTypeCard({
 interface RecommendationConfigSectionProps {
   recConfig: RecommendationConfig | null
   libraryCounts: { movies: number; series: number } | null
-  authorWeightRange: AuthorWeightRange | null
+  authorWeightRange: LiftRange | null
+  likedWeightRange: LiftRange | null
   loadingRecConfig: boolean
   savingRecConfig: boolean
   recConfigError: string | null
@@ -750,6 +792,7 @@ export function RecommendationConfigSection({
   recConfig,
   libraryCounts,
   authorWeightRange,
+  likedWeightRange,
   loadingRecConfig,
   savingRecConfig,
   recConfigError,
@@ -801,6 +844,7 @@ export function RecommendationConfigSection({
               config={recConfig.movie}
               libraryCount={libraryCounts?.movies ?? 0}
               authorWeightRange={authorWeightRange}
+              likedWeightRange={likedWeightRange}
               supportsEra
               isDirty={movieConfigDirty}
               isSaving={savingRecConfig}
@@ -818,6 +862,7 @@ export function RecommendationConfigSection({
               config={recConfig.series}
               libraryCount={libraryCounts?.series ?? 0}
               authorWeightRange={authorWeightRange}
+              likedWeightRange={null}
               supportsEra={false}
               isDirty={seriesConfigDirty}
               isSaving={savingRecConfig}

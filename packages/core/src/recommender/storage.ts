@@ -222,6 +222,8 @@ export function buildCandidateRows(
       // The author term's tie and lift: base_score and final_score alone cannot
       // say which part of the gap between them was the director.
       ...(c.authorMatch ? { authorMatch: c.authorMatch } : {}),
+      // The same for the liked-titles term, applied after it.
+      ...(c.likedMatch ? { likedMatch: c.likedMatch } : {}),
     }
 
     return {

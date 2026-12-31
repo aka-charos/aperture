@@ -20,11 +20,14 @@ import { WATCH_HISTORY_PLAYED_SQL } from '../watchedExclusion.js'
 import { byFavoriteThenPlays, getPlayedFilms, type PlayedFilms } from './taste.js'
 import {
   formatAuthorLine,
+  formatLikedLine,
   formatWatchlistLine,
   historyExplainsPick,
   WATCHLIST_SHOWN,
 } from '../shared/explanationPrompt.js'
 import type { StoredAuthorMatch } from '../shared/authorAffinity.js'
+import { likedIsReason, type StoredLikedMatch } from '../shared/likedLists.js'
+import { resolveLikedTitles } from '../likedListsLoad.js'
 import { evidenceLabel, storedFilmEvidenceKind, type EvidenceKind } from '../shared/evidenceKind.js'
 import { resolveAuthorTitles } from '../authorRecord.js'
 import {
@@ -150,6 +153,8 @@ export interface MovieForExplanation {
    * when there is none; the pick block then carries no author line at all.
    */
   authorMatch?: StoredAuthorMatch | null
+  /** The liked films it stands close to (shared/likedLists.ts), from score_breakdown.likedMatch. */
+  likedMatch?: StoredLikedMatch | null
 }
 
 export interface EvidenceMovie {
@@ -191,6 +196,8 @@ export interface MovieWithEvidence extends MovieForExplanation {
   twinSharedTitles?: string[]
   /** formatAuthorLine's output for this pick; absent without a tie. */
   authorLine?: string | null
+  /** formatLikedLine's output for this pick; absent when the lists are not part of why it is here. */
+  likedLine?: string | null
 }
 
 export interface ExplanationResult {
@@ -450,7 +457,7 @@ export async function generateExplanations(
 
   // Fetch the actual embedding-based evidence
   const movieIds = recommendations.map((r) => r.movieId)
-  const [evidenceMap, titleContext, tasteContext, twinSharedTitles, analysisGrounding, authorTitles] =
+  const [evidenceMap, titleContext, tasteContext, twinSharedTitles, analysisGrounding, authorTitles, likedTitles] =
     await Promise.all([
       fetchEvidenceForRecommendations(runId, movieIds),
       fetchTitleContext(movieIds),
@@ -464,6 +471,7 @@ export async function generateExplanations(
         recommendations.filter((r) => historyExplainsPick(r)).map((r) => r.authorMatch),
         'movie'
       ),
+      resolveLikedTitles(recommendations.filter((r) => historyExplainsPick(r)).map((r) => r.likedMatch)),
     ])
 
   // Folded into the context map the batch builder already receives, so a batch
@@ -486,6 +494,10 @@ export async function generateExplanations(
     authorLine: historyExplainsPick(r)
       ? formatAuthorLine(r.authorMatch?.people, authorTitles, MOVIE_NOUNS, 'director')
       : null,
+    likedLine:
+      historyExplainsPick(r) && likedIsReason(r.likedMatch)
+        ? formatLikedLine(r.likedMatch, likedTitles, MOVIE_NOUNS)
+        : null,
   }))
 
   // Each pick's block is rendered once, here, and that same string is both
@@ -599,6 +611,7 @@ function renderMovieBlock(m: MovieWithEvidence, titleContext: Map<string, TitleC
   // Beside the director line it explains; empty without a tie, so the block
   // is byte-identical to what it was for every other pick.
   const author = m.authorLine ? `\n${m.authorLine}` : ''
+  const liked = m.likedLine ? `\n${m.likedLine}` : ''
   // One decision for the heading and the reason line, and one reception
   // word for the Rating line and the reason line, so each pair agrees.
   const reception = receptionLabel('movie', m.ratingScore)
@@ -606,6 +619,7 @@ function renderMovieBlock(m: MovieWithEvidence, titleContext: Map<string, TitleC
   const reasonLine = contextOnlyReasonLine(m, MOVIE_NOUNS, evidenceIsClose, {
     reception,
     authorRole: m.authorLine ? 'director' : null,
+    closeToWatched: Boolean(m.likedLine),
   })
   // Sits directly under the plot, which is the other material about the
   // film itself. The evidence below is about the VIEWER, and keeping the
@@ -615,7 +629,7 @@ function renderMovieBlock(m: MovieWithEvidence, titleContext: Map<string, TitleC
   const analysisLines = formatAnalysisGrounding(context?.analysis ?? []) ?? ''
 
   return `"${m.title}" (${m.year || 'N/A'})
-   Genres: ${m.genres.join(', ')}${directors}${keywords}${author}
+   Genres: ${m.genres.join(', ')}${directors}${keywords}${author}${liked}
    ${noveltyPromptEntry(m.novelty)}Rating: ${reception}${slotLines}${reasonLine}
    Plot: ${clip(m.overview, PICK_PLOT_CHARS) ?? 'No overview available'}${analysisLines}
 ${evidenceHeading(m, MOVIE_NOUNS, evidenceIsClose)}

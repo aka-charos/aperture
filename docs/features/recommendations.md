@@ -70,6 +70,8 @@ Your favorites count too. A favorite you haven't watched yet tells Aperture you 
 
 Directors and creators count as well. When you have watched and liked three or more films by the same director (or shows by the same creator), meaning you rated them 7 or more or left them unrated, their other titles get a small lift in your list. The insights panel names that person and the titles of theirs you watched, and the explanation can say so.
 
+So do single films you liked. Your taste as a whole is an average, and an average can miss a film that is very close to one of your favorites. So a film that is among the closest to films you liked also moves up a little, and the insights panel names them: *Among the closest films to Rififi, Ghost Dog and 6 more, which you watched.* This starts once you have liked more than 50 films and is at full strength from 150. It works for movies only.
+
 ### Scoring Weights
 
 Each candidate is scored with configurable weights:

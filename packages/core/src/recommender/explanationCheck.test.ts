@@ -321,3 +321,16 @@ test('a ranked pick with context-only titles is checked against the reason its w
   const reasoned = buildExplanationCheckRequest(input({ origin: 'ranked', heading: 'reason' }))
   assert.equal(reasoned.state.pickedBecause, 'it ranked highly against the viewer’s taste')
 })
+
+test('the liked films a pick stands close to are a stated reason, not an invented one (F-236)', () => {
+  const closeToWatched = ['"Rififi (1955)"', '"Ghost Dog (1999)"', '6 more']
+  const request = buildExplanationCheckRequest(input({ origin: 'ranked', heading: 'contextOnly', closeToWatched }))
+  assert.deepEqual(request.state.closeToTheyWatched, closeToWatched)
+  assert.match(String(request.state.pickedBecause), /standing close to the titles in closeToTheyWatched/)
+  assert.doesNotMatch(String(request.state.pickedBecause), /no single watched title/)
+  assert.match(JSON.stringify(request), /closeToTheyWatched ARE a stated reason/)
+  // Without one the request is what it was.
+  const plain = buildExplanationCheckRequest(input({ origin: 'ranked', heading: 'contextOnly' }))
+  assert.equal('closeToTheyWatched' in plain.state, false)
+  assert.doesNotMatch(JSON.stringify(plain), /closeToTheyWatched/)
+})

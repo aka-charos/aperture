@@ -28,6 +28,7 @@ import QueryStatsIcon from '@mui/icons-material/QueryStats'
 import GroupsIcon from '@mui/icons-material/Groups'
 import EditNoteIcon from '@mui/icons-material/EditNote'
 import RefreshIcon from '@mui/icons-material/Refresh'
+import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder'
 import MovieFilterIcon from '@mui/icons-material/MovieFilter'
 import { getProxiedImageUrl, FALLBACK_POSTER_URL } from '@aperture/ui'
 import { insightsHaveDetail } from '../helpers'
@@ -165,6 +166,8 @@ function MatchNotes({
   preferenceDeltaPct,
   authorDeltaPct,
   authorMatch,
+  likedDeltaPct,
+  likedMatch,
   isSeries,
   matchPct,
   diversity,
@@ -176,6 +179,8 @@ function MatchNotes({
   preferenceDeltaPct: number
   authorDeltaPct: number
   authorMatch: RecommendationInsights['authorMatch']
+  likedDeltaPct: number
+  likedMatch: RecommendationInsights['likedMatch']
   isSeries: boolean
   matchPct: number
   diversity: number | null
@@ -199,6 +204,18 @@ function MatchNotes({
       }),
     }
   })
+
+  const likedTies = namedTieTitles(likedMatch?.titles ?? [], likedMatch?.count ?? 0)
+  const likedLine =
+    likedTies.named.length > 0
+      ? t('mediaDetail.insights.likedTie', {
+          titles: listFormat.format(
+            likedTies.more > 0
+              ? [...likedTies.named, t('mediaDetail.insights.authorTieMore', { count: likedTies.more })]
+              : likedTies.named
+          ),
+        })
+      : null
 
   return (
     <Box
@@ -273,6 +290,16 @@ function MatchNotes({
               </Typography>
             </>
           )}
+          {likedDeltaPct > 0 && (
+            <>
+              <Typography variant="caption" color="text.secondary">
+                {t('mediaDetail.insights.likedLift')}
+              </Typography>
+              <Typography variant="caption" fontWeight={700} color="success.main">
+                +{likedDeltaPct}%
+              </Typography>
+            </>
+          )}
           <Typography variant="caption" color="text.secondary">
             {t('mediaDetail.insights.givesMatch')}
           </Typography>
@@ -293,6 +320,16 @@ function MatchNotes({
           </Typography>
         </Box>
       ))}
+
+      {/* The liked films it stands close to (F-236), named for the same reason. */}
+      {likedLine && (
+        <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75 }}>
+          <FavoriteBorderIcon sx={{ color: 'success.main', fontSize: 16, alignSelf: 'center' }} />
+          <Typography variant="caption" color="text.secondary">
+            {likedLine}
+          </Typography>
+        </Box>
+      )}
 
       {/* Variety — a property of the LIST, not of the match. It measures how
           much this pick differs from what was already chosen, and is blended
@@ -398,12 +435,14 @@ export function MovieInsights({ insights, mediaType = 'movie', onOpenMedia, onRe
   // and 90 while their difference renders as 7 — and a line that visibly fails
   // to add up is worse than no line, since the whole purpose of it is that the
   // reader can check the arithmetic.
-  // The author step (F-202) sits between the preferences and the match; the
-  // three steps come from one pure rule so the printed line adds up.
-  const { basePct, preferenceDeltaPct, authorDeltaPct } = matchSteps({
+  // The author step (F-202) and the liked-films step (F-236) sit between the
+  // preferences and the match; all come from one pure rule so the printed line
+  // adds up.
+  const { basePct, preferenceDeltaPct, authorDeltaPct, likedDeltaPct } = matchSteps({
     final: insights.scores?.final,
     base: insights.scores?.base,
     authorLift: insights.authorMatch?.lift,
+    likedLift: insights.likedMatch?.lift,
   })
 
   // Novelty's response curve floors well above zero (it is a peaked function,
@@ -825,6 +864,8 @@ export function MovieInsights({ insights, mediaType = 'movie', onOpenMedia, onRe
               preferenceDeltaPct={preferenceDeltaPct}
               authorDeltaPct={authorDeltaPct}
               authorMatch={insights.authorMatch}
+              likedDeltaPct={likedDeltaPct}
+              likedMatch={insights.likedMatch}
               isSeries={isSeriesView}
               matchPct={matchPct}
               diversity={insights.scores?.diversity ?? null}
@@ -1012,6 +1053,8 @@ export function MovieInsights({ insights, mediaType = 'movie', onOpenMedia, onRe
                   preferenceDeltaPct={preferenceDeltaPct}
                   authorDeltaPct={authorDeltaPct}
                   authorMatch={insights.authorMatch}
+                  likedDeltaPct={likedDeltaPct}
+                  likedMatch={insights.likedMatch}
                   isSeries={isSeriesView}
                   matchPct={matchPct}
                   diversity={insights.scores?.diversity ?? null}

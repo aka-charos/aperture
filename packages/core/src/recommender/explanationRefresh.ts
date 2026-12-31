@@ -55,6 +55,8 @@ import {
 } from './shared/interestEvidence.js'
 import { readAuthorMatch, type StoredAuthorMatch } from './shared/authorAffinity.js'
 import { retieStoredAuthorMatches } from './authorRecord.js'
+import { readLikedMatch, type StoredLikedMatch } from './shared/likedLists.js'
+import { stillLiked } from './likedListsLoad.js'
 import {
   findNearestSharedTitles,
   storedSharedFields,
@@ -473,23 +475,58 @@ async function refreshAuthorTies(
     return storedTies
   }
 
-  const itemIds = [...refreshed.keys()]
+  await storeRefreshedMatches(runId, mediaType, 'authorMatch', refreshed)
+  return refreshed
+}
+
+/** Write re-read matches back on their picks. A failure leaves the prose with today's, the panel and checker with the old ones. */
+async function storeRefreshedMatches(
+  runId: string,
+  mediaType: 'movie' | 'series',
+  key: 'authorMatch' | 'likedMatch',
+  matches: ReadonlyMap<string, unknown>
+): Promise<void> {
+  const itemIds = [...matches.keys()]
   const column = mediaType === 'movie' ? 'movie_id' : 'series_id'
   try {
     await query(
       `UPDATE recommendation_candidates rc
-          SET score_breakdown = jsonb_set(rc.score_breakdown, '{authorMatch}', u.tie::jsonb)
+          SET score_breakdown = jsonb_set(rc.score_breakdown, '{${key}}', u.tie::jsonb)
          FROM unnest($2::uuid[], $3::text[]) AS u(item_id, tie)
         WHERE rc.run_id = $1
           AND rc.${column} = u.item_id
-          AND jsonb_typeof(rc.score_breakdown->'authorMatch') = 'object'`,
-      [runId, itemIds, itemIds.map((id) => JSON.stringify(refreshed.get(id)))]
+          AND jsonb_typeof(rc.score_breakdown->'${key}') = 'object'`,
+      [runId, itemIds, itemIds.map((id) => JSON.stringify(matches.get(id)))]
     )
   } catch (err) {
-    // The prose still gets today's ties; the panel and checker keep the old
-    // ones until the next refresh.
-    logger.warn({ err, runId, mediaType }, 'Could not store re-read author ties')
+    logger.warn({ err, runId, mediaType, key }, 'Could not store re-read matches')
   }
+}
+
+/**
+ * The same for the liked films a pick stands close to (F-236): one rated low
+ * since the run is never named. Films only. Returns movie id -> match.
+ */
+async function refreshLikedMatches(
+  runId: string,
+  userId: string,
+  rows: Array<{ itemId: string; breakdown: unknown }>
+): Promise<Map<string, StoredLikedMatch>> {
+  const stored = new Map(
+    rows.flatMap(({ itemId, breakdown }) => {
+      const match = readLikedMatch(breakdown)
+      return match ? [[itemId, match] as const] : []
+    })
+  )
+  if (stored.size === 0) return stored
+  let refreshed: Map<string, StoredLikedMatch>
+  try {
+    refreshed = await stillLiked(userId, stored)
+  } catch (err) {
+    logger.warn({ err, runId }, 'Could not re-read liked films; writing from the stored ones')
+    return stored
+  }
+  await storeRefreshedMatches(runId, 'movie', 'likedMatch', refreshed)
   return refreshed
 }
 
@@ -550,6 +587,11 @@ async function refreshMovieRun(
     'movie',
     result.rows.map((row) => ({ itemId: row.movie_id, breakdown: row.score_breakdown }))
   )
+  const likedMatches = await refreshLikedMatches(
+    runId,
+    userId,
+    result.rows.map((row) => ({ itemId: row.movie_id, breakdown: row.score_breakdown }))
+  )
 
   const movies: MovieForExplanation[] = result.rows.map((row) => {
     const similarity = numOrNull(row.similarity_score) ?? 0
@@ -575,6 +617,7 @@ async function refreshMovieRun(
       ownStanding: standings.get(row.movie_id),
       fromAcclaimed: origin.fromAcclaimed,
       authorMatch: authorTies.get(row.movie_id) ?? null,
+      likedMatch: likedMatches.get(row.movie_id) ?? null,
     }
   })
 

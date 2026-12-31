@@ -121,6 +121,11 @@ export interface ExplanationCheckInput {
    * by them. Without it a correct "same director as X" reads as invented.
    */
   sameMakerAs?: string[]
+  /**
+   * The watched films the writer was told this pick stands close to
+   * (`likedTieTexts`), a stated reason. Without it a correct one reads as invented.
+   */
+  closeToWatched?: string[]
 }
 
 /** What the writer is told about the viewer. Mirrors both writers' taste context. */
@@ -250,6 +255,8 @@ const KINDRED_OWN_TASTE_TEXT =
  */
 const RANKED_CONTEXT_ONLY_TEXT =
   'it ranked highly as a close match to the viewer’s viewing as a whole; no single watched title is the reason'
+const RANKED_CLOSE_TO_WATCHED_TEXT =
+  'it ranked highly as a close match to the viewer’s viewing as a whole, and for standing close to the titles in closeToTheyWatched'
 
 /** The viewer block, trimmed to what the prompt shows, or null when there is nothing in it. */
 function describeViewer(viewer: ViewerContext | null | undefined): Record<string, unknown> | null {
@@ -273,6 +280,7 @@ export interface ExplanationCheckRequest {
 }
 
 export function buildExplanationCheckRequest(input: ExplanationCheckInput): ExplanationCheckRequest {
+  const closeTo = (input.closeToWatched ?? []).filter(Boolean)
   const noun = input.mediaType === 'movie' ? 'film' : 'series'
   const watched: Record<string, unknown> = {}
   input.watched.forEach((w, i) => {
@@ -303,7 +311,9 @@ export function buildExplanationCheckRequest(input: ExplanationCheckInput): Expl
         : input.origin === 'kindredViewer' && input.kindredViewerOwnTasteLeads === true
           ? KINDRED_OWN_TASTE_TEXT
           : input.origin === 'ranked' && input.heading === 'contextOnly'
-            ? RANKED_CONTEXT_ONLY_TEXT
+            ? closeTo.length > 0
+              ? RANKED_CLOSE_TO_WATCHED_TEXT
+              : RANKED_CONTEXT_ONLY_TEXT
             : ORIGIN_TEXT[input.origin],
     watchedTitlesShownAs:
       input.heading === 'reason'
@@ -324,6 +334,8 @@ export function buildExplanationCheckRequest(input: ExplanationCheckInput): Expl
     state[input.mediaType === 'movie' ? 'sameDirectorAsTheyWatched' : 'sameCreatorAsTheyWatched'] = sameMaker
   }
 
+  if (closeTo.length > 0) state.closeToTheyWatched = closeTo
+
   state.explanation = input.explanation.trim()
 
   const questions: Record<string, SystemOneQuestion> = {}
@@ -338,7 +350,8 @@ export function buildExplanationCheckRequest(input: ExplanationCheckInput): Expl
       instructions:
         'The watched titles were shown to the viewer as context only, not as the reason for this recommendation. ' +
         'Does the explanation nonetheless present one of the watched titles as a reason the viewer would enjoy the recommended ' +
-        `${noun}?`,
+        `${noun}?` +
+        (closeTo.length > 0 ? ' The titles in closeToTheyWatched ARE a stated reason: giving one of those does not count.' : ''),
       criteria: {
         true: 'It says or implies the viewer will enjoy it because they watched one of the watched titles',
         false: 'It mentions the watched titles only as context, or not at all',
@@ -350,7 +363,7 @@ export function buildExplanationCheckRequest(input: ExplanationCheckInput): Expl
   questions.unsupportedLink = {
     type: 'noul',
     instructions:
-      `Does the explanation claim a connection between the recommended ${noun} and a title the viewer watched — one of the watched titles, the viewer's own titles (ownTitles; only entries marked as one are favourites), the titles shared with a kindred viewer, or the titles listed as by the same director or creator — that the information in the state does not support? ` +
+      `Does the explanation claim a connection between the recommended ${noun} and a title the viewer watched — one of the watched titles, the viewer's own titles (ownTitles; only entries marked as one are favourites), the titles shared with a kindred viewer, the titles listed as by the same director or creator, or the titles it stands close to — that the information in the state does not support? ` +
       'Naming a title from the state is fine; asserting something they share that the state does not show is not.',
     criteria: {
       true: 'It asserts a shared creator, story, subject, theme, tone or style that nothing in the state shows',

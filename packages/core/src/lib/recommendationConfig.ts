@@ -2,6 +2,7 @@ import { query, queryOne } from './db.js'
 import { createChildLogger } from './logger.js'
 import { DEFAULT_ERA_WEIGHT, DEFAULT_PREFERENCE_STRENGTH } from '../recommender/shared/scoring.js'
 import { DEFAULT_AUTHOR_WEIGHT } from '../recommender/shared/authorAffinity.js'
+import { DEFAULT_LIKED_WEIGHT } from '../recommender/shared/likedLists.js'
 import {
   DEFAULT_ACCLAIMED_MAX_SLOTS,
   DEFAULT_ACCLAIMED_MIN_RATING,
@@ -85,6 +86,12 @@ export interface MediaTypeConfig {
    * titles (recommender/shared/authorAffinity.ts). 0 disables it.
    */
   authorWeight: number
+  /**
+   * Lift added to the match of a film high on the lists of films the viewer
+   * liked (recommender/shared/likedLists.ts). 0 disables it. Films only: for
+   * shows it is always 0 and there is no column (`FILMS_ONLY`, F-236).
+   */
+  likedWeight: number
 }
 
 export interface RecommendationConfig {
@@ -123,6 +130,7 @@ interface RecommendationConfigRow {
   movie_preference_strength: string
   movie_era_weight: string
   movie_author_weight: string
+  movie_liked_weight: string
   series_max_candidates: number
   series_selected_count: number
   series_recent_watch_limit: number
@@ -171,6 +179,7 @@ const MOVIE_DEFAULTS: MediaTypeConfig = {
   preferenceStrength: DEFAULT_PREFERENCE_STRENGTH,
   eraWeight: DEFAULT_ERA_WEIGHT,
   authorWeight: DEFAULT_AUTHOR_WEIGHT,
+  likedWeight: DEFAULT_LIKED_WEIGHT,
 }
 
 const SERIES_DEFAULTS: MediaTypeConfig = {
@@ -195,6 +204,7 @@ const SERIES_DEFAULTS: MediaTypeConfig = {
   preferenceStrength: DEFAULT_PREFERENCE_STRENGTH,
   eraWeight: DEFAULT_ERA_WEIGHT,
   authorWeight: DEFAULT_AUTHOR_WEIGHT,
+  likedWeight: 0,
 }
 
 /**
@@ -220,7 +230,11 @@ const COLUMN_SUFFIX: Record<keyof MediaTypeConfig, string> = {
   preferenceStrength: 'preference_strength',
   eraWeight: 'era_weight',
   authorWeight: 'author_weight',
+  likedWeight: 'liked_weight',
 }
+
+/** Settings with a column for films alone. The settings page saves the whole object, so shows send them too. */
+const FILMS_ONLY = new Set<keyof MediaTypeConfig>(['likedWeight'])
 
 /**
  * The settings that change *what* gets recommended, as opposed to *when* we
@@ -253,6 +267,8 @@ const SCORING_FIELDS = new Set<keyof MediaTypeConfig>([
   'eraWeight',
   // Lifts every title by a proven director or creator, so it reorders lists.
   'authorWeight',
+  // The same for films on the lists of films the viewer liked.
+  'likedWeight',
 ])
 
 /**
@@ -276,7 +292,7 @@ export async function getRecommendationConfig(): Promise<RecommendationConfig> {
       movie_new_candidate_threshold, movie_max_run_age_days,
       movie_twin_threshold_k, movie_twin_max_slots, movie_interest_max_slots,
       movie_acclaimed_max_slots, movie_acclaimed_min_rating, movie_acclaimed_min_votes,
-      movie_preference_strength, movie_era_weight, movie_author_weight,
+      movie_preference_strength, movie_era_weight, movie_author_weight, movie_liked_weight,
       series_max_candidates, series_selected_count, series_recent_watch_limit,
       series_similarity_weight, series_novelty_weight, series_rating_weight, series_diversity_weight,
       series_new_candidate_threshold, series_max_run_age_days,
@@ -317,6 +333,7 @@ export async function getRecommendationConfig(): Promise<RecommendationConfig> {
       preferenceStrength: parseFloat(row.movie_preference_strength),
       eraWeight: parseFloat(row.movie_era_weight),
       authorWeight: parseFloat(row.movie_author_weight),
+      likedWeight: parseFloat(row.movie_liked_weight),
     },
     series: {
       maxCandidates: row.series_max_candidates,
@@ -337,6 +354,7 @@ export async function getRecommendationConfig(): Promise<RecommendationConfig> {
       preferenceStrength: parseFloat(row.series_preference_strength),
       eraWeight: parseFloat(row.series_era_weight),
       authorWeight: parseFloat(row.series_author_weight),
+      likedWeight: 0,
     },
     updatedAt: row.updated_at,
     scoringUpdatedAt: row.scoring_updated_at,
@@ -390,7 +408,7 @@ async function updateConfigFor(
 
   for (const field of Object.keys(COLUMN_SUFFIX) as (keyof MediaTypeConfig)[]) {
     const value = updates[field]
-    if (value === undefined) continue
+    if (value === undefined || (prefix === 'series' && FILMS_ONLY.has(field))) continue
 
     setClauses.push(`${prefix}_${COLUMN_SUFFIX[field]} = $${values.length + 1}`)
     values.push(value)
