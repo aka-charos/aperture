@@ -16,14 +16,18 @@ import {
 import { query, queryOne } from '../../../lib/db.js'
 import { buildPlayLink } from '../helpers/mediaServer.js'
 import { annotateWatchedItems } from '../helpers/unwatched.js'
-import { anyTitleMatchesSql, betterNamed, titleMatchRankSql, type NameHit } from '../helpers/titleMatch.js'
 import {
+  betterNamed,
   closeTitleSql,
   containsPattern,
   foundByTitle,
   literalTitleSql,
+  LITERAL_MATCH_RELEVANCE,
+  ownNameSql,
+  phraseSql,
   queryKeySql,
   titleRelevanceSql,
+  type NameHit,
 } from '../helpers/titleSearch.js'
 import { normalizeCountryQuery } from '../helpers/countryMatch.js'
 import { briefResult, FORMAT_PARAM_DESCRIPTION } from './utils.js'
@@ -225,23 +229,31 @@ export async function findSimilarItems(
   const limits = opts?.limits ?? NO_LIMITS
 
   /**
-   * The best-named title of one type. Only a title this viewer may open: naming
-   * one they may not, even as "similar to X", tells them it is on the server.
+   * The best-named title of one type, found the way the other lookups find a
+   * title someone names (helpers/titleSearch.ts). Only a title this viewer may
+   * open: naming one they may not, even as "similar to X", tells them it is on
+   * the server. This answers with ONE title, so a name merely found inside
+   * another title is a title the library does not hold ("Her" in "Hereditary").
+   * Of several with the name, the best known: "Bad Boys" is the 1995 film, though
+   * its title here ends in "(Remastered)" and the 1983 one's does not.
    */
   const bestNamed = async (kind: 'movie' | 'series'): Promise<SeedRow | null> => {
     const { alias, idColumn, from, embeddings } = SIMILAR_SOURCES[kind]
-    const params: unknown[] = [`%${title}%`, ctx.embedding.setId, title, `${title}%`]
+    const params: unknown[] = [containsPattern(title), ctx.embedding.setId, title]
+    const key = queryKeySql('$3')
     return queryOne<SeedRow>(
-      `SELECT * FROM (
+      `SELECT id, title, votes, relevance, own_name AS "ownName" FROM (
          SELECT ${alias}.id, ${alias}.title, ${alias}.imdb_vote_count AS votes,
-                ${titleMatchRankSql('$3', alias)} AS rank,
-                CASE WHEN unaccent(LOWER(${alias}.title)) LIKE unaccent(LOWER($4)) THEN 0 ELSE 1 END AS inside,
+                ${titleRelevanceSql('$1', key, alias)} AS relevance,
+                ${ownNameSql(key, alias)} AS own_name,
+                ${phraseSql(key, alias)} AS phrase,
                 e.id IS NOT NULL AS embedded
          FROM ${from}
          LEFT JOIN ${await getActiveEmbeddingTableName(embeddings)} e ON e.${idColumn} = ${alias}.id AND e.model = $2
-         WHERE ${anyTitleMatchesSql('$1', alias)} AND ${libraryScopeSql(ctx.scope, alias, binderFor(params))}
+         WHERE ${literalTitleSql('$1', key, alias)} AND ${libraryScopeSql(ctx.scope, alias, binderFor(params))}
        ) named
-       ORDER BY rank, inside, embedded DESC, votes DESC NULLS LAST, id
+       WHERE relevance > ${LITERAL_MATCH_RELEVANCE} OR own_name OR phrase
+       ORDER BY relevance DESC, own_name DESC, embedded DESC, votes DESC NULLS LAST, id
        LIMIT 1`,
       params
     )
@@ -897,7 +909,11 @@ export function createSearchTools(ctx: ToolContext) {
           .default(15)
           .describe('Number of results to return (default 15, max 50)'),
       })),
-      execute: async ({ title, type, excludeWatched = false, limit = 15 }) => {
+      execute: async ({ title, type, excludeWatched: asked = false, limit = 15 }) => {
+        // The composer's switch counts even when the model leaves the parameter
+        // out: seen titles are stripped from the finished list anyway, and a list
+        // cut to its length first would come back nearly empty.
+        const excludeWatched = asked || (ctx.excludeWatched ?? false)
         try {
           const sim = await findSimilarItems(ctx, title, { type, excludeWatched, limit })
           const { items, foundTitle, foundType } = sim

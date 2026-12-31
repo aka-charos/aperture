@@ -7,10 +7,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  betterNamed,
   containsPattern,
   queryKeySql,
   closeTitleSql,
   literalTitleSql,
+  ownNameSql,
+  phraseSql,
   titleRelevanceSql,
   foundByTitle,
   pickTitleMatch,
@@ -88,4 +91,44 @@ test('a detail lookup answers with the better match; a tie goes to the film', ()
   assert.equal(pickTitleMatch(3, 5), 'series')
   assert.equal(pickTitleMatch(5, 5), 'movie')
   assert.equal(pickTitleMatch('4', '3'), 'movie')
+})
+
+test('of a film and a show with one name, the closer name wins, then the better known', () => {
+  const hit = (relevance: number, votes: number | null, ownName = true) => ({ relevance, ownName, votes })
+  assert.equal(betterNamed(hit(5, 700), hit(3, 9000)), 'movie', 'the name itself before one that only holds it')
+  assert.equal(betterNamed(hit(3, 700), hit(4, 10)), 'series')
+  // "Euphoria" the film against "Euphoria (US)", whose original title is the
+  // name: both ARE the name, so the label does not decide.
+  assert.equal(betterNamed(hit(5, 1500), hit(5, 330907)), 'series')
+  assert.equal(betterNamed(hit(5, 620201), hit(5, 150142)), 'movie')
+  assert.equal(betterNamed(hit(3, 1, true), hit(3, 9000, false)), 'movie', 'its own name before one that only holds the words')
+  assert.equal(betterNamed(hit(5, null), hit(5, null)), 'movie')
+  assert.equal(betterNamed(hit(5, null), hit(5, 5)), 'series')
+  assert.equal(betterNamed(hit(3, null), null), 'movie')
+  assert.equal(betterNamed(null, hit(3, null)), 'series')
+  assert.equal(betterNamed(null, null), null)
+})
+
+test('one word names a title only as its own name, never for being inside another', () => {
+  const own = ownNameSql('K', 's')
+  assert.match(own, /^\(K <> '' AND /, 'a name of punctuation alone matches nothing')
+  assert.ok(own.includes('s.title') && own.includes('s.original_title'))
+  // The two patterns, tried on real titles as Postgres reads them.
+  const [subtitle, number] = [...own.matchAll(/, '(\\s[^']*)', ''\)/g)].map((m) => new RegExp(m[1]))
+  const nameOf = (title: string) => title.replace(subtitle, '').replace(number, '')
+  assert.deepEqual(
+    ['Solo: A Star Wars Story', 'Heat (Remastered)', 'Paddington 2', 'Rocky IV', 'Terminator 2: Judgment Day'].map(nameOf),
+    ['Solo', 'Heat', 'Paddington', 'Rocky', 'Terminator']
+  )
+  assert.deepEqual(
+    ['Her Smell', 'Hereditary', 'Drive My Car', 'Spider-Man'].map(nameOf),
+    ['Her Smell', 'Hereditary', 'Drive My Car', 'Spider-Man']
+  )
+})
+
+test('two words or more may stand inside a longer title, as whole words', () => {
+  const sql = phraseSql('K', 'm')
+  assert.match(sql, /LIKE '% %' AND/)
+  assert.ok(sql.includes("(' ' || m.title_search_key || ' ') LIKE ('% ' || K || ' %')"))
+  assert.equal((sql.match(/, FALSE\)/g) ?? []).length, 2, 'an absent original title is no match, not NULL')
 })

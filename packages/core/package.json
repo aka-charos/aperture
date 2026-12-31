@@ -59,7 +59,7 @@
     "test:sync-identity": "node --import tsx --test src/recommender/series/episodeRows.test.ts src/recommender/shared/mediaListing.test.ts src/recommender/shared/titleYearRebind.test.ts src/recommender/shared/keepStored.test.ts src/recommender/shared/catalogWrite.test.ts src/recommender/shared/libraryAddedDateRows.test.ts",
     "test:novelty": "node --import tsx --test src/recommender/shared/novelty.test.ts src/recommender/shared/preferenceStrength.test.ts src/recommender/shared/authorAffinity.test.ts src/recommender/authorCallSites.test.ts",
     "test:similarity": "node --import tsx --test src/recommender/shared/similarityScale.test.ts",
-    "test:cross-media": "node --import tsx --test src/similarity/crossMedia.test.ts",
+    "test:cross-media": "node --import tsx --test src/similarity/crossMedia.test.ts src/similarity/fillList.test.ts",
     "test:era": "node --import tsx --test src/recommender/eraDiagnostics.test.ts",
     "test:exclusion": "node --import tsx --test src/recommender/watchedExclusion.test.ts src/recommender/watchHistoryCallSites.test.ts",
     "test:countries": "node --import tsx --test src/countries/canonical.test.ts src/tmdb/originCountries.test.ts",

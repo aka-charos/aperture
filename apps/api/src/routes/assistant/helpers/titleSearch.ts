@@ -127,3 +127,56 @@ export function pickTitleMatch(
   if (seriesRelevance == null) return 'movie'
   return Number(movieRelevance) >= Number(seriesRelevance) ? 'movie' : 'series'
 }
+
+/** What follows a title's own name: a subtitle, an edition label, then a sequel's number. */
+const SUBTITLE = String.raw`'\s*(:|\(|\[|,|\s[-–—]\s).*$'`
+const SEQUEL_NUMBER = String.raw`'\s+([0-9]+|[IVX]+)$'`
+
+/**
+ * The query is a title's name with nothing but a subtitle, an edition label or
+ * a number after it: "Solo" for "Solo: A Star Wars Story", "Heat" for "Heat
+ * (Remastered)", never "Her" for "Her Smell". Articles aside.
+ */
+export function ownNameSql(key: string, alias = ''): string {
+  const p = alias ? `${alias}.` : ''
+  const isName = (col: string) => {
+    const name = `regexp_replace(regexp_replace(${p}${col}, ${SUBTITLE}, ''), ${SEQUEL_NUMBER}, '')`
+    return `COALESCE(${bare(key)} = ${bare(`aperture_search_key(${name})`)}, FALSE)`
+  }
+  return `(${key} <> '' AND (${isName('title')} OR ${isName('original_title')}))`
+}
+
+/**
+ * The query is two words or more, articles aside, and a title holds them as
+ * whole words: "Harry Potter" in "Harry Potter and the Goblet of Fire". One
+ * word is not enough, or "Drive" would be "Drive My Car".
+ */
+export function phraseSql(key: string, alias = ''): string {
+  const { titleKey, originalKey } = columns(alias)
+  // A key holds only letters, digits and single spaces, so it brings no wildcard of its own.
+  const holds = (name: string) => `COALESCE((' ' || ${name} || ' ') LIKE ('% ' || ${key} || ' %'), FALSE)`
+  return `(${bare(key)} LIKE '% %' AND (${holds(titleKey)} OR ${holds(originalKey)}))`
+}
+
+/** How well a title answers to a name someone typed. */
+export interface NameHit {
+  /** `titleRelevanceSql`: 5 for a title or original title that IS the name, so an edition label costs nothing. */
+  relevance: number
+  /** `ownNameSql`: only a subtitle, a label or a number follows the name. */
+  ownName: boolean
+  votes: number | null
+}
+
+/**
+ * Of a film and a show that both answer to a name, the one meant: the closer
+ * name first ("Heat" is not "In the Heat of the Night"), then the better known
+ * ("Fargo" is both).
+ */
+export function betterNamed(film: NameHit | null, show: NameHit | null): 'movie' | 'series' | null {
+  if (!film || !show) return film ? 'movie' : show ? 'series' : null
+  const difference =
+    show.relevance - film.relevance ||
+    Number(show.ownName) - Number(film.ownName) ||
+    (show.votes ?? 0) - (film.votes ?? 0)
+  return difference <= 0 ? 'movie' : 'series'
+}

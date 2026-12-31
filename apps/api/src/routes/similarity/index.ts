@@ -2,8 +2,7 @@ import type { FastifyPluginAsync } from 'fastify'
 import { requireAuth, type SessionUser } from '../../plugins/auth.js'
 import { titleInScope, viewerScope } from '../../lib/viewerScope.js'
 import {
-  getSimilarMovies,
-  getSimilarSeries,
+  getRelatedTitles,
   getSimilarWithDepth,
   getGraphForSource,
   semanticSearch,
@@ -81,7 +80,7 @@ const similarityRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.send(graphData)
       }
 
-      const result = await getSimilarMovies(id, { limit, scope })
+      const result = await getRelatedTitles({ type: 'movie', id }, { limit, scope })
       return reply.send(result)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error'
@@ -130,7 +129,7 @@ const similarityRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.send(graphData)
       }
 
-      const result = await getSimilarSeries(id, { limit, scope })
+      const result = await getRelatedTitles({ type: 'series', id }, { limit, scope })
       return reply.send(result)
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown error'

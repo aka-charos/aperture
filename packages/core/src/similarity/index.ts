@@ -8,6 +8,7 @@ import {
 import { WATCH_HISTORY_PLAYED_SQL } from '../recommender/watchedExclusion.js'
 import { computeConnectionReasons, type ConnectionReason } from './reasons.js'
 import { selectWithCrossMediaSlots } from './crossMedia.js'
+import { fillList } from './fillList.js'
 import { topBilledActorsSql } from '../media/castLimits.js'
 import { getTopMovies, getTopSeries } from '../topPicks/popularity.js'
 import { listOrderFor } from '../nextFromHere/storedPicks.js'
@@ -143,43 +144,55 @@ interface RelatedTitles extends SimilarityResult {
   picked: ReadonlySet<string>
 }
 
+interface RelatedOptions extends SimilarityOptions {
+  /** Ids to leave out (what the viewer has seen). The list is filled with the next closest. */
+  skip?: ReadonlySet<string>
+}
+
 async function relatedTo(
   item: { id: string; type: 'movie' | 'series' },
-  options: SimilarityOptions
+  { skip, ...options }: RelatedOptions
 ): Promise<RelatedTitles> {
   const { limit = 12, includeCrossMedia = false } = options
   const scope = await resolveScope(options)
   const order = scope ? await listOrderFor(scope, item) : null
-  const picks = order?.picked.filter((pick) => includeCrossMedia || pick.type === item.type) ?? []
-  if (!scope || !order || picks.length === 0) {
-    return { ...(await similarFor(item, { ...options, scope })), picked: new Set() }
+  const chosen = order?.picked.filter((pick) => includeCrossMedia || pick.type === item.type) ?? []
+  const picks = chosen.filter((pick) => !skip?.has(pick.id))
+  const picked: ReadonlySet<string> = new Set(picks.map((pick) => pick.id))
+  const hiding = skip !== undefined && skip.size > 0
+  if (chosen.length === 0 && !hiding) {
+    return { ...(await similarFor(item, { ...options, scope })), picked }
   }
 
-  const { center, connections: near } = await similarFor(item, {
-    ...options,
-    scope,
-    limit: Math.max(limit, ORDERED_SEARCH_LIMIT),
-  })
-  const reached = new Set(near.map((conn) => conn.item.id))
-  const deeper = picks.filter((pick) => !reached.has(pick.id))
-  const items = await loadItems(deeper, scope)
-  const connections = await order.arrange(
-    [
-      ...near,
-      ...deeper.flatMap((pick) => {
-        const found = items.get(pick.id)
-        return found ? [buildConnection(center, found, pick.similarity)] : []
-      }),
-    ].sort((a, b) => b.similarity - a.similarity),
-    (conn) => conn.item
+  let center: SimilarityItem | null = null
+  const connections = await fillList(
+    limit,
+    Math.max(hiding ? limit * 4 : limit, chosen.length > 0 ? ORDERED_SEARCH_LIMIT : 0),
+    async (depth) => {
+      const near = await similarFor(item, { ...options, scope, limit: depth })
+      center = near.center
+      return near.connections
+    },
+    async (near) => {
+      let listed = near.filter((conn) => !skip?.has(conn.item.id))
+      if (scope && order && picks.length > 0) {
+        const from = center!
+        const reached = new Set(listed.map((conn) => conn.item.id))
+        const deeper = picks.filter((pick) => !reached.has(pick.id))
+        const items = await loadItems(deeper, scope)
+        for (const pick of deeper) {
+          const found = items.get(pick.id)
+          if (found) listed.push(buildConnection(from, found, pick.similarity))
+        }
+        listed.sort((a, b) => b.similarity - a.similarity)
+        listed = await order.arrange(listed, (conn) => conn.item)
+      }
+      return includeCrossMedia
+        ? selectWithCrossMediaSlots(listed, (conn) => conn.item.type !== item.type, limit)
+        : listed.slice(0, limit)
+    }
   )
-  return {
-    center,
-    connections: includeCrossMedia
-      ? selectWithCrossMediaSlots(connections, (conn) => conn.item.type !== item.type, limit)
-      : connections.slice(0, limit),
-    picked: new Set(picks.map((pick) => pick.id)),
-  }
+  return { center: center!, connections, picked }
 }
 
 /**
@@ -840,12 +853,8 @@ export async function getSimilarWithDepth(
     return false
   }
 
-  // Get the center item's similarity data. Watched titles are dropped below, so
-  // hiding them asks for more: a model's picks are often the well-known ones.
-  const centerResult = await relatedTo(
-    { id: itemId, type: itemType },
-    { limit: prefs.hideWatched ? limit * 4 : limit, scope }
-  )
+  // Get the center item's similarity data
+  const centerResult = await relatedTo({ id: itemId, type: itemType }, { limit, scope, skip: watchedIds })
 
   // Add center node
   addNode(centerResult.center, true)
@@ -857,7 +866,6 @@ export async function getSimilarWithDepth(
 
   // Add first level connections (no exclusion yet - show actual similar items)
   for (const conn of centerResult.connections) {
-    if (currentLevelIds.length >= limit) break
     const added = addNode(conn.item)
     if (added) {
       trackCollection(conn.item.collection_name)
@@ -891,7 +899,7 @@ export async function getSimilarWithDepth(
 
       try {
         // Request more items so we can filter
-        const result = await relatedTo({ id, type }, { limit: levelLimit * 3, scope })
+        const result = await relatedTo({ id, type }, { limit: levelLimit * 3, scope, skip: watchedIds })
 
         let addedForThisNode = 0
         for (const conn of result.connections) {
@@ -1090,10 +1098,10 @@ export async function getGraphForSource(
 
   // Neighbour lists are independent, so they are fetched together; only the
   // selection below depends on order (seenEdges), and it stays sequential.
-  // Hiding watched titles asks for more, since the filter runs after the query.
-  const fetchLimit = connectionsPerNode * (hideWatched ? 4 : 2)
+  // A watched title that is a centre itself is on the graph already.
+  const hidden = new Set([...watchedIds].filter((id) => !nodes.has(id)))
   const neighbourLists = await mapLimited(centerItems, LOOKUP_CONCURRENCY, (centerItem) =>
-    relatedTo(centerItem, { limit: fetchLimit, includeCrossMedia, scope })
+    relatedTo(centerItem, { limit: connectionsPerNode * 2, includeCrossMedia, scope, skip: hidden })
   )
 
   // Get connections for each center node
@@ -1101,12 +1109,12 @@ export async function getGraphForSource(
     const result = neighbourLists[index]
 
     // Rank: connections to other center nodes first (they tie the graph
-    // together), then as they came, closest first. Edges already drawn are dropped before
-    // ranking rather than skipped during selection, or a duplicate would eat a
-    // slot and the node would come back with fewer connections than it has.
+    // together), then as they came, closest first. Edges already drawn are
+    // dropped before ranking rather than skipped during selection, or a
+    // duplicate would eat a slot and the node would come back with fewer
+    // connections than it has.
     const ranked = result.connections
       .filter((conn) => !seenEdges.has(edgeKey(centerItem.id, conn.item.id)))
-      .filter((conn) => nodes.get(conn.item.id)?.isCenter || !watchedIds.has(conn.item.id))
       .sort((a, b) => {
         const aIsCenter = nodes.get(a.item.id)?.isCenter ?? false
         const bIsCenter = nodes.get(b.item.id)?.isCenter ?? false
@@ -1455,8 +1463,7 @@ export async function buildGraphFromSemanticSearch(
   /** A neighbour list, or none when the lookup fails; one bad seed costs only itself. */
   const neighboursOf = async (item: { id: string; type: 'movie' | 'series' }, limit: number) => {
     try {
-      const result = await relatedTo(item, { limit, scope })
-      return result.connections.filter((conn) => !watchedIds.has(conn.item.id))
+      return (await relatedTo(item, { limit, scope, skip: watchedIds })).connections
     } catch (error) {
       logger.debug({ id: item.id, error }, 'Failed to get similar items')
       return []
@@ -1487,10 +1494,9 @@ export async function buildGraphFromSemanticSearch(
   // order, so which seed claims a shared neighbour does not depend on timing.
   // ============================================================================
   let discoveredCount = 0
-  // Over-fetched when hiding watched titles, since that filter runs after the query.
-  const seedFetchLimit = connectionsPerSeed * (hideWatchedFor ? 5 : 3)
+  // More than are drawn: other seeds among them are passed over below.
   const seedNeighbours = await mapLimited(seedItems, LOOKUP_CONCURRENCY, (seed) =>
-    neighboursOf(seed, seedFetchLimit)
+    neighboursOf(seed, connectionsPerSeed * 3)
   )
 
   seedItems.forEach((seed, index) => {
