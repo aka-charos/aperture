@@ -42,7 +42,7 @@ const FULL_FROM = 10
 /** Below this share of the full lift there is none, so what is stored stays what a person could be told. */
 export const MIN_AFFINITY = 0.15
 
-/** How many of the liked films behind a lift are kept, strongest first. */
+/** How many of the liked films behind a lift are kept, those it stands closest to first. */
 export const LIKED_TITLES_STORED = 5
 
 /** A film the viewer played and liked. */
@@ -81,8 +81,17 @@ interface Support {
   strength: number
   /** Liked films pointing at it. */
   count: number
-  strongest: Array<{ id: string; strength: number }>
+  /**
+   * The liked films it stands closest to, by place on their lists alone. Not by
+   * strength: that holds the film's weight, which falls by the day, so the films
+   * a person is shown, and the explanation written from them, would change with
+   * nothing new to say.
+   */
+  closest: Array<{ id: string; near: number }>
 }
+
+const byNearness = (a: { id: string; near: number }, b: { id: string; near: number }) =>
+  b.near - a.near || (a.id < b.id ? -1 : 1)
 
 /** Every film the lists name, with how strongly. A film on both lists of one liked film counts twice. */
 export function likedSupport(films: readonly LikedFilm[], lists: ReadonlyMap<string, FilmLists>): Map<string, Support> {
@@ -92,17 +101,15 @@ export function likedSupport(films: readonly LikedFilm[], lists: ReadonlyMap<str
     if (!own) continue
     const named = new Map<string, number>()
     for (const list of [own.model, own.nearest]) {
-      list.forEach((id, place) => named.set(id, (named.get(id) ?? 0) + film.weight / (PLACE_SMOOTHING + place)))
+      list.forEach((id, place) => named.set(id, (named.get(id) ?? 0) + 1 / (PLACE_SMOOTHING + place)))
     }
     named.delete(film.id)
-    for (const [id, strength] of named) {
-      const at = support.get(id) ?? { strength: 0, count: 0, strongest: [] }
-      at.strength += strength
+    for (const [id, near] of named) {
+      const at = support.get(id) ?? { strength: 0, count: 0, closest: [] }
+      at.strength += film.weight * near
       at.count += 1
-      at.strongest.push({ id: film.id, strength })
-      if (at.strongest.length > LIKED_TITLES_STORED) {
-        at.strongest.sort((a, b) => b.strength - a.strength || (a.id < b.id ? -1 : 1)).pop()
-      }
+      at.closest.push({ id: film.id, near })
+      if (at.closest.length > LIKED_TITLES_STORED) at.closest.sort(byNearness).pop()
       support.set(id, at)
     }
   }
@@ -115,7 +122,7 @@ export interface StoredLikedMatch {
   lift: number
   /** How much of the full lift it earned, in [MIN_AFFINITY, 1]. */
   affinity: number
-  /** The liked films behind it, strongest first (capped at LIKED_TITLES_STORED). */
+  /** The liked films it stands closest to, closest first (capped at LIKED_TITLES_STORED). */
   titleIds: string[]
   /** How many liked films point at it (uncapped). */
   count: number
@@ -154,7 +161,7 @@ export function applyLikedLifts<C extends { id: string; finalScore: number }>(
     stored.set(candidate.id, {
       lift,
       affinity: Math.round(affinity * 1000) / 1000,
-      titleIds: [...at.strongest].sort((a, b) => b.strength - a.strength || (a.id < b.id ? -1 : 1)).map(({ id }) => id),
+      titleIds: [...at.closest].sort(byNearness).map(({ id }) => id),
       count: at.count,
     })
   }

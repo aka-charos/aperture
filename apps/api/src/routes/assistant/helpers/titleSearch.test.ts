@@ -11,9 +11,12 @@ import {
   containsPattern,
   queryKeySql,
   closeTitleSql,
+  holdsNameSql,
   literalTitleSql,
+  NAME_MENTIONS_MAX,
   ownNameSql,
   phraseSql,
+  properNameSql,
   titleRelevanceSql,
   foundByTitle,
   pickTitleMatch,
@@ -130,5 +133,16 @@ test('two words or more may stand inside a longer title, as whole words', () => 
   const sql = phraseSql('K', 'm')
   assert.match(sql, /LIKE '% %' AND/)
   assert.ok(sql.includes("(' ' || m.title_search_key || ' ') LIKE ('% ' || K || ' %')"))
+  // "Ferris Bueller's Day Off" is stored without its apostrophe.
+  assert.ok(sql.includes("(' ' || m.title_search_key || ' ') LIKE ('% ' || K || 's %')"))
   assert.equal((sql.match(/, FALSE\)/g) ?? []).length, 2, 'an absent original title is no match, not NULL')
+})
+
+test('one word inside a title finds it only when the word is a name of its own', () => {
+  const sql = properNameSql('$1')
+  assert.match(sql, /aperture_search_key\(\$1::text\)/)
+  assert.match(sql, /q\.word <> '' AND q\.word NOT LIKE '% %'/, 'nothing typed, or a phrase, is no name')
+  assert.ok(sql.includes("~* ('\\m' || q.word || '\\M')"), 'whole words: "nemo" is not in "Dannemora"')
+  assert.match(sql, new RegExp(`LIMIT ${NAME_MENTIONS_MAX + 1}`), 'a common word stops the count at once')
+  assert.match(holdsNameSql('K', 'm'), /^\(K <> '' AND /)
 })

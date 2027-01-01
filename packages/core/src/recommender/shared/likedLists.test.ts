@@ -51,10 +51,13 @@ test('a film on both lists counts twice, a higher place counts more, and a film 
   assert.equal(support.has('liked'), false)
 })
 
-test('the films behind a lift are the strongest ones, whatever order they come in', () => {
-  const liked = Array.from({ length: 9 }, (_, i) => film(`l${i}`, i + 1))
-  const all = lists(Object.fromEntries(liked.map((f) => [f.id, { model: ['pick'] }])))
-  for (const order of [liked, [...liked].reverse()]) {
+test('the films named are those it stands closest to, whatever they weigh and whatever order they come in', () => {
+  // l8 lists the pick first, l7 second, and so on; their weights fall with time
+  // and must not decide who is named (the explanation would be rewritten for it).
+  const liked = Array.from({ length: 9 }, (_, i) => film(`l${i}`, 9 - i))
+  const all = lists(Object.fromEntries(liked.map((f, i) => [f.id, { model: [...Array.from({ length: 8 - i }, (_, n) => `x${n}`), 'pick'] }])))
+  const aged = liked.map((f, i) => film(f.id, i + 1))
+  for (const order of [liked, [...liked].reverse(), aged]) {
     const candidates = pool({ pick: 0.5 })
     const match = applyLikedLifts(candidates, likedSupport(order, all), 0.06, LONG_HISTORY).get('pick')!
     assert.deepEqual(match.titleIds, ['l8', 'l7', 'l6', 'l5', 'l4'])

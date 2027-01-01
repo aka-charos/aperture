@@ -147,15 +147,58 @@ export function ownNameSql(key: string, alias = ''): string {
 }
 
 /**
- * The query is two words or more, articles aside, and a title holds them as
- * whole words: "Harry Potter" in "Harry Potter and the Goblet of Fire". One
- * word is not enough, or "Drive" would be "Drive My Car".
+ * A title holds the query as whole words, its last one possessive or not: a
+ * key drops the apostrophe, so "Ferris Bueller's Day Off" is stored as "ferris
+ * buellers day off".
  */
-export function phraseSql(key: string, alias = ''): string {
+function holdsSql(key: string, alias: string): string {
   const { titleKey, originalKey } = columns(alias)
   // A key holds only letters, digits and single spaces, so it brings no wildcard of its own.
-  const holds = (name: string) => `COALESCE((' ' || ${name} || ' ') LIKE ('% ' || ${key} || ' %'), FALSE)`
-  return `(${bare(key)} LIKE '% %' AND (${holds(titleKey)} OR ${holds(originalKey)}))`
+  const holds = (name: string) => {
+    const words = `(' ' || ${name} || ' ')`
+    return `COALESCE(${words} LIKE ('% ' || ${key} || ' %') OR ${words} LIKE ('% ' || ${key} || 's %'), FALSE)`
+  }
+  return `(${holds(titleKey)} OR ${holds(originalKey)})`
+}
+
+/**
+ * The query is two words or more, articles aside, and a title holds them:
+ * "Harry Potter" in "Harry Potter and the Goblet of Fire". One word is not
+ * enough, or "Drive" would be "Drive My Car"; see `properNameSql`.
+ */
+export function phraseSql(key: string, alias = ''): string {
+  return `(${bare(key)} LIKE '% %' AND ${holdsSql(key, alias)})`
+}
+
+/** A title holds the query's one word, articles aside. Only for a word `properNameSql` passed. */
+export function holdsNameSql(key: string, alias = ''): string {
+  return `(${key} <> '' AND ${holdsSql(bare(key), alias)})`
+}
+
+/**
+ * How many other titles' synopses may use a word that still counts as a name.
+ * Measured on a library of 13,700 titles (F-235): at 2, "Totoro", "Shawshank"
+ * and "Lebowski" are names and "Her", "Heat" and "Drive" are words.
+ */
+export const NAME_MENTIONS_MAX = 2
+
+/**
+ * One row, `name`: whether the query is a single word that is a name of its
+ * own, so that a title merely holding it is the one meant ("Totoro" is My
+ * Neighbor Totoro). Told by how rare the word is in the synopses of titles that
+ * do not hold it. Counted over the whole library, since the answer is about the
+ * word and names no title.
+ */
+export function properNameSql(param: string): string {
+  const mentions = (table: string, t: string) =>
+    `SELECT 1 FROM ${table} ${t} WHERE ${t}.overview ~* ('\\m' || q.word || '\\M') AND NOT ${holdsSql('q.word', t)}`
+  return `WITH q AS MATERIALIZED (SELECT ${bare(queryKeySql(param))} AS word)
+          SELECT q.word <> '' AND q.word NOT LIKE '% %' AND (
+            SELECT count(*) FROM (
+              ${mentions('movies', 'm')} UNION ALL ${mentions('series', 's')} LIMIT ${NAME_MENTIONS_MAX + 1}
+            ) mentioned
+          ) <= ${NAME_MENTIONS_MAX} AS name
+          FROM q`
 }
 
 /** How well a title answers to a name someone typed. */

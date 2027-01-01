@@ -142,7 +142,7 @@ export function createDiscoveryResolveTool(ctx: ToolContext, queryText: string) 
           .string()
           .optional()
           .describe(
-            'If the request references a specific title (e.g. "movies similar to X"), the title X — used to add embeddings-based related picks from the library.'
+            'If the request references a specific title (e.g. "movies similar to X"), the title X, by its full released name ("My Neighbor Totoro", not "Totoro") — used to add embeddings-based related picks from the library.'
           ),
         type: z
           .enum(['movies', 'series', 'both'])
@@ -284,6 +284,9 @@ export function createDiscoveryResolveTool(ctx: ToolContext, queryText: string) 
         // or one with no embedding, had nothing to do with the limits. Not found
         // under a stated type is reported, since that may be the type's doing.
         let seedSection: { found: number | null; emptiedByLimits: boolean } | null = null
+        // The seed as the library names it, when it was found by part of its name.
+        let seedName = seedTitle?.trim() ?? ''
+        let nameNote: string | undefined
         if (seedTitle?.trim()) {
           onStatus?.('discoveryRelated')
           try {
@@ -296,6 +299,10 @@ export function createDiscoveryResolveTool(ctx: ToolContext, queryText: string) 
               excludeWatched: unwatchedOnly,
               limits,
             })
+            if (sim.nameNote) {
+              seedName = sim.foundTitle
+              nameNote = sim.nameNote
+            }
             if (sim.foundTitle && !sim.noEmbedding) {
               seedSection = { found: null, emptiedByLimits: sim.items.length === 0 }
             } else if (!sim.foundTitle && type !== 'both') {
@@ -333,7 +340,7 @@ export function createDiscoveryResolveTool(ctx: ToolContext, queryText: string) 
         const tastePool = await tastePromise
         const tasteItems = tastePool
           .filter((i) => !shownIds.has(i.id))
-          .filter((i) => !seedKey || normalizeTitleKey(i.name) !== seedKey)
+          .filter((i) => !seedKey || ![seedKey, normalizeTitleKey(seedName)].includes(normalizeTitleKey(i.name)))
           .slice(0, TASTE_MAX)
 
         logger.info(
@@ -449,7 +456,7 @@ export function createDiscoveryResolveTool(ctx: ToolContext, queryText: string) 
             // have: they are the whole answer here, not a strip beside one.
             carousels.push(
               createCarouselResult(`discovery-similar-${stamp}`, alsoCards, {
-                title: seedTitle?.trim() ? `Similar to ${seedTitle.trim()}` : 'Recommendations',
+                title: seedName ? `Similar to ${seedName}` : 'Recommendations',
                 layout: 'list',
               })
             )
@@ -496,7 +503,7 @@ export function createDiscoveryResolveTool(ctx: ToolContext, queryText: string) 
           // Deliberately NOT returning the unmatched titles: anything the model can
           // see, it will eventually mention, and nothing outside the library should
           // ever reach the user.
-          return { carousels, picks, ...(limitsNote ? { limitsNote } : {}) }
+          return { carousels, picks, ...(limitsNote ? { limitsNote } : {}), ...(nameNote ? { nameNote } : {}) }
         }
 
         // The cards are already readable: every web pick carries the note the

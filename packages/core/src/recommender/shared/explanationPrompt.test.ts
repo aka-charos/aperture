@@ -188,11 +188,18 @@ describe('formatLikedLine (F-236)', () => {
     ['t', 'Thief (1981)'],
   ])
 
-  test('names three watched films, counts the rest, and claims only that they were watched', () => {
+  test('names three watched films and claims only that they were watched', () => {
     const line = formatLikedLine({ titleIds: ['r', 'g', 's', 't'], count: 9 }, titles, MOVIE_NOUNS)!
-    assert.match(line, /^ {3}Among the closest to "Rififi \(1955\)", "Ghost Dog \(1999\)", "Le Cercle Rouge \(1970\)", 6 more, which they watched\n/)
+    assert.match(line, /^ {3}Among the closest to "Ghost Dog \(1999\)", "Le Cercle Rouge \(1970\)", "Rififi \(1955\)", others, which they watched\n/)
     assert.match(line, /Do not say they loved or rewatched them/)
     assert.match(line, /only where the data given here shows it/)
+  })
+
+  test('the same films give the same line however strong each is today and however many more there are', () => {
+    // The line decides whether an old explanation is reused: a count or an
+    // order that moves with every film watched would pay for a rewrite.
+    const line = (titleIds: string[], count: number) => formatLikedLine({ titleIds, count }, titles, MOVIE_NOUNS)
+    assert.equal(line(['r', 'g', 's', 't'], 9), line(['s', 'r', 'g', 't'], 12))
   })
 
   test('no line when no film can be named, so the block and its reuse fingerprint stay as they were', () => {
@@ -201,8 +208,8 @@ describe('formatLikedLine (F-236)', () => {
     assert.equal(formatLikedLine({ titleIds: ['gone'], count: 1 }, titles, MOVIE_NOUNS), null)
   })
 
-  test('a count is printed only past the films named', () => {
-    assert.deepEqual(likedTieTexts({ titleIds: ['r', 'g'], count: 2 }, titles), ['"Rififi (1955)"', '"Ghost Dog (1999)"'])
+  test('others are mentioned only when there are some', () => {
+    assert.deepEqual(likedTieTexts({ titleIds: ['r', 'g'], count: 2 }, titles), ['"Ghost Dog (1999)"', '"Rififi (1955)"'])
   })
 })
 
@@ -224,14 +231,6 @@ describe('contextOnlyReasonLine (F-210)', () => {
     assert.match(contextOnlyReasonLine({}, MOVIE_NOUNS, false, { reception: receptionLabel('movie', 0.6), authorRole: null }), /and it is well received/)
     assert.match(line, /"Same creator as" line above is a real tie/)
     assert.match(line, /no single show/)
-  })
-
-  test('close to films they watched: those are the reason, and it no longer says that no film is', () => {
-    const line = contextOnlyReasonLine({}, MOVIE_NOUNS, false, { ...plain, closeToWatched: true })
-    assert.match(line, /standing close to the movies its "Among the closest to" line names: give those as the reason/)
-    assert.doesNotMatch(line, /no single movie/)
-    assert.match(line, /Never present any other title listed below as the reason/)
-    assert.equal(contextOnlyReasonLine({}, MOVIE_NOUNS, true, { ...plain, closeToWatched: true }), '')
   })
 
   test('nothing for a pick whose evidence is a reason, or a reserved slot with its own marker', () => {

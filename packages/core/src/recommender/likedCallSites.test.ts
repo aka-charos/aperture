@@ -41,7 +41,13 @@ test('a run stores it, and the refresh and the checker read it back', () => {
   assert.match(read('explanationChecks.ts'), /likedMatch: readLikedMatch\(p\.score_breakdown\)/)
 })
 
-test('the writer names liked films only for a pick the history explains, and the checker by the same test', () => {
+test('the writer names liked films only for a pick the history explains', () => {
   assert.match(read('movies/explanations.ts'), /historyExplainsPick\(r\) && likedIsReason\(r\.likedMatch\)\s*\?\s*formatLikedLine/)
-  assert.match(read('explanationChecks.ts'), /item\.historyExplains && likedIsReason\(item\.likedMatch\)/)
+})
+
+test('and never beside closest titles that are context only, which the lists can name too', () => {
+  const block = read('movies/explanations.ts')
+  assert.match(block, /const liked = evidenceIsClose && m\.likedLine/)
+  assert.equal(block.match(/m\.likedLine/g)?.length, 2, 'the block reads the line there and nowhere else')
+  assert.match(read('explanationChecks.ts'), /item\.heading === 'reason' && likedIsReason\(item\.likedMatch\)/)
 })

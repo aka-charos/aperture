@@ -611,15 +611,15 @@ function renderMovieBlock(m: MovieWithEvidence, titleContext: Map<string, TitleC
   // Beside the director line it explains; empty without a tie, so the block
   // is byte-identical to what it was for every other pick.
   const author = m.authorLine ? `\n${m.authorLine}` : ''
-  const liked = m.likedLine ? `\n${m.likedLine}` : ''
   // One decision for the heading and the reason line, and one reception
   // word for the Rating line and the reason line, so each pair agrees.
   const reception = receptionLabel('movie', m.ratingScore)
   const evidenceIsClose = evidenceSupportsCause(m.evidence)
+  // Never beside evidence that is context only (formatLikedLine says why).
+  const liked = evidenceIsClose && m.likedLine ? `\n${m.likedLine}` : ''
   const reasonLine = contextOnlyReasonLine(m, MOVIE_NOUNS, evidenceIsClose, {
     reception,
     authorRole: m.authorLine ? 'director' : null,
-    closeToWatched: Boolean(m.likedLine),
   })
   // Sits directly under the plot, which is the other material about the
   // film itself. The evidence below is about the VIEWER, and keeping the

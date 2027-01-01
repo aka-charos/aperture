@@ -255,8 +255,6 @@ const KINDRED_OWN_TASTE_TEXT =
  */
 const RANKED_CONTEXT_ONLY_TEXT =
   'it ranked highly as a close match to the viewer’s viewing as a whole; no single watched title is the reason'
-const RANKED_CLOSE_TO_WATCHED_TEXT =
-  'it ranked highly as a close match to the viewer’s viewing as a whole, and for standing close to the titles in closeToTheyWatched'
 
 /** The viewer block, trimmed to what the prompt shows, or null when there is nothing in it. */
 function describeViewer(viewer: ViewerContext | null | undefined): Record<string, unknown> | null {
@@ -280,7 +278,6 @@ export interface ExplanationCheckRequest {
 }
 
 export function buildExplanationCheckRequest(input: ExplanationCheckInput): ExplanationCheckRequest {
-  const closeTo = (input.closeToWatched ?? []).filter(Boolean)
   const noun = input.mediaType === 'movie' ? 'film' : 'series'
   const watched: Record<string, unknown> = {}
   input.watched.forEach((w, i) => {
@@ -311,9 +308,7 @@ export function buildExplanationCheckRequest(input: ExplanationCheckInput): Expl
         : input.origin === 'kindredViewer' && input.kindredViewerOwnTasteLeads === true
           ? KINDRED_OWN_TASTE_TEXT
           : input.origin === 'ranked' && input.heading === 'contextOnly'
-            ? closeTo.length > 0
-              ? RANKED_CLOSE_TO_WATCHED_TEXT
-              : RANKED_CONTEXT_ONLY_TEXT
+            ? RANKED_CONTEXT_ONLY_TEXT
             : ORIGIN_TEXT[input.origin],
     watchedTitlesShownAs:
       input.heading === 'reason'
@@ -334,6 +329,7 @@ export function buildExplanationCheckRequest(input: ExplanationCheckInput): Expl
     state[input.mediaType === 'movie' ? 'sameDirectorAsTheyWatched' : 'sameCreatorAsTheyWatched'] = sameMaker
   }
 
+  const closeTo = (input.closeToWatched ?? []).filter(Boolean)
   if (closeTo.length > 0) state.closeToTheyWatched = closeTo
 
   state.explanation = input.explanation.trim()
@@ -350,8 +346,7 @@ export function buildExplanationCheckRequest(input: ExplanationCheckInput): Expl
       instructions:
         'The watched titles were shown to the viewer as context only, not as the reason for this recommendation. ' +
         'Does the explanation nonetheless present one of the watched titles as a reason the viewer would enjoy the recommended ' +
-        `${noun}?` +
-        (closeTo.length > 0 ? ' The titles in closeToTheyWatched ARE a stated reason: giving one of those does not count.' : ''),
+        `${noun}?`,
       criteria: {
         true: 'It says or implies the viewer will enjoy it because they watched one of the watched titles',
         false: 'It mentions the watched titles only as context, or not at all',

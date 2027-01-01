@@ -21,10 +21,12 @@ import {
   closeTitleSql,
   containsPattern,
   foundByTitle,
+  holdsNameSql,
   literalTitleSql,
   LITERAL_MATCH_RELEVANCE,
   ownNameSql,
   phraseSql,
+  properNameSql,
   queryKeySql,
   titleRelevanceSql,
   type NameHit,
@@ -125,6 +127,8 @@ export interface SimilarItemsResult {
   foundType: 'movie' | 'series' | ''
   /** Seed resolved to a library item but has no stored embedding for the active model. */
   noEmbedding: boolean
+  /** For the model, when the title was found by a name it only holds ("Totoro"). */
+  nameNote?: string
 }
 
 interface SeedRow extends NameHit {
@@ -233,11 +237,12 @@ export async function findSimilarItems(
    * title someone names (helpers/titleSearch.ts). Only a title this viewer may
    * open: naming one they may not, even as "similar to X", tells them it is on
    * the server. This answers with ONE title, so a name merely found inside
-   * another title is a title the library does not hold ("Her" in "Hereditary").
+   * another title is a title the library does not hold ("Her" in "Hereditary"),
+   * unless `holding` asks for that: a word that is a name of its own ("Totoro").
    * Of several with the name, the best known: "Bad Boys" is the 1995 film, though
    * its title here ends in "(Remastered)" and the 1983 one's does not.
    */
-  const bestNamed = async (kind: 'movie' | 'series'): Promise<SeedRow | null> => {
+  const bestNamed = async (kind: 'movie' | 'series', holding: boolean): Promise<SeedRow | null> => {
     const { alias, idColumn, from, embeddings } = SIMILAR_SOURCES[kind]
     const params: unknown[] = [containsPattern(title), ctx.embedding.setId, title]
     const key = queryKeySql('$3')
@@ -246,22 +251,31 @@ export async function findSimilarItems(
          SELECT ${alias}.id, ${alias}.title, ${alias}.imdb_vote_count AS votes,
                 ${titleRelevanceSql('$1', key, alias)} AS relevance,
                 ${ownNameSql(key, alias)} AS own_name,
-                ${phraseSql(key, alias)} AS phrase,
+                ${holding ? holdsNameSql(key, alias) : phraseSql(key, alias)} AS holds,
                 e.id IS NOT NULL AS embedded
          FROM ${from}
          LEFT JOIN ${await getActiveEmbeddingTableName(embeddings)} e ON e.${idColumn} = ${alias}.id AND e.model = $2
          WHERE ${literalTitleSql('$1', key, alias)} AND ${libraryScopeSql(ctx.scope, alias, binderFor(params))}
        ) named
-       WHERE relevance > ${LITERAL_MATCH_RELEVANCE} OR own_name OR phrase
+       WHERE relevance > ${LITERAL_MATCH_RELEVANCE} OR own_name OR holds
        ORDER BY relevance DESC, own_name DESC, embedded DESC, votes DESC NULLS LAST, id
        LIMIT 1`,
       params
     )
   }
-  const [movie, series] = await Promise.all([
-    type === 'series' ? null : bestNamed('movie'),
-    type === 'movies' ? null : bestNamed('series'),
-  ])
+  const named = (holding: boolean) =>
+    Promise.all([
+      type === 'series' ? null : bestNamed('movie', holding),
+      type === 'movies' ? null : bestNamed('series', holding),
+    ])
+  let [movie, series] = await named(false)
+  const byPart = !movie && !series
+  if (byPart) {
+    ;[movie, series] = await named(true)
+    // Asked last: it reads every synopsis, and mostly no title holds the word.
+    const isName = (movie || series) && (await queryOne<{ name: boolean }>(properNameSql('$1'), [title]))?.name
+    if (!isName) movie = series = null
+  }
   const foundAs = betterNamed(movie, series)
   const seed = foundAs === 'movie' ? movie : series
   if (!foundAs || !seed) return { items: [], foundTitle: '', foundType: '', noEmbedding: false }
@@ -274,6 +288,13 @@ export async function findSimilarItems(
     foundTitle: seed.title,
     foundType: foundAs,
     noEmbedding: listed === null,
+    ...(byPart
+      ? {
+          nameNote:
+            `The library has no title called "${title}". These are beside "${seed.title}", which holds that name. ` +
+            'If the user meant another title, say the library does not have it.',
+        }
+      : {}),
   }
 }
 
@@ -893,7 +914,11 @@ export function createSearchTools(ctx: ToolContext) {
       description:
         'Find movies or TV series similar to a given title, closest first. Returns ONLY the same type (movies for movies, series for series). Can optionally exclude content the user has already watched.',
       inputSchema: nullSafe(z.object({
-        title: z.string().describe('The title to find similar content for'),
+        title: z
+          .string()
+          .describe(
+            'The title to find similar content for, by its full released name ("My Neighbor Totoro", not "Totoro")'
+          ),
         type: z
           .enum(['movies', 'series'])
           .optional()
@@ -954,6 +979,7 @@ export function createSearchTools(ctx: ToolContext) {
             ),
             descriptionParams: { count: items.length },
             items,
+            ...(sim.nameNote ? { nameNote: sim.nameNote } : {}),
           }
         } catch (err) {
           console.error('[findSimilarContent] Error:', err)

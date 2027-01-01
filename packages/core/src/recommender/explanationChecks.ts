@@ -338,9 +338,9 @@ function writerSawAuthorTie(item: CandidateExplanation): boolean {
   return item.historyExplains && item.authorMatch != null
 }
 
-/** The same for the liked films it stands close to. */
+/** The same for the liked films it stands close to, which need the "reason" heading too (movies/explanations.ts). */
 function writerSawLikedFilms(item: CandidateExplanation): boolean {
-  return item.historyExplains && likedIsReason(item.likedMatch)
+  return item.heading === 'reason' && likedIsReason(item.likedMatch)
 }
 
 function toInput(item: CandidateExplanation, context: CheckContext): ExplanationCheckInput | null {
